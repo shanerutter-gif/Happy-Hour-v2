@@ -113,6 +113,50 @@ export async function fetchAllRows(url, headers, fetchImpl = fetch) {
   return out;
 }
 
+// ── In-isolate TTL cache for complete read-only result sets ──────────────
+//
+// Why (2026-11-03 egress attribution): the /spots/<slug> venue index
+// (venues?active=eq.true&select=id,name,neighborhood,hours,city_slug) was
+// the #1 Data API route by far — 23,156 paged requests in 24h (58% of all
+// requests) — because EVERY CDN cache miss on any of ~3,800 venue pages
+// re-downloaded the full 3,824-row index in 4 paged PostgREST calls, and
+// PostgREST is ~99% of the project's ~3-4.5 GB/day Supabase egress.
+// The HTML itself is already CDN-cached for 1h (s-maxage=3600 in
+// api/spots.js), so a 10-minute in-isolate memo adds staleness well inside
+// the bound the project already accepted, while collapsing the repeated
+// index downloads that land on the same warm isolate.
+//
+// Contract:
+//   - ONLY for idempotent, service-key, read-only queries whose callers
+//     already tolerate the 1h CDN staleness above (the two SEO HTML
+//     routes). Never use for user-specific or write-path reads.
+//   - Only COMPLETE results are cached: fetchAllRows throws on partial
+//     assembly, and a throw never reaches the cache write.
+//   - Fetch order is preserved exactly (the cached array is the assembled
+//     result, untouched) — canonical slug assignment is order-dependent.
+//   - Callers get a shallow copy of the array so a caller mutating its
+//     result cannot corrupt the cached entry (row objects are shared;
+//     existing callers treat them as read-only).
+//   - Keyed by URL only: all intended callers use the same service-key
+//     headers for a given URL. Do not reuse for per-user queries.
+const _rowsCache = new Map(); // url -> { rows, expiresAt }
+
+export async function fetchAllRowsCached(url, headers, opts = {}) {
+  const ttlMs = opts.ttlMs ?? 600_000;
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const now = opts.now ?? Date.now;
+  const hit = _rowsCache.get(url);
+  if (hit && hit.expiresAt > now()) return hit.rows.slice();
+  const rows = await fetchAllRows(url, headers, fetchImpl);
+  _rowsCache.set(url, { rows, expiresAt: now() + ttlMs });
+  return rows.slice();
+}
+
+// Test hook: drop all cached result sets.
+export function _clearRowsCache() {
+  _rowsCache.clear();
+}
+
 // The fail-loud response for "the index could not be assembled right now":
 // 503 (temporary — crawlers retry instead of dropping pages, unlike 404),
 // a short Retry-After, and no-store so the failure itself is never cached.

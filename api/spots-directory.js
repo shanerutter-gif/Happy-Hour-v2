@@ -2,7 +2,7 @@ export const config = { runtime: 'edge' };
 
 import { canonicalVenueSlugs } from './_lib/seo.js';
 import { botGate } from './_lib/botgate.js';
-import { fetchAllRows, IncompleteFetchError, serviceUnavailableResponse } from './_lib/fetch-all-rows.js';
+import { fetchAllRowsCached, IncompleteFetchError, serviceUnavailableResponse } from './_lib/fetch-all-rows.js';
 
 // Canonical host — www serves 200, the apex redirects. Keep canonical / og:url /
 // JSON-LD on www so Google indexes the served URL rather than the redirect.
@@ -44,7 +44,9 @@ async function fetchVenues(supabaseUrl, serviceKey) {
   // map below assigns plain slugs to the same "first" venues /spots/<slug>
   // resolves to. Display sorting happens in JS after the map is built, so the
   // page order is unchanged. id is needed for the slug lookup.
-  return fetchAllRows(
+  // Cached (10-min in-isolate TTL, see _lib/fetch-all-rows.js) — same
+  // egress rationale as api/spots.js's venue index.
+  return fetchAllRowsCached(
     `${supabaseUrl}/rest/v1/venues?active=eq.true&select=id,name,neighborhood,city_slug,deals`,
     { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }
   );

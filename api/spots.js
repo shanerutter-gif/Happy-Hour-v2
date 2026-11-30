@@ -2,7 +2,7 @@ export const config = { runtime: 'edge' };
 
 import { slugify, canonicalVenueSlugs, canonicalHood, openingHoursSpec, hasHappyHourSignal } from './_lib/seo.js';
 import { botGate } from './_lib/botgate.js';
-import { fetchAllRows, IncompleteFetchError, serviceUnavailableResponse } from './_lib/fetch-all-rows.js';
+import { fetchAllRowsCached, IncompleteFetchError, serviceUnavailableResponse } from './_lib/fetch-all-rows.js';
 // Canonical venue-hours parser, shared with the app (the one copy —
 // js/schedule.js; fixtures in tests/schedule-ssr.test.mjs).
 import schedule from '../js/schedule.js';
@@ -48,7 +48,9 @@ function starHTML(rating) {
 // the venue pages. The full row for the single requested venue is fetched
 // separately by id below.
 async function fetchVenueIndex(supabaseUrl, serviceKey) {
-  return fetchAllRows(
+  // Cached (10-min in-isolate TTL, see _lib/fetch-all-rows.js): this index
+  // was the #1 egress driver — every CDN miss re-downloaded all 3,824 rows.
+  return fetchAllRowsCached(
     `${supabaseUrl}/rest/v1/venues?active=eq.true&select=id,name,neighborhood,hours,city_slug`,
     { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }
   );
