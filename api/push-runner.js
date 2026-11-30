@@ -24,6 +24,7 @@
 // Optional: ?mode=campaigns|automations to run a single mode.
 
 import { sendApnsBatch, cleanupDeadTokens, saveInAppNotifications } from './_lib/apns.js';
+import { tagPushUrl } from './_lib/push-url.js';
 
 const MAX_SENDS_PER_AUTOMATION_RUN = 500; // safety cap per automation per run
 
@@ -148,11 +149,17 @@ async function processCampaigns(ctx) {
       const userIds = await resolveAudienceUserIds(ctx, c.audience);
       const tokens = await fetchTokens(ctx, userIds);
 
+      // Tag the landing URL so push taps are attributable (utm_source=push).
+      // The recurring campaign is the daily blast; one-offs get a generic
+      // campaign label. tagPushUrl is idempotent — a stored URL that is
+      // already tagged passes through unchanged.
+      const pushUrl = tagPushUrl(c.url, c.recurrence ? 'daily' : 'campaign');
+
       let result = { sent: 0, total: tokens.length, errors: undefined };
       if (tokens.length) {
         const batch = await sendApnsBatch(
           tokens,
-          { title: c.title, body: c.body, url: c.url || '/', tag: 'campaign-' + c.id.slice(0, 8) },
+          { title: c.title, body: c.body, url: pushUrl, tag: 'campaign-' + c.id.slice(0, 8) },
           { sandbox: false }
         );
         if (batch.deadTokens.length) await cleanupDeadTokens(batch.deadTokens);
@@ -160,7 +167,7 @@ async function processCampaigns(ctx) {
           // Mirror into the in-app bell panel for delivered users
           const tokenUser = new Map(tokens.map(t => [t.token, t.user_id]));
           const okUserIds = batch.results.filter(r => r.ok).map(r => tokenUser.get(r.token)).filter(Boolean);
-          await saveInAppNotifications(okUserIds, { title: c.title, body: c.body, url: c.url || '/' });
+          await saveInAppNotifications(okUserIds, { title: c.title, body: c.body, url: pushUrl });
         }
         result = { sent: batch.sent, total: tokens.length, errors: batch.errors.length ? batch.errors : undefined };
       }

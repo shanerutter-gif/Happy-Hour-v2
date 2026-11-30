@@ -88,7 +88,7 @@ select cron.schedule(
     body    := jsonb_build_object(
       'title', 'Happy hour is starting 🍻',
       'body',  'Tonight''s deals are live near you — tap to see what''s happening now',
-      'url',   '/?happening=1',   -- app opens Discover with "Happening now" ON (js/app.js boot + openPushNotification)
+      'url',   '/?happening=1&utm_source=push&utm_medium=push&utm_campaign=daily',   -- app opens Discover with "Happening now" ON (js/app.js boot + openPushNotification); UTMs make push taps attributable (api/send-push.js also tags this driver's sends idempotently)
       'tag',   'happy-hour-daily'
     )
   );

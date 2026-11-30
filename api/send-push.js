@@ -16,6 +16,7 @@
 // removed with the conversion — re-implement in Node if web push returns.
 
 import { getApnsConfig, createApnsJwt, sendApnsBatch, cleanupDeadTokens, saveInAppNotifications } from './_lib/apns.js';
+import { tagPushUrl } from './_lib/push-url.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -105,9 +106,16 @@ export default async function handler(req, res) {
     return res.status(200).json({ sent: 0, message: 'No tokens found' });
   }
 
+  // The legacy pg_cron daily driver (sql/push_triggers.sql) calls this
+  // endpoint with tag 'happy-hour-daily' — tag its landing URL so those
+  // taps are attributable as push, same as Push Center campaign sends
+  // (api/push-runner.js). All other callers (social triggers etc.) keep
+  // their URL exactly as passed.
+  const finalUrl = tag === 'happy-hour-daily' ? tagPushUrl(url, 'daily') : (url || '/');
+
   const batch = await sendApnsBatch(
     tokens,
-    { title, body: msgBody, url: url || '/', tag: tag || 'spotd' },
+    { title, body: msgBody, url: finalUrl, tag: tag || 'spotd' },
     { sandbox: !!sandbox }
   );
 
@@ -122,7 +130,7 @@ export default async function handler(req, res) {
   if (inapp !== false && batch.sent > 0) {
     const tokenUser = new Map(tokens.map(t => [t.token, t.user_id]));
     const okUserIds = batch.results.filter(r => r.ok).map(r => tokenUser.get(r.token)).filter(Boolean);
-    await saveInAppNotifications(okUserIds, { title, body: msgBody, url: url || '/' });
+    await saveInAppNotifications(okUserIds, { title, body: msgBody, url: finalUrl });
   }
 
   const out = {
