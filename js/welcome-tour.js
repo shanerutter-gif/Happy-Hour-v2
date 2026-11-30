@@ -22,6 +22,7 @@ const WT_DONE_KEY = 'spotd-welcome-done';
 const WT_STEPS = 4;
 
 let _wt = null;          // { el, step, venue, photoUrl, bioSaved }
+let _wtFinishing = false; // shared submitting state between wtFinish and wtSkip (Sofia 2026-11-14)
 let _wtWaitTimer = null;
 const _wtQueue = [];
 
@@ -235,6 +236,11 @@ function wtNext() {
 
 function wtSkip() {
   if (!_wt) return;
+  // A finish is mid-save (bio write in flight): Skip must not close the
+  // tour out from under it — wtFinish captured the venue/next action
+  // before its await and would still fire them after the user skipped,
+  // overriding the skip and double-flushing the prompt queue.
+  if (_wtFinishing) { showToast('Saving… one sec'); return; }
   try { window.track && window.track('welcome_tour_skipped', { step: _wt.step + 1 }); } catch (e) {}
   _wtClose(false);
 }
@@ -260,13 +266,22 @@ function wtHandlePhoto(input) {
 
 async function _wtUpload(file) {
   if (!file || !currentUser || !_wt) return;
+  // Same pick-time checks the check-in photo flow got on 2026-10-20 —
+  // this is now the FIRST profile photo most new users set, and it had
+  // none: a non-image or a 50 MB file went straight to storage.
+  if (!String(file.type || '').startsWith('image/')) { showToast('Please choose an image file'); return; }
+  if (file.size > 10 * 1024 * 1024) { showToast('Photo must be under 10 MB'); return; }
   const btn = document.getElementById('wtAvatar');
   btn?.classList.add('wt-avatar--busy');
   const url = await uploadProfilePhoto(file, currentUser.id, 'avatar');
   btn?.classList.remove('wt-avatar--busy');
+  // The tour closed while the upload was in flight. uploadProfilePhoto
+  // already saved the URL to the profile, so nothing is lost — just
+  // don't paint or toast into a tour that no longer exists.
+  if (!_wt) return;
   if (!url) { showToast('Upload failed — try again'); return; }
   if (window._myProfile) window._myProfile.avatar_url = url;
-  if (_wt) _wt.photoUrl = url;
+  _wt.photoUrl = url;
   if (btn) btn.innerHTML = `<img src="${esc(url)}" alt=""><span class="wt-avatar-plus">${icn('plus', 14)}</span>`;
   showToast('Looking good!');
 }
@@ -282,9 +297,11 @@ async function _wtSaveBio() {
 }
 
 async function wtFinish(next) {
-  if (!_wt) return;
+  if (!_wt || _wtFinishing) return;
+  _wtFinishing = true;
   const venue = _wt.venue;
   const bioSaved = await _wtSaveBio();
+  if (!_wt) return; // closed while saving — don't fire the next action
   try { window.track && window.track('welcome_tour_completed', { photo: !!_wt.photoUrl, bio: bioSaved, next }); } catch (e) {}
   _wtClose(true);
   if (next === 'friends' && typeof openFindPeople === 'function') { openFindPeople(); return; }
@@ -297,6 +314,7 @@ function _wtClose(completed) {
   if (!_wt) return;
   const el = _wt.el;
   _wt = null;
+  _wtFinishing = false;
   try { localStorage.setItem(WT_DONE_KEY, '1'); localStorage.removeItem(WT_PENDING_KEY); } catch (e) {}
   el.classList.remove('wt--in');
   setTimeout(() => el.remove(), 350);

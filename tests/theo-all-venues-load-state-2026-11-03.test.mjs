@@ -80,6 +80,10 @@ function makeContext(fetchImpl) {
     activeVenueCount: async () => 3824,
     esc: (s) => String(s ?? ''),
     fetch: fetchImpl,
+    // loadVenues pages through authFetch since the 2026-11-17 resilience
+    // patch; in this harness authFetch is the injected fetch itself.
+    authFetch: fetchImpl,
+    setTimeout,
     allVenues: [],
     _activeVenueCount: null,
     _venuesLoadPromise: null,

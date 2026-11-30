@@ -367,6 +367,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       } else {
         _applyHappeningDeepLink();
+        // OAuth-return onboarding picks: the enterCity above entered the
+        // persisted last city; apply the neighborhood picked during
+        // onboarding as the Area filter (no-op unless picks are stashed).
+        if (typeof obApplyPicksToFeed === 'function') obApplyPicksToFeed();
       }
     });
   } else {
@@ -2162,25 +2166,53 @@ function _syncModalDots(track) {
   dots.forEach((d, j) => d.classList.toggle('on', j === i));
 }
 
+const _likeInFlight = new Set();
 async function doToggleLike(postId, postType, btn) {
   if (!currentUser) { openAuth('signin', 'social'); return; }
+  // In-flight guard (mirrors _favInFlight, 2026-10-27, and
+  // _postSaveInFlight, 2026-10-29): a double-tap otherwise issues two
+  // toggles whose second insert hits the social_likes unique
+  // constraint — an error nobody read — so a like-then-unlike pair
+  // could land as a single like (Sofia 2026-10-29).
+  const likeKey = String(postId);
+  if (_likeInFlight.has(likeKey)) return;
+  _likeInFlight.add(likeKey);
+  try {
   if(typeof haptic==='function')haptic('light');
   const result = await toggleLike(postId, postType, currentUser.id);
-  if (!result) return;
-  const countEl = btn.querySelector('span');
-  const currentCount = parseInt(countEl?.textContent || '0', 10) || 0;
-  if (result.liked) {
-    btn.classList.add('liked', 'sf-liked');
-    btn.innerHTML = `${ICN.heartFill}<span>${currentCount + 1}</span>`;
-    // Play the heart pop only on this user action (not on every feed render).
-    btn.classList.remove('heart-bounce');
-    void btn.offsetWidth; // reflow so the animation restarts on re-tap
-    btn.classList.add('heart-bounce');
-  } else {
-    btn.classList.remove('liked', 'sf-liked', 'heart-bounce');
-    const newCount = Math.max(0, currentCount - 1);
-    btn.innerHTML = `${ICN.heart}${newCount ? `<span>${newCount}</span>` : ''}`;
-  }
+  // A rejected write (result.error) or a thrown one (toggleLike returns
+  // null) leaves every button exactly as it was; never surface the raw
+  // PostgREST message to the user.
+  if (!result || result.error) { showToast('Could not like — try again'); return; }
+  const liked = !!result.liked;
+  // Sync every visible button for this post (a single post can render in
+  // multiple places, e.g. feed + immersive viewer) from the confirmed
+  // result. Feed buttons carry id="like-<postId>"; immersive buttons
+  // carry data-post-like-for. The tapped button is synced even if it is
+  // in neither set.
+  let targets = [...document.querySelectorAll(`[id="like-${postId}"], [data-post-like-for="${postId}"]`)];
+  if (btn && !targets.includes(btn)) targets.push(btn);
+  if (!targets.length && btn) targets = [btn];
+  targets.forEach(b => {
+    const countEl = b.querySelector('span');
+    const currentCount = parseInt(countEl?.textContent || '0', 10) || 0;
+    const isImv = b.classList.contains('imv-rail-btn');
+    if (liked) {
+      if (isImv) b.classList.add('on'); else b.classList.add('liked', 'sf-liked');
+      b.innerHTML = `${ICN.heartFill}<span>${currentCount + 1}</span>`;
+      if (b === btn) {
+        // Play the heart pop only on this user action (not on every feed render).
+        b.classList.remove('heart-bounce');
+        void b.offsetWidth; // reflow so the animation restarts on re-tap
+        b.classList.add('heart-bounce');
+      }
+    } else {
+      if (isImv) b.classList.remove('on'); else b.classList.remove('liked', 'sf-liked', 'heart-bounce');
+      const newCount = Math.max(0, currentCount - 1);
+      b.innerHTML = `${ICN.heart}${newCount ? `<span>${newCount}</span>` : ''}`;
+    }
+  });
+  } finally { _likeInFlight.delete(likeKey); }
 }
 
 // Single tap on a feed photo opens the immersive viewer; double tap likes
@@ -2276,14 +2308,25 @@ async function renderSavedPosts() {
   }
 }
 
+const _postSaveInFlight = new Set();
 async function doToggleSave(postId, postType, btn) {
   if (!currentUser) { openAuth('signin', 'social'); return; }
+  // In-flight guard (mirrors _favInFlight, 2026-10-27): a double-tap
+  // otherwise issues two toggles whose second insert hits the post_saves
+  // unique constraint — an error nobody read — so a save-then-unsave pair
+  // could land as a single save (Theo 2026-10-29).
+  const saveKey = String(postId);
+  if (_postSaveInFlight.has(saveKey)) return;
+  _postSaveInFlight.add(saveKey);
+  try {
   if (typeof haptic === 'function') haptic('light');
   const result = await toggleSavePost(postId, postType);
-  if (result?.error) { showToast(result.error); return; }
+  // A rejected write leaves every button exactly as it was; never surface
+  // the raw PostgREST message to the user.
+  if (result?.error) { showToast('Could not save — try again'); return; }
   const saved = !!result?.saved;
   // Sync every visible button for this post (a single post can render in
-  // multiple places, e.g. feed + saved tab).
+  // multiple places, e.g. feed + saved tab + immersive viewer).
   document.querySelectorAll(`.sf-action-save[data-post-id="${postId}"]`).forEach(b => {
     b.classList.toggle('sf-saved', saved);
     b.title = saved ? 'Unsave' : 'Save';
@@ -2291,7 +2334,13 @@ async function doToggleSave(postId, postType, btn) {
     const svg = b.querySelector('svg');
     if (svg) svg.setAttribute('fill', saved ? 'currentColor' : 'none');
   });
+  document.querySelectorAll(`[data-post-save-for="${postId}"]`).forEach(b => {
+    b.classList.toggle('on', saved);
+    const svg = b.querySelector('svg');
+    if (svg) svg.setAttribute('fill', saved ? 'currentColor' : 'none');
+  });
   showToast(saved ? 'Saved' : 'Removed');
+  } finally { _postSaveInFlight.delete(saveKey); }
 }
 
 async function doSignOut() { await authSignOut(); showToast('Signed out'); }
@@ -2457,14 +2506,15 @@ async function enterCity(slug, name, stateCode) {
   state.venues = venues.map(v => { v.days = normDaysAbbrev(v.days); return v; });
   state.events = evts.map(e => { e.days = normDaysAbbrev(e.days); return e; });
 
-  // Index events by venue name so they surface on the matching venue (card
-  // chips + modal). Events are never rendered as standalone cards.
-  state._eventsByVenue = {};
-  evts.forEach(e => {
-    if (!e.venue_name) return;
-    const k = e.venue_name.trim().toLowerCase();
-    (state._eventsByVenue[k] = state._eventsByVenue[k] || []).push(e);
-  });
+  // Resolve each event's venue link ONCE, here at load, and index BY VENUE
+  // ID so events surface on the matching venue (card chips + modal). Events
+  // are never rendered as standalone cards. The events table carries only
+  // a venue_name string (no venue_id column — see fetchEvents and
+  // sql/schema.sql), so _indexEventsByVenueId is the single place that
+  // string is ever matched; every render path joins on the stamped id from
+  // here on (Sofia 2026-10-30). A true DB-level id join still needs a
+  // venue_id column + backfill on events — flagged separately.
+  state._eventsByVenueId = _indexEventsByVenueId(state.venues, evts);
 
   // Native iOS: cache venues for offline + index in Spotlight
   if (window.spotdNative?.platform === 'ios') {
@@ -2976,6 +3026,29 @@ function hhActive(v) {
 function fmtHHRemaining(mins) {
   if (mins >= 60) { const h = Math.floor(mins / 60), m = mins % 60; return m ? `${h}h ${m}m` : `${h}h`; }
   return `${Math.max(1, mins)}m`;
+}
+// Earliest happy-hour start still ahead today (city-tz minutes), or null.
+// Same trust guards as hhActive: skip closed venues and windows that start
+// before the venue opens (bogus enrichment data). Powers the "Happening
+// now" empty state's next-step line (Leo N3/FP5, filed 2026-10-09 + 10-21).
+function _nextHHStartToday() {
+  const { day, min } = hhNow();
+  let best = null;
+  for (const v of (state.venues || [])) {
+    const open = venueOpenWindow(v);
+    if (open === 'closed') continue;
+    for (const w of parseHHWindows(v)) {
+      if (!w.days.has(day)) continue;
+      if (open && w.start < open.start) continue;
+      if (w.start > min && (best === null || w.start < best)) best = w.start;
+    }
+  }
+  return best;
+}
+function _fmtHHClock(mins) {
+  let h = Math.floor(mins / 60); const m = mins % 60;
+  const mer = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12;
+  return m ? `${h}:${String(m).padStart(2, '0')}${mer}` : `${h}${mer}`;
 }
 // Live countdown badge shown on any card whose happy hour is active now.
 function hhBadgeHTML(v) {
@@ -3647,8 +3720,11 @@ function applyFilters() {
       ? `${state.filtered.length} happy hour${state.filtered.length === 1 ? '' : 's'} on right now`
       : `${state.filtered.length} of ${pool.length} venues`;
     // Say what the list is actually sorted by: "Happening now" forces
-    // ends-soonest ordering no matter which sort pill is selected.
-    if (state.happeningNow) {
+    // ends-soonest ordering no matter which sort pill is selected. At zero
+    // results the suffix is nonsense ("0 happy hours on right now · ending
+    // soonest" — live 2026-10-21 + 2026-10-27), so only claim it when
+    // there is a list to be sorted.
+    if (state.happeningNow && state.filtered.length) {
       rc.insertAdjacentHTML('beforeend', '<span class="results-sort"> · ending soonest</span>');
     } else if (!searchRanked && state.sort === 'distance' && state.userLat != null) {
       // Nearest is the default sort but nothing said so (and cards reorder once
@@ -3831,6 +3907,7 @@ function _renderCardsNow() {
         </svg>
         <div class="empty-state-title">No happy hours on right now</div>
         <div class="empty-state-sub">Nothing's mid–happy-hour at the moment. Browse all spots to plan ahead.</div>
+        ${(() => { const n = _nextHHStartToday(); return n === null ? '' : `<div class="empty-state-sub">First deals start at ${_fmtHHClock(n)} today.</div>`; })()}
         <button class="request-venue-btn request-venue-btn--empty" onclick="toggleHappeningNow()">Show all spots</button>
       </div>`;
       return;
@@ -4008,11 +4085,41 @@ function _guidesRailHTML() {
 // ═══════════════════════════════════════
 // HERO CARD
 // ═══════════════════════════════════════
+// Pure + tested (tests/sofia-events-venue-id-join-2026-10-30.test.mjs).
+// Resolves the event→venue link ONCE at load: stamps each event with the
+// id of the venue its venue_name matches (exact match after trim/lowercase
+// — the same semantics the old per-render string joins used, applied a
+// single time) and returns an index keyed by venue id (string). Events
+// with no venue_name or no matching venue get venue_id = null and are
+// absent from the index. If two venues share a normalized name, the first
+// loaded venue wins — the same ambiguity the old name-keyed index had.
+function _indexEventsByVenueId(venues, events) {
+  const byName = {};
+  (venues || []).forEach(v => {
+    if (!v || !v.name) return;
+    const k = v.name.trim().toLowerCase();
+    if (!(k in byName)) byName[k] = v;
+  });
+  const byId = {};
+  (events || []).forEach(e => {
+    if (!e) return;
+    const v = e.venue_name ? byName[e.venue_name.trim().toLowerCase()] : null;
+    e.venue_id = v ? v.id : null;
+    if (!v) return;
+    const key = String(v.id);
+    (byId[key] = byId[key] || []).push(e);
+  });
+  return byId;
+}
+
 // Events surface ON their venue (card chips + venue modal) — never as their own
-// card. Returns the events whose venue_name matches this venue.
+// card. Returns the events resolved to this venue's ID at load (enterCity /
+// _indexEventsByVenueId) — an id join, not a name-string match, so a venue
+// rename or an event's venue_name drift after load cannot silently drop
+// the section the way the old string joins did (Sofia 2026-10-30).
 function venueEvents(v) {
-  if (!v || !v.name || !state._eventsByVenue) return [];
-  return state._eventsByVenue[v.name.trim().toLowerCase()] || [];
+  if (!v || v.id == null || !state._eventsByVenueId) return [];
+  return state._eventsByVenueId[String(v.id)] || [];
 }
 
 // Small event chips (e.g. "🧠 Trivia") shown on a venue card when the venue
@@ -4316,6 +4423,10 @@ async function getCachedReviews(id, type) {
   const now  = Date.now();
   if (state.reviewCache[key] && (now - state.reviewCacheTime[key]) < CACHE_MS) return state.reviewCache[key];
   const r = await fetchReviews(id, type);
+  // fetchReviews returns null on a failed load (Sofia 2026-10-30): pass the
+  // failure through and do NOT cache it — caching it as an empty list
+  // pinned the "no reviews yet" masquerade for the whole CACHE_MS window.
+  if (r === null) return null;
   state.reviewCache[key] = r; state.reviewCacheTime[key] = now; return r;
 }
 async function refreshReviews(id, type) {
@@ -4326,8 +4437,12 @@ async function refreshReviews(id, type) {
   if (le) le.innerHTML = renderReviewList(r, id, type);
   if (ae) ae.innerHTML = avgHTML(r);
   // Patch just this venue's card rating instead of rebuilding the whole grid.
-  state.reviewCache[id] = r;
-  _patchCardRating(id);
+  // A failed reload (r === null) must not overwrite the cached list or strip
+  // the card's stars via _patchCardRating's empty fallback (Sofia 2026-10-30).
+  if (r !== null) {
+    state.reviewCache[id] = r;
+    _patchCardRating(id);
+  }
 }
 function _patchCardRating(id) {
   const card = document.querySelector(`#cardsGrid .card-std[data-id="${id}"]`);
@@ -4341,7 +4456,7 @@ function _patchCardRating(id) {
 }
 
 function avgHTML(reviews) {
-  if (!reviews.length) return '';
+  if (!reviews || !reviews.length) return '';
   const avg = avgFromList(reviews);
   return `${starHTML(avg, 5, 11)} <span class="review-summary-sub">${avg.toFixed(1)} · ${reviews.length} review${reviews.length !== 1 ? 's' : ''}</span>`;
 }
@@ -4392,7 +4507,14 @@ function renderModal(v, type, reviews) {
   const photo   = photos[0] || '';
   const checkInCount = state.goingCounts[v.id] || 0;
   const isMeIn  = state.goingByMe.has(v.id);
-  const cached  = state.reviewCache[v.id] || reviews || [];
+  // Read the SAME key getCachedReviews writes (`${type}-${id}`) and only
+  // while it is fresh: the old unprefixed read almost always missed (so the
+  // count below never rendered on open), and after a review post/refresh —
+  // the one path that writes the unprefixed key — it served that snapshot
+  // forever, contradicting the freshly loaded list + average (Sofia 2026-11-21).
+  const _rcKey  = `${type}-${v.id}`;
+  const _rcHit  = state.reviewCache[_rcKey] && (Date.now() - (state.reviewCacheTime[_rcKey] || 0)) < CACHE_MS;
+  const cached  = _rcHit ? state.reviewCache[_rcKey] : (reviews || []);
   const avg     = avgFromList(cached);
 
   document.getElementById('modalContent').innerHTML = `
@@ -4481,11 +4603,18 @@ function renderModal(v, type, reviews) {
           </div>
         </div>` : ''}
         ${(() => {
-          const evs = state.events.filter(e => e.venue_name && v.name && e.venue_name.trim().toLowerCase() === v.name.trim().toLowerCase());
+          const evs = venueEvents(v);
           if (!evs.length) return '';
+          // "Tonight" is the VENUE's day, not the browser's: TODAY is the
+          // device-local day, so a user browsing another city (Spotd spans
+          // PT/CT/ET) — or simply in a different timezone than the venue —
+          // got the badge on the wrong day's events. The schedule block in
+          // this same sheet already verdicts on zonedNow(v.city_slug) for
+          // exactly this reason (Sofia 2026-11-21).
+          const evDay = (typeof zonedNow === 'function' ? zonedNow(v.city_slug)?.dayName : null) || TODAY;
           return `<div class="s-div"></div><div class="modal-section-label">Events at this venue</div>
           <div class="s-events-list">${evs.map(e => {
-            const evToday = (e.days||[]).includes(TODAY);
+            const evToday = (e.days||[]).includes(evDay);
             return `<div class="s-event-item">
               <div class="s-event-top">
                 <span class="s-event-name">${esc(e.name||e.event_type)}</span>
@@ -4525,6 +4654,10 @@ function renderModal(v, type, reviews) {
 }
 
 function renderReviewList(reviews, itemId, type) {
+  // null = the load FAILED (fetchReviews, Sofia 2026-10-30) — a state the
+  // user can act on (retry), never the empty state below: telling a user
+  // "be the first" on a venue that already has reviews is wrong data.
+  if (!reviews) return `<div class="no-reviews reviews-load-error">Could not load reviews — check your connection and reopen this spot to try again</div>`;
   if (!reviews.length) return `<div class="no-reviews">No Spotd reviews yet — be the first</div>`;
   return reviews.map(r => {
     const isOwn = currentUser && r.user_id === currentUser.id;
@@ -4553,14 +4686,26 @@ function pickStar(itemId, n) {
   p.dataset.val = n;
   p.querySelectorAll('.sp').forEach((b, i) => b.classList.toggle('lit', i < n));
 }
+// In-flight guard for submitReview (Sofia 2026-10-29): postReview inserts
+// a brand-new reviews row on every call and nothing dedupes, so a double-tap
+// on Post Review (or a second tap while a slow insert is in flight — the
+// button was never disabled and the form only clears AFTER the await)
+// posted the same review twice, inflating the venue's review count/average.
+// Same race class as the check-in (2026-10-20) and favorite (2026-10-27)
+// double-tap guards.
+const _reviewInFlight = new Set();
 async function submitReview(itemId, type) {
   if(typeof haptic==='function')haptic('medium');
   const rating = parseInt(document.getElementById(`sp-${itemId}`).dataset.val || '0');
   if (!rating) { showToast('Pick a star rating first'); return; }
+  const rKey = `${type}:${itemId}`;
+  if (_reviewInFlight.has(rKey)) return;
+  _reviewInFlight.add(rKey);
   const text      = document.getElementById(`rtext-${itemId}`)?.value.trim();
   const guestName = document.getElementById(`rname-${itemId}`)?.value.trim() || 'Anonymous';
   const { error } = await postReview({ itemId, itemType: type, rating, text, guestName });
-  if (error) { showToast('Error: ' + error.message); return; }
+  if (error) { _reviewInFlight.delete(rKey); showToast('Error: ' + error.message); return; }
+  _reviewInFlight.delete(rKey);
   const p = document.getElementById(`sp-${itemId}`);
   p.dataset.val = '0'; p.querySelectorAll('.sp').forEach(b => b.classList.remove('lit'));
   const te = document.getElementById(`rtext-${itemId}`); if (te) te.value = '';
@@ -4585,7 +4730,12 @@ function openVenueWebsite(id) {
   if (window.spotdNative?.openBrowser) {
     window.spotdNative.openBrowser(url);
   } else {
-    window.location.href = url;
+    // Web: open in a NEW tab, like getDirections does. Assigning
+    // window.location.href navigated the whole app away to the venue's
+    // site (or a Google search for the 81/675 SD venues with no URL on
+    // file) and discarded the user's feed scroll, filters and open
+    // sheet — every Website tap was a full session exit (Sofia 2026-10-29).
+    window.open(url, '_blank', 'noopener');
   }
 }
 
@@ -5009,12 +5159,21 @@ async function renderProfile(user, seq) {
   const [profile, myReviews, favItems, followed, checkIns, badges, following, followers] = await Promise.all([
     getProfile(user.id), fetchMyReviews(user.id), getFavoriteItems(user.id),
     getFollowedNeighborhoods(user.id), fetchAllCheckIns(user.id),
-    getUserBadges(user.id), getFollowing(user.id), getFollowers(user.id),
+    getUserBadges(user.id), getFollowing(user.id).then(r => r || []), getFollowers(user.id).then(r => r || []),
   ]);
   // Stale render guard (Fix #3): a second openProfile() while this fetch was
   // in flight means the user already triggered a fresher render — bail
   // instead of painting stale header data over it (the double-render).
   if (seq !== undefined && seq !== _openProfileSeq) return;
+  // Load-failure gate (Sofia 2026-11-03): a null reader means the read was
+  // REJECTED, not empty. Painting anyway showed "No check-ins yet — go
+  // explore!", 0 stats and an empty Saved tab to users who have all three
+  // (the load-masquerade class fixed for check-ins 2026-10-31 and favorites
+  // 2026-10-27; the profile was the remaining surface). Honest error + retry.
+  if (myReviews === null || favItems === null || checkIns === null || badges === null) {
+    document.getElementById('profileContent').innerHTML = `<div class="pf-empty" style="padding:48px 24px"><div class="pf-empty-icon">📶</div>Couldn't load your profile — check your connection.<div style="margin-top:14px"><button class="list-create-btn" onclick="openProfile()">Retry</button></div></div>`;
+    return;
+  }
   // Cached for the Settings sheet so it opens prefilled (name / bio / privacy)
   // instead of scraping the DOM (which broke silently when .my-name → .pf-name).
   window._myProfile = profile || {};
@@ -5285,6 +5444,14 @@ async function renderFriendLeaderboard(metric) {
   } catch (e) { console.warn('renderFriendLeaderboard error', e); rows = []; }
   // A slow earlier tab must not overwrite the tab the user already switched to.
   if (seq !== _lbSeq) return;
+  // null = the leaderboard read FAILED (db.js, Sofia 2026-11-26) — do not
+  // paint it as "Follow friends to see who's most active" at a user who
+  // already follows people. Offer a retry of the same metric tab.
+  // (metric is an internal 'checkins' | 'posts' | 'referrals' constant.)
+  if (rows === null) {
+    wrap.innerHTML = `<div class="pf-empty"><div class="pf-empty-icon">🏆</div>Couldn't load the leaderboard<div><button class="profile-action-btn" style="margin-top:12px;max-width:180px" onclick="renderFriendLeaderboard('${metric}')">Retry</button></div></div>`;
+    return;
+  }
   if (!rows.length) {
     wrap.innerHTML = '<div class="pf-empty"><div class="pf-empty-icon">🏆</div>Follow friends to see who’s most active</div>';
     return;
@@ -5705,11 +5872,16 @@ async function _composerOpenTagSheet() {
     const followingIds = await getFollowing(currentUser.id);
     const grid = document.getElementById('cpTagGrid');
     if (!grid) return;
+    // null = follows read failed (db.js, Sofia 2026-11-24): the catch
+    // below paints the failure copy; a rejected profiles read must
+    // throw to reach it instead of painting "No friends to tag yet".
+    if (followingIds === null) throw new Error('getFollowing failed');
     const ids = (followingIds || []).filter(id => id && id !== currentUser.id);
     if (!ids.length) { grid.innerHTML = `<div class="cp-pick-empty">Follow people to tag them here.</div>`; return; }
-    const { data: profiles } = await db.from('profiles')
+    const { data: profiles, error: profilesError } = await db.from('profiles')
       .select('id, display_name, avatar_emoji, avatar_url, username')
       .in('id', ids).not('display_name', 'is', null).limit(40);
+    if (profilesError) throw profilesError;
     const listP = (profiles || []).filter(p => p.id !== currentUser.id);
     listP.forEach(p => { _composerTagProfiles[p.id] = p; });
     if (!listP.length) { grid.innerHTML = `<div class="cp-pick-empty">No friends to tag yet.</div>`; return; }
@@ -6412,14 +6584,26 @@ async function showFollowersList() {
   openSubPage('followersPage');
 
   const followerRows = await getFollowers(currentUser.id);
-  const followerIds  = (followerRows || []).map(r => r.follower_id || r).filter(Boolean);
+  // null = the follows read FAILED (db.js, Sofia 2026-11-26): say so
+  // instead of painting "No followers yet" at a user who has followers.
+  if (followerRows === null) {
+    content.innerHTML = '<div style="text-align:center;padding:32px;color:var(--muted)">Couldn\'t load followers<br><button class="profile-action-btn" style="margin-top:12px;max-width:180px" onclick="showFollowersList()">Retry</button></div>';
+    return;
+  }
+  const followerIds  = followerRows.map(r => r.follower_id || r).filter(Boolean);
 
   if (!followerIds.length) {
     content.innerHTML = '<div style="text-align:center;padding:32px;color:var(--muted)">No followers yet</div>';
     return;
   }
-  const { data: profiles } = await db.from('profiles')
-    .select('id, display_name, avatar_emoji, username').in('id', followerIds);
+  const { data: profiles, error: profilesError } = await db.from('profiles')
+    .select('id, display_name, avatar_emoji, avatar_url, username').in('id', followerIds);
+  // A failed profiles read fell through to the "No followers yet"
+  // fallback below (empty map result) — gate it the same way.
+  if (profilesError) {
+    content.innerHTML = '<div style="text-align:center;padding:32px;color:var(--muted)">Couldn\'t load followers<br><button class="profile-action-btn" style="margin-top:12px;max-width:180px" onclick="showFollowersList()">Retry</button></div>';
+    return;
+  }
   content.innerHTML = (profiles || []).map(p => `
     <div style="display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--border);cursor:pointer;"
       onclick="closeSubPage('followersPage');openPublicProfile('${p.id}')">
@@ -6456,17 +6640,37 @@ async function _capacitorPickProfileImage(kind) {
     document.getElementById(kind === 'avatar' ? 'profilePhotoInput' : 'headerPhotoInput')?.click();
   }
 }
+// Same pick-time checks the check-in photo flow got on 2026-10-20 —
+// profile/header picks had none (Sofia 2026-10-22).
+function _validateProfileImage(file) {
+  if (!file) return false;
+  if (!String(file.type || '').startsWith('image/')) { showToast('Please choose an image file'); return false; }
+  if (file.size > 10 * 1024 * 1024) { showToast('Photo must be under 10 MB'); return false; }
+  return true;
+}
+function _applyHeaderPhoto(url) {
+  // The banner renders an <img>, not a CSS background — setting
+  // style.background painted nothing. And with no prior header the
+  // element does not exist at all, so re-render the profile.
+  const hero = document.getElementById('myBannerHero');
+  if (!hero) { openProfile(); return; }
+  const img = hero.querySelector('img');
+  if (img) img.src = url;
+  else hero.insertAdjacentHTML('afterbegin', `<img src="${esc(url)}" alt="Banner">`);
+}
 async function _uploadProfileImage(file, kind) {
   if (!file || !currentUser) return;
+  if (!_validateProfileImage(file)) return;
   showToast(kind === 'avatar' ? 'Uploading photo...' : 'Uploading header...');
   const url = await uploadProfilePhoto(file, currentUser.id, kind);
   if (!url) { showToast('Upload failed — try again'); return; }
   if (kind === 'avatar') {
-    document.getElementById('myAvatar').innerHTML = `<img src="${url}" alt="Profile" style="width:100%;height:100%;border-radius:50%;object-fit:cover">`;
+    const av = document.getElementById('myAvatar');
+    // Keep the camera affordance overlay — a bare innerHTML swap deleted it.
+    if (av) av.innerHTML = `<img src="${esc(url)}" alt="Profile" style="width:100%;height:100%;border-radius:50%;object-fit:cover"><div class="pf-avatar-cam">${icn('camera',11)}</div>`;
     showToast('Profile photo updated!');
   } else {
-    const hero = document.getElementById('myBannerHero');
-    if (hero) hero.style.background = `url('${url}') center/cover no-repeat`;
+    _applyHeaderPhoto(url);
     showToast('Header photo updated!');
   }
 }
@@ -6479,11 +6683,11 @@ async function handleProfilePhoto(input) {
 async function handleHeaderPhoto(input) {
   const file = input.files?.[0];
   if (!file || !currentUser) return;
+  if (!_validateProfileImage(file)) { input.value = ''; return; }
   showToast('Uploading header...');
   const url = await uploadProfilePhoto(file, currentUser.id, 'header');
   if (url) {
-    const hero = document.getElementById('myBannerHero');
-    if (hero) hero.style.background = `url('${url}') center/cover no-repeat`;
+    _applyHeaderPhoto(url);
     showToast('Header photo updated!');
   } else {
     showToast('Upload failed — try again');
@@ -6737,7 +6941,7 @@ async function openFindPeople() {
   openSubPage('findPeoplePage');
   setTimeout(() => document.getElementById('peopleSearch')?.focus(), 300);
   const following = await getFollowing(currentUser.id);
-  state._following = new Set(following);
+  state._following = new Set(following || []);
   await loadPeopleResults('');
 }
 
@@ -6760,7 +6964,7 @@ async function loadPeopleResults(query) {
     }
     el.innerHTML = `<div class="people-section-label">Following (${followingSet.size})</div>` + _rowSkeletonHTML(5);
     const ids = [...followingSet];
-    const { data } = await db.from('profiles').select('id, display_name, avatar_emoji, bio').in('id', ids);
+    const { data } = await db.from('profiles').select('id, display_name, avatar_emoji, avatar_url, bio').in('id', ids);
     el.innerHTML = `<div class="people-section-label">Following (${followingSet.size})</div>` +
       (data || []).map(p => peopleRowHTML(p, followingSet)).join('');
   }
@@ -6838,10 +7042,19 @@ function shareItem(id, type) {
   const v = items.find(x => String(x.id) === String(id)); if (!v) return;
   track(type === 'event' ? 'share_event' : 'share_venue', { item_id: id });
   const appUrl = 'https://apps.apple.com/us/app/spotd/id6760452388';
+  // Venue shares link the VENUE, not the App Store: the /?spot= deep
+  // link (built for the SEO venue pages, fixed 2026-10-07) opens this
+  // venue's sheet directly in the web app, guest-friendly, in the
+  // venue's own city. Sharing the generic App Store URL threw away
+  // the venue context — the recipient got a store listing, not the
+  // happy hour they were sent (Sofia 2026-10-29). Events have no
+  // deep link, so they keep the App Store URL.
+  const venueUrl = `https://www.spotd.biz/?spot=${v.id}&city=${encodeURIComponent(v.city_slug || state.city?.slug || 'san-diego')}`;
+  const shareUrl = type === 'venue' ? venueUrl : appUrl;
   const msg = type === 'venue'
-    ? `Happy Hour at ${v.name}\n${v.neighborhood} — ${v.address}\n${v.hours}\n${(v.deals||[]).slice(0,2).join(' · ')}\n\nDownload Spotd: ${appUrl}`
+    ? `Happy Hour at ${v.name}\n${v.neighborhood} — ${v.address}\n${v.hours}\n${(v.deals||[]).slice(0,2).join(' · ')}\n\nSee it on Spotd: ${venueUrl}`
     : `${v.event_type} at ${v.venue_name || v.name}\n${v.neighborhood} — ${v.address}\n${v.hours}\n\nDownload Spotd: ${appUrl}`;
-  if (navigator.share) { navigator.share({ title: v.name, text: msg, url: appUrl }).catch(() => {}); }
+  if (navigator.share) { navigator.share({ title: v.name, text: msg, url: shareUrl }).catch(() => {}); }
   else { window.open(`sms:?body=${encodeURIComponent(msg)}`, '_blank'); }
 }
 
@@ -7589,6 +7802,18 @@ function syncGoingTonightUI(venueId, btn) {
     if (count >= 2) { badge.innerHTML = `${ICN.fire} ${count} here tonight`; badge.style.display = 'inline-flex'; }
     else badge.style.display = 'none';
   }
+  // The venue sheet's own "N people checked in tonight" line (Sofia
+  // 2026-11-24): rendered once from the open-time count and never
+  // updated, so checking in (2→3) or removing (2→1) left the sheet
+  // stating the old number — or still claiming "2 people" with one
+  // left — while the button above it showed the truth. The element
+  // exists only in the open sheet, and a check-in tap can only sync
+  // for that sheet's venue while it is open, so a class query is safe.
+  const gc = document.querySelector('.s-going-count');
+  if (gc) {
+    if (count >= 2) { gc.innerHTML = `${ICN.fire} ${count} people checked in tonight`; gc.style.display = ''; }
+    else gc.style.display = 'none';
+  }
   refreshCheckInCounters();
 }
 
@@ -7598,11 +7823,20 @@ function syncGoingTonightUI(venueId, btn) {
 // reported false (another tab won the race, or the response was lost).
 async function _checkInRowExists(userId, venueId, date) {
   try {
-    const { data } = await db.from('check_ins').select('id')
+    // Tri-state (Sofia 2026-11-24): true = row confirmed present,
+    // false = row confirmed absent, null = the check itself FAILED.
+    // PostgREST reports failures in `error` (it does not throw), so the
+    // old destructure turned a failed check into a confident "absent" —
+    // exactly backwards for the remove path, whose caller kept the
+    // optimistic removal whenever this returned false. A network drop
+    // fails the DELETE and this check together, so "unknown" must be
+    // distinguishable from "gone".
+    const { data, error } = await db.from('check_ins').select('id')
       .eq('user_id', userId).eq('venue_id', venueId).eq('date', date)
       .maybeSingle();
+    if (error) return null;
     return !!data;
-  } catch (e) { return false; }
+  } catch (e) { return null; }
 }
 
 // Undo the optimistic check-in UI when the write verifiably failed, so the
@@ -7644,8 +7878,11 @@ async function doGoingTonight(venueId, btn) {
     try { removed = await removeCheckIn(currentUser.id, venueId, today); }
     catch (e) { removed = false; /* removeCheckIn never rejects, but stay honest */ }
     // A lost response can report failure after the DELETE landed server-side —
-    // only roll back when the row verifiably still exists (same rule as add).
-    if (!removed && await _checkInRowExists(currentUser.id, venueId, today)) {
+    // roll back unless the row is CONFIRMED gone (Sofia 2026-11-24: a
+    // failed existence check returns null, not false — keeping the
+    // optimistic removal on "unknown" claimed a removal the DB may not
+    // have, and the check-in silently resurrected on the next load).
+    if (!removed && (await _checkInRowExists(currentUser.id, venueId, today)) !== false) {
       state.goingByMe.add(venueId);
       state.todayCheckInCount++;
       state.goingCounts[venueId] = (state.goingCounts[venueId] || 0) + 1;
@@ -7747,10 +7984,17 @@ async function renderPublicProfile(userId, seq) {
     getUserBadges(userId),
     getFavoriteItems(userId),
     currentUser ? isFollowing(currentUser.id, userId) : Promise.resolve(false),
-    getFollowing(userId),
-    getFollowers(userId),
+    getFollowing(userId).then(r => r || []),
+    getFollowers(userId).then(r => r || []),
   ]);
 
+  // Load-failure gate (Sofia 2026-11-03): same masquerade as renderProfile —
+  // a rejected read must not render as an empty-but-real public profile.
+  if (reviews === null || checkIns === null || badges === null || favItems === null) {
+    if (seq !== undefined && seq !== _pubProfileSeq) return;
+    document.getElementById('pubProfileContent').innerHTML = `<div style="text-align:center;padding:40px;color:var(--muted)">Couldn't load this profile — check your connection.<div style="margin-top:14px"><button class="list-create-btn" onclick="openPublicProfile('${userId}')">Retry</button></div></div>`;
+    return;
+  }
   if (!profile) {
     if (seq !== undefined && seq !== _pubProfileSeq) return; // superseded by a newer profile open
     document.getElementById('pubProfileContent').innerHTML = `<div style="text-align:center;padding:40px;color:var(--muted)">This profile is private.</div>`;
@@ -7969,6 +8213,17 @@ async function loadFeedTab(tab) {
 
   if (tab === 'following') {
     const following = await getFollowing(currentUser.id);
+    // null = the follows read FAILED (db.js, Sofia 2026-11-24): say so
+    // instead of painting the genuine-empty "Follow people to see their
+    // check-ins" state at a user who already follows people.
+    if (following === null) {
+      document.getElementById('feedRows').innerHTML = `
+        <div class="pub-empty" style="padding:40px 16px">
+          <div style="font-weight:600;margin-bottom:8px">Couldn't load your feed</div>
+          <div style="color:var(--muted);font-size:13px">Please try again in a moment</div>
+        </div>`;
+      return;
+    }
     if (!following.length) {
       document.getElementById('feedRows').innerHTML = `
         <div class="pub-empty" style="padding:40px 16px">
@@ -7982,7 +8237,7 @@ async function loadFeedTab(tab) {
     activities = await fetchActivityFeed([...following]);
     const uids = [...new Set(activities.map(a => a.user_id).filter(Boolean))];
     if (uids.length) {
-      const { data } = await db.from('profiles').select('id, display_name, avatar_emoji').in('id', uids);
+      const { data } = await db.from('profiles').select('id, display_name, avatar_emoji, avatar_url').in('id', uids);
       (data || []).forEach(p => { profileMap[p.id] = p; });
     }
   } else {
@@ -8046,10 +8301,16 @@ async function openLeaderboard() {
 
   // Fetch this month's check-ins with profile info
   try {
-    const { data } = await db.from('check_ins')
+    const { data, error } = await db.from('check_ins')
       .select('user_id, venue_id')
       .gte('created_at', monthStart)
       .eq('city_slug', state.city?.slug || 'san-diego');
+    // A failed read resolves { data: null, error } and never throws, so
+    // the try/catch below could not see it: the tally ran over [] and
+    // painted "No check-ins yet this month — be first!" in a city with
+    // check-ins (Sofia 2026-11-26). Throw it into the existing failure
+    // state instead.
+    if (error) throw error;
 
     // Tally per user
     const userMap = {};
@@ -8064,7 +8325,7 @@ async function openLeaderboard() {
     const rankedUids = Object.keys(userMap);
     let profileMap = {};
     if (rankedUids.length) {
-      const { data: profiles } = await db.from('profiles').select('id, display_name, avatar_emoji').in('id', rankedUids);
+      const { data: profiles } = await db.from('profiles').select('id, display_name, avatar_emoji, avatar_url').in('id', rankedUids);
       (profiles || []).forEach(p => { profileMap[p.id] = p; });
     }
 
@@ -8093,7 +8354,7 @@ async function openLeaderboard() {
             + '</div>';
         }).join(''));
   } catch(e) {
-    document.getElementById('leaderboardContent').innerHTML = `<div class="pub-empty">Could not load leaderboard</div>`;
+    document.getElementById('leaderboardContent').innerHTML = `<div class="pub-empty">Could not load leaderboard<br><button class="profile-action-btn" style="margin-top:12px;max-width:180px" onclick="openLeaderboard()">Retry</button></div>`;
   }
 }
 
@@ -8231,7 +8492,7 @@ async function checkStreakAfterCheckIn() {
   if (!currentUser) return;
   try {
     const checkIns = await fetchAllCheckIns(currentUser.id);
-    const streak = computeCurrentStreak(checkIns);
+    const streak = computeCurrentStreak(checkIns || []);
     if (streak >= 2) showStreakCelebration(streak);
   } catch(e) {}
 }
@@ -8279,7 +8540,7 @@ async function maybeOpenTagFriends(venueId) {
   if (!currentUser) { _tryPushPromptAfterCheckin(); return; }
   // Only show if user follows at least one person
   const followingIds = await getFollowing(currentUser.id);
-  if (!followingIds.length) { _tryPushPromptAfterCheckin(); return; }
+  if (!followingIds?.length) { _tryPushPromptAfterCheckin(); return; }
   const venue = state.venues.find(x => String(x.id) === String(venueId));
   openTagFriends(venueId, venue?.name || 'this spot', followingIds);
 }
@@ -8685,14 +8946,21 @@ async function _loadTagFriendsInline(venueId, venueName) {
   try {
     const followingIds = await getFollowing(currentUser.id);
     if (!gridEl.isConnected) return;
+    // null = the follows read FAILED (db.js, Sofia 2026-11-24): paint the
+    // failure copy, not "Follow friends…" — the user may follow plenty of
+    // people, and the false empty also hides the tag feature for this
+    // check-in. Same for a rejected profiles read below: PostgREST
+    // reports it in `error`, it does not throw, so the catch never saw it.
+    if (followingIds === null) { empty("Couldn't load friends right now."); return; }
     // Defense in depth: exclude self in case self-follow somehow exists
     const ids = (followingIds || []).filter(id => id && id !== currentUser.id);
     if (!ids.length) { empty('Follow friends to tag them in your check-ins.'); return; }
-    const { data: profiles } = await db.from('profiles')
+    const { data: profiles, error: profilesError } = await db.from('profiles')
       .select('id, display_name, avatar_emoji, avatar_url, username')
       .in('id', ids.slice(0, 200))
       .not('display_name', 'is', null)
       .limit(60);
+    if (profilesError) { empty("Couldn't load friends right now."); return; }
     const list = (profiles || []).filter(p => p.id !== currentUser.id)
       .sort((a, b) => (a.display_name || '').localeCompare(b.display_name || ''));
     if (!list.length) { empty('No friends to tag yet — follow people first.'); return; }
@@ -9929,13 +10197,26 @@ async function openAddToList(venueId) {
 }
 
 async function doAddToList(listId, venueId, btn) {
+  // In-flight guard + honest failure feedback (Sofia 2026-10-29):
+  // addToList/removeFromList return false on a rejected write, but the
+  // caller dropped that on the floor — a failed add/remove silently did
+  // nothing (no toast, row unchanged), and a double-tap could issue two
+  // inserts of the same venue into the same list. Disable the row while
+  // its write is in flight and toast on failure, like every other
+  // integrity fix in this family.
+  if (btn.disabled) return;
+  btn.disabled = true;
   var check = btn.querySelector('.add-list-check');
   if (btn.classList.contains('in-list')) {
     var ok = await removeFromList(listId, venueId);
+    btn.disabled = false;
     if (ok) { btn.classList.remove('in-list'); if (check) check.textContent = '+'; showToast('Removed'); }
+    else { showToast('Could not remove — try again'); }
   } else {
     var ok2 = await addToList(listId, venueId);
+    btn.disabled = false;
     if (ok2) { btn.classList.add('in-list'); if (check) check.textContent = '\u2713'; showToast('Added!'); if (typeof haptic === 'function') haptic('light'); }
+    else { showToast('Could not add — try again'); }
   }
 }
 
@@ -10381,11 +10662,11 @@ function _immersiveSlideHTML(item) {
       <div class="imv-grad"></div>
     </div>
     <div class="imv-rail">
-      <button class="imv-rail-btn${liked ? ' on' : ''}" onclick="event.stopPropagation();doToggleLike('${item.id}','${item.type}',this);this.classList.toggle('on')">
+      <button class="imv-rail-btn${liked ? ' on' : ''}" data-post-like-for="${item.id}" onclick="event.stopPropagation();doToggleLike('${item.id}','${item.type}',this)">
         ${liked ? '❤️' : '🤍'}<span>${likes || ''}</span>
       </button>
       <button class="imv-rail-btn" onclick="event.stopPropagation();openCommentsSheet('${item.id}','${item.type}')">💬<span>${cmts || ''}</span></button>
-      <button class="imv-rail-btn${saved ? ' on' : ''}" onclick="event.stopPropagation();doToggleSave('${item.id}','${item.type}',this);this.classList.toggle('on')">
+      <button class="imv-rail-btn${saved ? ' on' : ''}" data-post-save-for="${item.id}" onclick="event.stopPropagation();doToggleSave('${item.id}','${item.type}',this)">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="${saved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
       </button>
     </div>

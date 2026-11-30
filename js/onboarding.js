@@ -36,6 +36,7 @@ function _obStashPicks() {
   try {
     sessionStorage.setItem(OB_PICKS_KEY, JSON.stringify({
       citySlug: obState.citySlug,
+      cityPicked: !!obState._cityPicked,
       vibes: [...obState.selectedVibes],
       neighborhood: obState.selectedNeighborhood ? obState.selectedNeighborhood.name : '',
     }));
@@ -354,6 +355,18 @@ function obShouldShow() {
 
 function obInit() {
   if (!obShouldShow()) return;
+  // A returning user who abandoned onboarding mid-flow never set OB_KEY,
+  // so the flow reopens — but obState.citySlug was back at the San Diego
+  // default while their earlier pick still lives in 'spotd-last-city'.
+  // That stored pick is what the app enters (enterCity) and what Loops
+  // reads FIRST (_loopsSignupContext), so the reopened flow showed San
+  // Diego selected with San Diego counts/featured/hoods while signup
+  // would still write the stored city. Seed from the stored pick so the
+  // display and the signup context agree (Sofia audit 2026-11-28).
+  try {
+    var savedCity = localStorage.getItem('spotd-last-city');
+    if (savedCity && OB_CITY_CONFIG[savedCity]) obState.citySlug = savedCity;
+  } catch (e) {}
   const overlay = document.getElementById('onboardingOverlay');
   if (!overlay) return;
   overlay.style.display = 'flex';
@@ -413,6 +426,7 @@ function obSelectCity(slug, el) {
   // (Sofia audit 2026-11-05).
   if (newSlug !== obState.citySlug) obState.selectedNeighborhood = null;
   obState.citySlug = newSlug;
+  obState._cityPicked = true;
   document.querySelectorAll('.ob-city-btn').forEach(function (b) { b.classList.remove('ob-neigh-btn--selected'); });
   if (el) el.classList.add('ob-neigh-btn--selected');
   // Persist so the app drops the user into the city they picked once they
@@ -488,6 +502,84 @@ function obPopulateDynamic() {
   if (s3t) s3t.textContent = h3.title.replace('{city}', city.name);
 }
 
+// ── PICKS PAYOFF ─────────────────────────────────────
+// Sofia 2026-10-24 (qa-2026-10-24-onboarding.md): onboarding asked for a
+// city and a neighborhood, then visibly honored neither — a guest who
+// picked Austin + East Austin and skipped the auth wall landed on the
+// generic homepage city picker with the feed unfiltered. The picks were
+// only ever sent to Loops. Finalize now hands them to the app itself:
+// enter the picked city, then set the Area filter to the picked hood.
+// Refresh note (Theo 2026-11-10): rebased onto b8f1b3e — Sofia's
+// stale-hood invalidation (shipped in 356e09d) now clears
+// selectedNeighborhood inside obSelectCity BEFORE _obStashPicks runs,
+// so a hood read here can never belong to a previous city; the payoff
+// logic itself is unchanged from the 2026-10-27 original.
+function _obReadPicks() {
+  var mem = {
+    citySlug: obState.citySlug,
+    cityPicked: !!obState._cityPicked,
+    neighborhood: obState.selectedNeighborhood ? obState.selectedNeighborhood.name : '',
+  };
+  if (mem.cityPicked || mem.neighborhood) return mem;
+  // OAuth return: obState was reset by the full-page redirect; the picks
+  // survive in sessionStorage (the same stash _loopsSignupContext reads).
+  try {
+    var st = JSON.parse(sessionStorage.getItem(OB_PICKS_KEY) || '{}') || {};
+    return {
+      citySlug: st.citySlug || mem.citySlug,
+      cityPicked: !!st.cityPicked,
+      neighborhood: st.neighborhood || '',
+    };
+  } catch (e) { return mem; }
+}
+
+async function obApplyPicksToFeed() {
+  var picks = _obReadPicks();
+  // Nothing intentional to honor: an entry-screen skip (no city tap, no
+  // hood pick) keeps the previous dismiss-only behavior.
+  if (!picks.cityPicked && !picks.neighborhood) return;
+  var cfg = OB_CITY_CONFIG[picks.citySlug];
+  if (!cfg) return;
+  // enterCity resets every filter, so the hood can only be applied after
+  // it resolves — by then buildFilterPills has rebuilt the Area options
+  // from the entered city's real venues.
+  var inCity = false;
+  try { inCity = typeof state !== 'undefined' && !!(state.city && state.city.slug === picks.citySlug); } catch (e) {}
+  if (!inCity) {
+    if (typeof enterCity !== 'function') return;
+    await enterCity(picks.citySlug, cfg.name, cfg.state);
+  }
+  // Once per picks signature in this tab session: later city entries
+  // (auth changes, returns) must not re-impose the onboarding filter.
+  var sig = picks.citySlug + '|' + picks.neighborhood;
+  try {
+    if (sessionStorage.getItem('spotd-ob-picks-applied') === sig) return;
+    sessionStorage.setItem('spotd-ob-picks-applied', sig);
+  } catch (e) {}
+  if (!picks.neighborhood) return;
+  var af = document.getElementById('areaFilters');
+  var found = false;
+  if (af && af.options) {
+    for (var i = 0; i < af.options.length; i++) {
+      if (af.options[i].value === picks.neighborhood) { found = true; break; }
+    }
+  }
+  if (!found) {
+    // Picker hood names come from OB_CITY_CONFIG; venue rows do not
+    // always spell them the same way. Never force a filter that matches
+    // no option — land in the right city unfiltered instead, and count
+    // the miss so the naming gap is measurable.
+    if (typeof track === 'function') track('onboarding_hood_missed', { city_slug: picks.citySlug, neighborhood: picks.neighborhood });
+    return;
+  }
+  af.value = picks.neighborhood;
+  try { if (typeof state !== 'undefined' && state.filters) state.filters.area = picks.neighborhood; } catch (e) {}
+  if (typeof applyFilters === 'function') applyFilters();
+  if (typeof updateChips === 'function') updateChips();
+  if (typeof updateDot === 'function') updateDot();
+  if (typeof track === 'function') track('onboarding_hood_applied', { city_slug: picks.citySlug, neighborhood: picks.neighborhood });
+}
+
 // Shared finalize: mark onboarding done + dismiss. Fires NO analytics —
 // onboarding_completed fires in obGoTo when the final screen is reached, so
 // skips can never count as completions again.
@@ -495,6 +587,9 @@ function _obFinalize() {
   localStorage.setItem(OB_KEY, '1');
   localStorage.removeItem('spotd-ob-pending');
   _obDismiss();
+  // Honor the picks in the feed itself, not just in Loops (see
+  // obApplyPicksToFeed above). No-op when nothing was picked.
+  obApplyPicksToFeed();
 }
 
 // Legacy entry point (kept in case anything still calls it) — finalize only.
@@ -699,7 +794,12 @@ function obRenderNeighborhoods() {
 
 function obSelectNeighborhood(name, deals, el) {
   if (typeof haptic === 'function') haptic('medium');
-  document.querySelectorAll('.ob-neigh-btn').forEach(b => b.classList.remove('ob-neigh-btn--selected'));
+  // Scope the clear to the hood grid: city buttons carry .ob-neigh-btn too
+  // (ob-neigh-btn ob-city-btn), so the document-wide clear also stripped the
+  // chosen city's selected state — backing up to the city picker showed no
+  // city selected even though citySlug + spotd-last-city were set
+  // (Sofia audit 2026-11-17).
+  document.querySelectorAll('#obNeighGrid .ob-neigh-btn').forEach(b => b.classList.remove('ob-neigh-btn--selected'));
   el.classList.add('ob-neigh-btn--selected');
   obState.selectedNeighborhood = { name, deals };
   _obStashPicks();
@@ -716,7 +816,15 @@ function obUpdateSignupScreen() {
 }
 
 // ── EMAIL FLOW ─────────────────────────────────────────
+// In-flight guard: _obDismiss fades the overlay over 350ms without
+// disabling pointer events, so a double-tap (or an Enter key-repeat plus
+// a tap) re-entered this handler — duplicate auth_method_clicked tracks
+// and openAuth fired twice. Set only AFTER validation passes, so an
+// invalid attempt (shake + toast) never latches it and a corrected
+// email can still submit (Sofia audit 2026-11-28).
+let _obEmailInFlight = false;
 function obDoEmailSignup() {
+  if (_obEmailInFlight) return;
   const emailEl = document.getElementById('obEmailInput');
   if (!emailEl) return;
   const email = emailEl.value.trim();
@@ -725,6 +833,7 @@ function obDoEmailSignup() {
     if (typeof showToast === 'function') showToast('Enter a valid email to continue');
     return;
   }
+  _obEmailInFlight = true;
   if (typeof haptic === 'function') haptic('medium');
   if (typeof track === 'function') track('auth_method_clicked', { method: 'email' });
   // Close onboarding, open standard auth modal with email pre-filled
@@ -744,14 +853,36 @@ function _obShake(el) {
 }
 
 // ── SOCIAL AUTH ────────────────────────────────────────
-function obDoGoogle() {
+// One launch at a time, and the pending flag only on a real launch: the
+// app.js OAuth handlers have no in-flight guard, so a double-tap fired two
+// signInWithOAuth launches (and duplicate auth tracks); and the flag was
+// set BEFORE checking the handler exists, so a dead tap left
+// 'spotd-ob-pending' in localStorage for consent.js to misread at the next
+// load as an onboarding OAuth signup (Sofia audit 2026-11-17). On the web
+// success path the page redirects away, so the guard resetting on settle
+// only ever re-enables the buttons after a failed/cancelled launch.
+function _obLaunchOAuth(fn) {
+  if (obState._oauthBusy) return;
+  if (typeof fn !== 'function') return;
   if (typeof haptic === 'function') haptic('medium');
+  obState._oauthBusy = true;
   localStorage.setItem('spotd-ob-pending', '1');
-  if (typeof doGoogleSignIn === 'function') doGoogleSignIn();
+  try {
+    var r = fn();
+    if (r && typeof r.then === 'function') {
+      r.then(function () { obState._oauthBusy = false; }, function () { obState._oauthBusy = false; });
+    } else {
+      obState._oauthBusy = false;
+    }
+  } catch (e) {
+    obState._oauthBusy = false;
+  }
+}
+
+function obDoGoogle() {
+  _obLaunchOAuth(typeof doGoogleSignIn === 'function' ? doGoogleSignIn : null);
 }
 
 function obDoApple() {
-  if (typeof haptic === 'function') haptic('medium');
-  localStorage.setItem('spotd-ob-pending', '1');
-  if (typeof doAppleSignIn === 'function') doAppleSignIn();
+  _obLaunchOAuth(typeof doAppleSignIn === 'function' ? doAppleSignIn : null);
 }

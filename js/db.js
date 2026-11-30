@@ -920,6 +920,10 @@ async function fetchEvents(citySlug) {
     .select([
       'id', 'city_slug', 'name', 'venue_name', 'neighborhood', 'address',
       'lat', 'lng', 'hours', 'days', 'event_type', 'url', 'active', 'featured',
+      // price + description DO exist on events (unlike deals/photo_url) and
+      // renderModal prints both — omitting them here made every event read
+      // "· Free" and suppressed every description (Sofia 2026-11-21).
+      'price', 'description',
     ].join(', '))
     .eq('city_slug', citySlug)
     .eq('active', true)
@@ -961,12 +965,25 @@ async function fetchReviews(itemId, itemType = 'venue') {
     }
     return reviews;
   } catch(e) {
-    return [];
+    // A failed load must not masquerade as "no reviews yet": return null —
+    // the toggleFavorite precedent (2026-10-27) — so callers can tell
+    // "load failed" apart from a genuinely empty list, render an error
+    // state instead of "No Spotd reviews yet — be the first" on a venue
+    // that has reviews, and avoid caching the failure as an empty list.
+    // Same masquerade class as the loadFavorites wipe fixed 2026-10-27
+    // (Sofia 2026-10-30).
+    console.warn('fetchReviews error:', e?.message || e);
+    return null;
   }
 }
 async function fetchMyReviews(userId) {
-  const { data } = await db.from('reviews').select('*').eq('user_id', userId)
+  // Read `error` like the integrity-fixed readers: PostgREST reports a
+  // rejected read there instead of throwing, and data||[] turned it into
+  // "you have no reviews" (Sofia 2026-11-03). null = load FAILED; the
+  // profile renders gate on it, other callers coalesce with || [].
+  const { data, error } = await db.from('reviews').select('*').eq('user_id', userId)
     .order('created_at', { ascending: false });
+  if (error) { console.warn('fetchMyReviews error', error); return null; }
   return data || [];
 }
 async function postReview({ itemId, itemType = 'venue', rating, text, guestName }) {
@@ -1047,7 +1064,8 @@ async function toggleFavorite(itemId, itemType = 'venue') {
   } catch (e) { console.warn('toggleFavorite error:', e); return null; }
 }
 async function getFavoriteItems(userId) {
-  const { data } = await db.from('favorites').select('item_id, item_type').eq('user_id', userId);
+  const { data, error } = await db.from('favorites').select('item_id, item_type').eq('user_id', userId);
+  if (error) { console.warn('getFavoriteItems error', error); return null; } // null = load failed (Sofia 2026-11-03)
   return data || [];
 }
 // ── CHECK-INS (legacy aliases kept for any remaining references) ──
@@ -1105,7 +1123,11 @@ async function fetchMyCheckIns(userId, date) {
 }
 async function fetchAllCheckIns(userId) {
   try {
-    const { data } = await db.from('check_ins').select('*').eq('user_id', userId).order('created_at', { ascending: false });
+    // null = load FAILED (Sofia 2026-11-03): a rejected read used to become
+    // [] here, so the profile painted "No check-ins yet" + 0 stats for a
+    // user with check-ins. The venue-name hydration below stays best-effort.
+    const { data, error } = await db.from('check_ins').select('*').eq('user_id', userId).order('created_at', { ascending: false });
+    if (error) throw error;
     const rows = data || [];
     // check_ins doesn't denormalize the venue name, and the profile only has the
     // currently-loaded city's venues in memory — so check-ins at venues from any
@@ -1121,7 +1143,7 @@ async function fetchAllCheckIns(userId) {
       });
     }
     return rows;
-  } catch(e) { return []; }
+  } catch(e) { console.warn('fetchAllCheckIns error', e); return null; }
 }
 async function addCheckIn({ userId, venueId, citySlug, date, note }) {
   try {
@@ -1271,16 +1293,28 @@ async function unfollowUser(followerId, followingId) {
 }
 async function getFollowing(userId) {
   try {
+    // Read `error` like the other integrity-fixed readers (Sofia
+    // 2026-11-24): null = load FAILED, [] = genuinely following nobody.
+    // Returning [] on failure made every caller paint its false-empty
+    // state ("Follow friends to tag them", "Follow people to see their
+    // check-ins") on a transient error — the fetchMyCheckIns /
+    // fetchCheckInCounts masquerade (2026-10-31), one helper over.
+    // Callers that only need a list coalesce with `|| []` / `?.`.
     const { data, error } = await db.from('user_follows').select('following_id').eq('follower_id', userId);
-    if (error) return [];
+    if (error) throw error;
     return (data || []).map(r => r.following_id);
-  } catch(e) { return []; }
+  } catch(e) { console.warn('getFollowing error', e); return null; }
 }
 async function getFollowers(userId) {
   try {
-    const { data } = await db.from('user_follows').select('follower_id').eq('following_id', userId);
+    const { data, error } = await db.from('user_follows').select('follower_id').eq('following_id', userId);
+    // null = the read FAILED (Sofia 2026-11-26) — the followers-side twin
+    // of the getFollowing tri-state (Sofia 2026-11-24). Callers that only
+    // need a count coalesce with .then(r => r || []); showFollowersList
+    // gates on null so a failure never paints "No followers yet".
+    if (error) { console.warn('getFollowers error', error); return null; }
     return data || [];
-  } catch(e) { return []; }
+  } catch(e) { console.warn('getFollowers error', e); return null; }
 }
 async function isFollowing(followerId, followingId) {
   try {
@@ -1289,10 +1323,14 @@ async function isFollowing(followerId, followingId) {
     return !!data;
   } catch(e) { return false; }
 }
+// header_url MUST stay in this select: renderPublicProfile reads
+// profile.header_url for the banner, and this hand-listed select is the
+// only source — omitting it made public-profile banners never render
+// (Sofia 2026-11-03; getProfile's select * masked it on your own profile).
 async function fetchPublicProfile(userId) {
   try {
     const { data, error } = await db.from('profiles')
-      .select('id, display_name, bio, avatar_emoji, avatar_url, username, digest_enabled, is_public, is_official, is_creator, creator_tier')
+      .select('id, display_name, bio, avatar_emoji, avatar_url, header_url, username, digest_enabled, is_public, is_official, is_creator, creator_tier')
       .eq('id', userId)
       .maybeSingle();
     if (error) {
@@ -1331,9 +1369,10 @@ async function savePrivacySetting(userId, isPublic) {
 // ── BADGES ─────────────────────────────────────────────
 async function getUserBadges(userId) {
   try {
-    const { data } = await db.from('user_badges').select('badge_key, earned_at').eq('user_id', userId);
+    const { data, error } = await db.from('user_badges').select('badge_key, earned_at').eq('user_id', userId);
+    if (error) throw error;
     return data || [];
-  } catch(e) { return []; }
+  } catch(e) { console.warn('getUserBadges error', e); return null; } // null = load failed (Sofia 2026-11-03)
 }
 async function awardBadge(userId, badgeKey) {
   try {
@@ -1345,10 +1384,10 @@ async function awardBadge(userId, badgeKey) {
 async function checkAndAwardBadges(userId) {
   try {
     const [checkIns, reviews, following, existingBadges] = await Promise.all([
-      fetchAllCheckIns(userId),
-      fetchMyReviews(userId),
+      fetchAllCheckIns(userId).then(r => r || []),
+      fetchMyReviews(userId).then(r => r || []),
       getFollowing(userId),
-      getUserBadges(userId),
+      getUserBadges(userId).then(r => r || []),
     ]);
     const earned = new Set(existingBadges.map(b => b.badge_key));
     const award = key => !earned.has(key) && awardBadge(userId, key);
@@ -1737,9 +1776,14 @@ async function fetchUserWeeklyStreak(userId) {
 async function fetchFriendLeaderboard(metric) {
   if (!currentUser) return [];
   try {
-    const { data } = await db.rpc('friend_leaderboard', { p_metric: metric });
+    const { data, error } = await db.rpc('friend_leaderboard', { p_metric: metric });
+    // null = the RPC FAILED (Sofia 2026-11-26): a PostgREST/RPC failure
+    // resolves { data: null, error } and never throws, so the old
+    // data-only read painted a failed load as an empty leaderboard.
+    // The renderer gates on null; [] still means genuinely no rows.
+    if (error) { console.warn('fetchFriendLeaderboard error', error); return null; }
     return data || [];
-  } catch (e) { return []; }
+  } catch (e) { console.warn('fetchFriendLeaderboard error', e); return null; }
 }
 
 // Active 24h stories for a city, grouped by author for the strip UI.
@@ -2025,19 +2069,29 @@ async function toggleSavePost(postId, postType) {
           global: { headers: { Authorization: `Bearer ${session.access_token}` } }
         })
       : db;
-    const { data: existing } = await client.from('post_saves')
+    // PostgREST reports failures in the result's error field, it does not
+    // throw — read it on every step before claiming a state change
+    // (Theo 2026-10-29, flagged by Sofia 2026-10-27: this was the last
+    // unread-error member of the phantom-success family fixed for
+    // check-ins, follows, settings and favorites). A rejected write used
+    // to fire post_saved/post_unsaved and return a success shape, so
+    // doToggleSave toasted "Saved"/"Removed" for a write that never landed.
+    const { data: existing, error: lookupError } = await client.from('post_saves')
       .select('id')
       .eq('user_id', currentUser.id)
       .eq('post_id', postId)
       .maybeSingle();
+    if (lookupError) return { error: lookupError.message };
     if (existing) {
-      await client.from('post_saves').delete().eq('id', existing.id);
+      const { error } = await client.from('post_saves').delete().eq('id', existing.id);
+      if (error) return { error: error.message };
       track('post_unsaved', { post_type: postType });
       return { saved: false };
     }
-    await client.from('post_saves').insert({
+    const { error } = await client.from('post_saves').insert({
       user_id: currentUser.id, post_id: postId, post_type: postType
     });
+    if (error) return { error: error.message };
     track('post_saved', { post_type: postType });
     return { saved: true };
   } catch(e) { return { error: e.message }; }
@@ -2122,18 +2176,29 @@ async function toggleLike(postId, postType, userId) {
         })
       : db;
     // Check if already liked
-    const { data: existing } = await client.from('social_likes')
+    // PostgREST reports failures in the result's error field, it does not
+    // throw — read it on every step before claiming a state change
+    // (Sofia 2026-10-29, flagged by Theo 2026-10-29: this was the next
+    // unread-error member of the phantom-success family fixed for
+    // check-ins, follows, settings, favorites and post saves). A rejected
+    // write used to fire like_toggled/post_liked and return a success
+    // shape, so doToggleLike flipped the heart and the count for a write
+    // that never landed.
+    const { data: existing, error: lookupError } = await client.from('social_likes')
       .select('id')
       .eq('post_id', postId)
       .eq('post_type', postType)
       .eq('user_id', userId)
       .maybeSingle();
+    if (lookupError) return { error: lookupError.message };
     if (existing) {
-      await client.from('social_likes').delete().eq('id', existing.id);
+      const { error } = await client.from('social_likes').delete().eq('id', existing.id);
+      if (error) return { error: error.message };
       track('like_toggled', { post_type: postType, liked: false });
       return { liked: false };
     } else {
-      await client.from('social_likes').insert({ post_id: postId, post_type: postType, user_id: userId });
+      const { error } = await client.from('social_likes').insert({ post_id: postId, post_type: postType, user_id: userId });
+      if (error) return { error: error.message };
       // Loops: post_liked — fire for the liker (could trigger "your community is active" campaigns)
       sendLoopsEvent('post_liked', { postId, postType });
       track('like_toggled', { post_type: postType, liked: true });
