@@ -1347,6 +1347,17 @@ async function loadSocialFeed(opts = {}) {
 
   try {
     const followingIds = currentUser ? await getFollowing(currentUser.id) : [];
+    // null = the follows read FAILED (db.js tri-state, Sofia 2026-11-24):
+    // every other getFollowing caller gates on it, this one did not. Passing
+    // null into fetchSocialFeed made followSet empty, so a transient failure
+    // hid every friends-only post, emptied the Following tab, and painted
+    // "Follow people to see their activity" at a user who follows people —
+    // then stamped the result into the 60s cache. Paint the same failure
+    // state as the items===null path below and do not stamp the cache.
+    if (followingIds === null) {
+      container.innerHTML = '<div class="social-empty"><div class="social-empty-sub">Failed to load — pull to refresh</div></div>';
+      return;
+    }
     const [items, pinned, stories] = await Promise.all([
       fetchSocialFeed(citySlug, followingIds, 60),
       fetchPinnedEditorialPosts(citySlug, 3),
@@ -1509,9 +1520,15 @@ async function renderTrendingTab() {
     }
     // Hydrate full post + profile + venue
     const photoIds = rows.filter(r => r.post_id?.startsWith('photo-')).map(r => r.post_id.slice(6));
-    const { data: posts } = await db.from('checkin_photos')
+    const { data: posts, error: postsError } = await db.from('checkin_photos')
       .select('id, user_id, venue_id, photo_url, media_urls, caption, title, body, post_type, city_slug, created_at, edited')
       .in('id', photoIds);
+    // PostgREST reports failures in `error`, it does not throw: reading only
+    // `data` turned a failed hydration read into posts=null -> items=[] ->
+    // a tab showing only the "Top posts..." divider with no cards, no empty
+    // state, and no error. Throw so the catch paints "Could not load
+    // trending" (Sofia 2026-12-01, same rule as the RPC gate above).
+    if (postsError) throw postsError;
     const userIds  = [...new Set((posts || []).map(p => p.user_id))];
     const venueIds = [...new Set((posts || []).map(p => p.venue_id).filter(Boolean))];
     const [pRes, vRes] = await Promise.all([
