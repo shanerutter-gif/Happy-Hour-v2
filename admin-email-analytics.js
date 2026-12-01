@@ -12,6 +12,15 @@
  *   C  Timeseries        — sends + opens per day, 30 days.
  *   D  Recent campaigns  — one-off/broadcast campaigns with rates.
  *
+ * SNAPSHOT SEMANTICS (fixed 2026-11-30): the daily puller can only read
+ * Loops' per-workflow LIFETIME totals, so each email_daily_metrics row is a
+ * cumulative snapshot, NOT that day's activity. Daily figures in this panel
+ * are computed as day-over-day changes between snapshots (buildDeltas).
+ * Summing the raw rows double-counts catastrophically — it showed ~20,000
+ * "onboarding emails" when the true all-time onboarding total is 971.
+ * email_campaigns rows are also lifetime totals, but they are upserted per
+ * campaign (never summed), so Panel D was already correct.
+ *
  * Read-only. Reuses the signed-in admin's user JWT + anon key (same pattern as
  * admin-analytics.js). Zero new RPCs — reads the metrics tables directly via
  * PostgREST, plus the __audience_total__ sentinel row for the contacts KPI
@@ -168,11 +177,42 @@
     camp:  { status: 'loading', at: null, note: '' },
   };
   const data = {
-    daily: [],      // email_daily_metrics rows (last 90 days)
+    daily: [],      // email_daily_metrics rows (last 90 days) — cumulative snapshots
+    deltas: [],     // per-day activity derived from snapshots (see buildDeltas)
     campaigns: [],  // email_campaigns rows
     contacts: null, // Loops audience count (or legacy newsletter_subscribers count)
     contactsSource: null, // 'Loops audience' | 'newsletter_subscribers' | null
   };
+
+  // Convert cumulative per-workflow snapshots into per-day activity:
+  // delta(day) = snapshot(day) − snapshot(previous snapshot day). The first
+  // snapshot of each workflow yields no entry (its prior is unknown, and
+  // treating the whole lifetime total as one day's activity was the original
+  // bug). A snapshot that goes DOWN (Loops correction / workflow recreated)
+  // clamps to 0 rather than showing negative sends. If snapshots have gaps,
+  // the delta lands on the next snapshot day — it covers the gap, it is
+  // never spread or fabricated across the missing days.
+  function buildDeltas() {
+    const byWf = {};
+    data.daily.forEach(r => {
+      if (r.workflow === AUDIENCE_WORKFLOW) return;
+      (byWf[r.workflow] || (byWf[r.workflow] = [])).push(r);
+    });
+    const out = [];
+    Object.values(byWf).forEach(rows => {
+      rows.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+      for (let i = 1; i < rows.length; i++) {
+        const cur = rows[i], prev = rows[i - 1];
+        const d = { day: cur.day, workflow: cur.workflow };
+        ['sends', 'opens', 'clicks', 'unsubscribes', 'bounces'].forEach(k => {
+          const v = (+cur[k] || 0) - (+prev[k] || 0);
+          d[k] = v > 0 ? v : 0;
+        });
+        out.push(d);
+      }
+    });
+    data.deltas = out;
+  }
 
   function mark(key, status, note) {
     health[key] = { status, at: new Date().toISOString(), note: note || '' };
@@ -205,6 +245,7 @@
       const r = await pg(`email_daily_metrics?select=*&day=gte.${since}&order=day.asc&limit=2000`);
       const rows = await r.json();
       data.daily = Array.isArray(rows) ? rows : [];
+      buildDeltas();
       // per-workflow freshness
       const pw = {};
       data.daily.forEach(x => {
@@ -263,11 +304,13 @@
   }
 
   // ── KPI math ───────────────────────────────────────
+  // Sums run over data.deltas (true per-day activity), never over the raw
+  // cumulative snapshots in data.daily.
   function windowSums(days, offsetDays) {
     const end = new Date(); end.setHours(0, 0, 0, 0); end.setDate(end.getDate() - offsetDays);
     const start = new Date(end); start.setDate(start.getDate() - days);
     const out = { sends: 0, opens: 0, clicks: 0, unsubscribes: 0, bounces: 0, has: false };
-    data.daily.forEach(r => {
+    data.deltas.forEach(r => {
       if (r.workflow === AUDIENCE_WORKFLOW) return; // contact count, not email activity
       const d = new Date(r.day + 'T12:00:00');
       if (d >= start && d < end) {
@@ -349,9 +392,9 @@
     const cur = windowSums(7, 0), prev = windowSums(7, 7);
     const cur30 = windowSums(30, 0);
 
-    // 30-day series: sends + opens per day, 30 days
+    // 30-day series: sends + opens per day, 30 days (per-day deltas, not snapshots)
     const dayMap = {};
-    data.daily.forEach(r => {
+    data.deltas.forEach(r => {
       if (r.workflow === AUDIENCE_WORKFLOW) return; // contact count, not email activity
       const e = dayMap[r.day] || (dayMap[r.day] = { bucket: r.day, main: 0, sub: 0 });
       e.main += +r.sends || 0;
@@ -362,10 +405,11 @@
       .filter(d => new Date(d + 'T12:00:00') >= cutoff)
       .map(d => dayMap[d]);
 
-    // Per-workflow aggregates (last 30 days). The __audience_total__ sentinel is
-    // excluded — it feeds the Contacts KPI, not this table.
+    // Per-workflow aggregates (last 30 days of per-day deltas). The
+    // __audience_total__ sentinel is excluded — it feeds the Contacts KPI,
+    // not this table.
     const wfMap = {};
-    data.daily.forEach(r => {
+    data.deltas.forEach(r => {
       if (r.workflow === AUDIENCE_WORKFLOW) return;
       const d = new Date(r.day + 'T12:00:00');
       if (d < cutoff) return;
@@ -392,6 +436,7 @@
         </div>
         <div style="padding:12px 16px;font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:6px">
           <div>🕒 Pulls run daily at ~06:00 PT from the Loops dashboard.</div>
+          <div>ℹ️ Loops reports <strong>lifetime</strong> totals per workflow. Daily sends/opens/clicks below are day-over-day changes in those totals — the only truthful daily figure Loops supports.</div>
           <div>${health.fresh.note ? esc(health.fresh.note) : '— checking…'}</div>
         </div>
       </div>

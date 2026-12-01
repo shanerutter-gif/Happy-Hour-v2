@@ -106,6 +106,15 @@ A source that fails 3 days in a row gets flagged to the founder.
 - **TikTok:** no API/CLI access — Studio numbers come from the browser task.
   Reach is not captured (Studio's "reach" definition differs); the column stays
   NULL until someone maps it.
+- **Email rows are cumulative SNAPSHOTS, not daily activity** (fixed
+  2026-11-30): the Loops dashboard only exposes per-workflow LIFETIME
+  totals, so each `email_daily_metrics` row stores the lifetime sends /
+  opens / clicks as of that day. `admin-email-analytics.js` converts them
+  to daily figures by differencing consecutive snapshots (`buildDeltas`).
+  Do NOT change the puller to write per-day deltas — the portal already
+  differences, and delta-written rows would be differenced a second time.
+  (Before this fix the portal summed the snapshots, displaying ~20,272
+  "San Diego Onboarding sends in 30 days" vs. a true lifetime total of 724.)
 - **Email contacts KPI** reads the latest `__audience_total__` row's `sends`
   value from `email_daily_metrics` (the Loops audience contact count),
   falling back to `public.newsletter_subscribers` when no audience row exists.
