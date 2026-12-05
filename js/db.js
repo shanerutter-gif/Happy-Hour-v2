@@ -1835,7 +1835,14 @@ async function fetchCheckinPhotos(venueId, limit = 20) {
       rows.forEach(r => { r.profile = pMap[r.user_id] || null; });
     }
     return rows;
-  } catch(e) { return []; }
+  } catch(e) {
+    // A failed load must not masquerade as "no crowd photos / no posts":
+    // return null (the fetchReviews tri-state, Sofia 2026-10-30) so the
+    // venue sheet can paint a load-error state instead of silently
+    // dropping the venue's UGC sections (Sofia 2026-12-03).
+    console.warn('fetchCheckinPhotos error:', e?.message || e);
+    return null;
+  }
 }
 
 async function deleteCheckinPhotoFromDB(photoId, storagePath) {

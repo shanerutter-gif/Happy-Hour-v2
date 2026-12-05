@@ -4412,16 +4412,26 @@ async function openModal(id, type = 'venue') {
   // Load venue follow state (deal alerts button)
   if (type === 'venue' && currentUser) {
     isFollowingVenue(currentUser.id, id).then(following => {
+      if (following === null) return;
       const fb = document.getElementById(`venue-follow-btn-${id}`);
       if (fb) {
         fb.classList.toggle('following', following);
-        fb.innerHTML = '<span class="s-btn-icon">🔔</span>';
+        const lbl = fb.querySelector('.modal-action-label');
+        if (lbl) lbl.textContent = following ? 'Following' : 'Alerts';
       }
     });
   }
   // Load UGC check-in photos + tagged posts feed
   if (type === 'venue') {
     fetchCheckinPhotos(id).then(allPosts => {
+      // null = the read FAILED (db.js tri-state, Sofia 2026-12-03): say so
+      // instead of silently dropping the venue's crowd photos and posts,
+      // which read as "nobody has posted here" on a venue that has posts.
+      if (allPosts === null) {
+        const elFail = document.getElementById(`ugc-photos-${id}`);
+        if (elFail) elFail.innerHTML = '<div class="no-reviews reviews-load-error">Could not load photos and posts — reopen this spot to try again</div>';
+        return;
+      }
       // The strip is for visual posts (photo or editorial-with-hero) only.
       const photoPosts = allPosts.filter(p => p.photo_url);
       const elPhotos = document.getElementById(`ugc-photos-${id}`);
@@ -9093,7 +9103,7 @@ async function submitCheckin(venueId, venueName) {
     if (typeof loadSocialFeed === 'function') loadSocialFeed({ force: true }).catch(() => {});
     const ugcEl = document.getElementById(`ugc-photos-${venueId}`);
     if (ugcEl && typeof fetchCheckinPhotos === 'function') {
-      fetchCheckinPhotos(venueId).then(photos => { ugcEl.innerHTML = renderCheckinPhotos(photos, venueId); });
+      fetchCheckinPhotos(venueId).then(photos => { if (!photos) return; ugcEl.innerHTML = renderCheckinPhotos(photos, venueId); });
     }
     _tryPushPromptAfterCheckin();
   } catch(e) {
