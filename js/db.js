@@ -1101,12 +1101,28 @@ function localDateKey(d = new Date()) {
 }
 async function fetchCheckInCounts(citySlug, date) {
   try {
-    const { data, error } = await db.from('check_ins')
-      .select('venue_id')
-      .eq('city_slug', citySlug).eq('date', date);
-    if (error) throw error;
+    // Paginate (Sofia 2026-12-05): PostgREST caps a single response at
+    // 1,000 rows, and this query returns one row per check-in — so on
+    // any day a city crosses 1,000 check-ins the old single fetch
+    // silently truncated and every venue's "N here tonight" count,
+    // fire badge, and going-count froze at a partial tally with no
+    // error anywhere. Page in 1,000-row chunks (stable id order) until
+    // a short page confirms the tally is complete.
+    const rows = [];
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await db.from('check_ins')
+        .select('venue_id')
+        .eq('city_slug', citySlug).eq('date', date)
+        .order('id', { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      const page = data || [];
+      rows.push(...page);
+      if (page.length < PAGE) break;
+    }
     const counts = {};
-    (data || []).forEach(r => { counts[r.venue_id] = (counts[r.venue_id] || 0) + 1; });
+    rows.forEach(r => { counts[r.venue_id] = (counts[r.venue_id] || 0) + 1; });
     return Object.entries(counts).map(([venue_id, count]) => ({ venue_id, count }));
   } catch(e) { console.warn('fetchCheckInCounts error', e); return null; } // null = load FAILED (Sofia 2026-10-31): [] would masquerade as "nobody is here" and loadGoingTonight would wipe the venue counts
 }
@@ -1853,8 +1869,20 @@ async function deleteCheckinPhotoFromDB(photoId, storagePath) {
           global: { headers: { Authorization: `Bearer ${session.access_token}` } }
         })
       : db;
-    await client.storage.from(CHECKIN_PHOTO_BUCKET).remove([storagePath]);
-    await client.from('checkin_photos').delete().eq('id', photoId);
+    // Read the `error` fields (Sofia 2026-12-05): storage.remove and the
+    // PostgREST delete RESOLVE with an error instead of throwing, so the
+    // old await-and-return-true reported success for rejected deletes —
+    // doDeleteCheckinPhoto removed the thumbnail, showed no error, and
+    // the photo silently resurrected on the next sheet open. The DB row
+    // is the source of truth: its delete failing fails the whole call.
+    // A storage failure is best-effort (an orphaned file is invisible;
+    // a surviving row is not), mirroring deleteActivityPost.
+    if (storagePath) {
+      const { error: storageError } = await client.storage.from(CHECKIN_PHOTO_BUCKET).remove([storagePath]);
+      if (storageError) console.warn('deleteCheckinPhotoFromDB storage cleanup error', storageError);
+    }
+    const { error } = await client.from('checkin_photos').delete().eq('id', photoId);
+    if (error) { console.warn('deleteCheckinPhotoFromDB delete error', error); return false; }
     return true;
   } catch(e) { return false; }
 }
