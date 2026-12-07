@@ -13,6 +13,24 @@ const { parseVenueHours, normDaysAbbrev, schedGroupRows, schedFmt } = schedule;
 // page as "Alternate page with proper canonical tag" and won't index it.
 const SITE_URL = 'https://www.spotd.biz';
 
+// SEO title/meta test overrides (2026-12-07, Shane's daily-SEO directive).
+// Per-slug rewrites for the controlled CTR test on the top zero-click venue
+// pages. Sources: goals/grow-and-monetize-spotd/hidden_files/
+// seo-meta-drafts-2026-11-22.md and seo-bondst-check-2026-11-21.md; facts are
+// the venues' own verified record data only (deals/hours as stored). Kill
+// rule: a page under <5 clicks by day 14 (2026-12-21) at >=400 impressions in
+// that window gets reverted. Every other venue keeps the template title/meta.
+const TITLE_META_OVERRIDES = {
+  'main-event-brea': {
+    title: 'Main Event Brea Happy Hour — $12.99 Monday Night Madness, $19.99 Food + Fun Combos | Spotd',
+    meta: 'Main Event Brea happy hour in Brea, Orange County: Food + Fun Combos from $19.99 daily, and Monday Night Madness — all-you-can-play activities or games $12.99 per person after 4pm on Mondays. Hours, deals & check-ins on Spotd.'
+  },
+  'bondst': {
+    title: 'BondST NoHo NYC: Sushi & Japanese Restaurant at 6 Bond St | Spotd',
+    meta: 'BondST in NoHo, New York — the original Bond Street sushi spot at 6 Bond St. Dinner & lounge nightly from 5:30pm: sushi, sashimi & cocktails in a NoHo townhouse. Hours, reviews & check-ins on Spotd.'
+  }
+};
+
 /* ── helpers ─────────────────────────────────────── */
 
 function esc(s) {
@@ -132,7 +150,16 @@ function buildPage(venue, reviews, allVenues, seo) {
 
   // Build meta description
   const dealText = deals.length ? ` ${isHH ? 'Deals' : 'Highlights'}: ${deals.slice(0, 2).join(', ')}.` : '';
-  const metaDesc = `${venue.name}${isHH ? ' happy hour' : ''}${hood ? ` in ${venue.neighborhood}` : ''}${city ? `, ${city}` : ''}.${dealText}${hours ? ` Hours: ${hours}.` : ''}${verifiedLabel ? ` Deal info verified ${verifiedLabel}.` : ''} See reviews, deals & check in on Spotd.`;
+  const metaDescTemplate = `${venue.name}${isHH ? ' happy hour' : ''}${hood ? ` in ${venue.neighborhood}` : ''}${city ? `, ${city}` : ''}.${dealText}${hours ? ` Hours: ${hours}.` : ''}${verifiedLabel ? ` Deal info verified ${verifiedLabel}.` : ''} See reviews, deals & check in on Spotd.`;
+
+  // Title/meta test overrides (see TITLE_META_OVERRIDES above): only the
+  // slugs in the controlled test get rewritten title/meta; all other venues
+  // keep the template values byte-for-byte.
+  const seoOverride = TITLE_META_OVERRIDES[canonSlug] || null;
+  const metaDesc = seoOverride ? seoOverride.meta : metaDescTemplate;
+  const pageTitle = seoOverride
+    ? esc(seoOverride.title)
+    : `${name}${isHH ? ' Happy Hour' : ''}${hood ? ` in ${esc(venue.neighborhood)}` : ''}${city ? `, ${esc(city)}` : ''} | Spotd`;
 
   // Canonical neighborhood (freeform variants like "Gaslamp" / "PB" collapse to
   // one slug so the hub link below always resolves to the canonical page).
@@ -153,7 +180,14 @@ function buildPage(venue, reviews, allVenues, seo) {
     // Only Spotd's own reviews go in AggregateRating. The Google rating stays
     // visible on-page but never in markup: Google's review-snippet policy
     // forbids third-party ratings, and without a count it is invalid anyway.
-    ...(avgRating ? {
+    // The ratingCount > 0 guard is explicit (not just implied by avgRating)
+    // because GSC's Review snippets report flags ANY aggregateRating lacking
+    // ratingCount/reviewCount ('Either "ratingCount" or "reviewCount" should
+    // be specified', first detected 2026-11-12): the count-less Google-rating
+    // fallback block was removed 2026-11-06 (8ca8bce), and this guard keeps
+    // the invariant structural so no future rating source can reintroduce a
+    // count-less block. Never emit a rating without its real review count.
+    ...(avgRating && ratingCount > 0 ? {
       aggregateRating: {
         '@type': 'AggregateRating',
         ratingValue: avgRating,
@@ -298,7 +332,7 @@ function buildPage(venue, reviews, allVenues, seo) {
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${name}${isHH ? ' Happy Hour' : ''}${hood ? ` in ${esc(venue.neighborhood)}` : ''}${city ? `, ${esc(city)}` : ''} | Spotd</title>
+<title>${pageTitle}</title>
 <meta name="description" content="${esc(metaDesc)}">
 <link rel="canonical" href="${SITE_URL}/spots/${canonSlug}">
 

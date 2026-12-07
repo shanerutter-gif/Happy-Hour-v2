@@ -132,8 +132,13 @@ export default async function handler(req) {
       </section>`;
     }).join('');
 
-    const title = 'All Happy Hour Spots by City — Spotd';
-    const metaDesc = `Browse every happy hour spot on Spotd — ${total}+ bars and restaurants with drink deals across San Diego, Orange County and more. Find tonight's spot by city and neighborhood.`;
+    // Title/meta CTR test (2026-12-07, Shane's daily-SEO directive; drafts in
+    // goals/grow-and-monetize-spotd/hidden_files/seo-meta-drafts-2026-11-22.md
+    // §2). The count is the page's own live total, per the draft's apply-time
+    // instruction — never a hard-coded number. Kill rule: <5 clicks by day 14
+    // (2026-12-21) at >=400 impressions in that window -> revert.
+    const title = `Happy Hour Spots by City — ${total} Bars & Restaurants | Spotd`;
+    const metaDesc = `Browse ${total} happy hour spots by city on Spotd — San Diego, LA, Chicago, NYC, Austin, Miami & Orange County. Deals, times & maps for tonight, all in one place.`;
 
     const html = `<!DOCTYPE html>
 <html lang="en">
