@@ -75,7 +75,10 @@
 
   // ── owner lifecycle trigger ─────────────────────────
   // Fires venue_claim.approved to Loops (first-party analytics mirrored with
-  // owner attribution) exactly once per claim. Fire-and-forget: every failure
+  // owner attribution) exactly once per claim, and stamps the contact with
+  // userGroup='owner' — the claim-nudge workflow's 48h audience filter reads
+  // contact PROPERTIES, not past events, so the event alone can't exclude
+  // owners who claimed inside the window. Fire-and-forget: every failure
   // path is swallowed so the approval UI can never block on it.
   // Exported onto window for unit tests.
   async function fireClaimApprovedEvent(c) {
@@ -107,13 +110,40 @@
         platform: 'web',
       },
     };
+    // The owner templates render {venueName} with no fallback — an event
+    // with a blank venue name produces a broken email, so it is never
+    // sent: approve() backfills c.venue from the venue row first, and if
+    // the name is STILL unavailable the event is skipped (and logged)
+    // rather than sent blank. The userGroup marker below still fires —
+    // it doesn't depend on the venue name.
+    if (venueName) {
+      try {
+        await fetch('/api/loops-event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      } catch (e) { console.warn('[claims] approved event failed:', e.message); }
+    } else {
+      console.warn('[claims] approved event SKIPPED for claim ' + key + ': venue name unavailable');
+    }
+    // Owner marker on the contact itself. userGroup is the canonical
+    // lifecycle-state property ('new-signup' at signup → 'activated' on
+    // first check-in); 'owner' is its business-portal terminal state. The
+    // claim-nudge workflow passes only contacts whose userGroup is NOT
+    // 'owner' — the same 'does not equal' shape the Activation Nudge
+    // already uses in production ('User group does not equal activated').
+    // venueName rides along as a contact-property backstop so templates
+    // have a second source for the name.
+    const markerProps = { userGroup: 'owner' };
+    if (venueName) markerProps.venueName = venueName;
     try {
-      await fetch('/api/loops-event', {
+      await fetch('/api/loops-update-contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ email, properties: markerProps }),
       });
-    } catch (e) { console.warn('[claims] approved event failed:', e.message); }
+    } catch (e) { console.warn('[claims] owner marker failed:', e.message); }
     return true;
   }
   window.__fireClaimApprovedEvent = fireClaimApprovedEvent;
@@ -200,7 +230,7 @@
   async function approve(id) {
     const c = allClaims.find(x => x.id === id);
     if (!c) return;
-    if (!confirm(`Approve claim for "${c.venue?.name || 'this venue'}"?\n\nThis will:\n• Mark the venue as owner_verified = true\n• Import the contact into CRM\n• Set status to approved`)) return;
+    if (!confirm(`Approve claim for "${c.venue?.name || 'this venue'}"?\n\nThis will:\n• Mark the venue as owner_verified = true\n• Set the venue's owner_id to the claimant (unlocks their event editor)\n• Import the contact into CRM\n• Set status to approved`)) return;
 
     const now = new Date().toISOString();
     const reviewer = session().user?.id || null;
@@ -209,8 +239,27 @@
       // 1. flip claim to approved
       await sbPatch('venue_claims', id, { status: 'approved', reviewed_at: now, reviewed_by: reviewer, approved_at: now });
 
-      // 2. mark venue as owner-verified
-      if (c.venue_id) await sbPatch('venues', c.venue_id, { owner_verified: true });
+      // 2. mark venue as owner-verified AND owned by the claimant.
+      // owner_id is required by the events RLS policies ("Owners … events
+      // for their venue" match venues.owner_id = auth.uid() AND
+      // owner_verified) — without it an approved owner cannot add/edit/
+      // delete events for their own venue. The guarded approve_venue_claim
+      // RPC does this too, but it doesn't fit this flow: EXECUTE was
+      // revoked from authenticated in sql/security-hardening-20260709.sql,
+      // and it neither accepts nor stamps reviewed_by/approved_at.
+      if (c.venue_id) await sbPatch('venues', c.venue_id, { owner_verified: true, owner_id: c.user_id });
+
+      // 2a. venue-name backfill: if the joined venue read came back
+      // without a name, look the venue row up directly so the approved
+      // event (and the contact's venueName backstop) never go out blank.
+      if (c.venue_id && !(c.venue && c.venue.name)) {
+        try {
+          const rows = await sbGet('venues', `id=eq.${c.venue_id}&select=name,city_slug`);
+          if (Array.isArray(rows) && rows[0] && rows[0].name) {
+            c.venue = { ...(c.venue || {}), name: rows[0].name, city_slug: rows[0].city_slug || (c.venue && c.venue.city_slug) || '' };
+          }
+        } catch (e) { console.warn('[claims] venue lookup failed:', e.message); }
+      }
 
       // 2b. owner lifecycle trigger — fire-and-forget (never blocks approval UI)
       fireClaimApprovedEvent(c);

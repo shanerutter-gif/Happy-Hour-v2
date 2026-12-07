@@ -5,9 +5,14 @@
 //   2. /api/loops-owner-inactive dry-run end to end (stubbed fetch)
 //   3. /api/loops-owner-inactive full send path (stubbed fetch): Loops calls,
 //      claim stamps, analytics mirrors — exactly one per cohort member
+//   3b. cron venue-name guard: join miss → venue lookup; still missing →
+//       skip WITHOUT stamping (retries next run, never sends a blank name)
 //   4. business-portal _onOwnerListingSaved gating (approved vs pending/rejected)
-//   5. admin-claims fireClaimApprovedEvent exactly-once
+//   5. admin-claims fireClaimApprovedEvent exactly-once (+ userGroup='owner' marker)
 //   6. loops-event mirrorAnalyticsEvent shape + missing-key skip
+//   7. claim-nudge signals: loops-onboarding eventName override (business_portal.signup)
+//      + business-portal markBusinessPortalSignupInLoops payloads
+//   8. portal venue_claimed venueName + login-time enrollment hook (G6)
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -323,6 +328,66 @@ function extractFunction(src, startMarker) {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// 3b. Cron venue-name guard — join miss → venue lookup; still
+//     missing → skip WITHOUT stamping (retries next run)
+// ═══════════════════════════════════════════════════════════════
+{
+  const mod = await import('../api/loops-owner-inactive.js');
+  const handler = mod.default;
+  const now = Date.now();
+  const iso = (d) => new Date(now - d * DAY).toISOString();
+  const realFetch = globalThis.fetch;
+
+  async function runCron(claims, venueRows) {
+    const calls = [];
+    globalThis.fetch = async (url, opts = {}) => {
+      const u = String(url);
+      calls.push({ url: u, method: opts.method || 'GET', body: opts.body ? JSON.parse(opts.body) : undefined });
+      if (u.includes('/rest/v1/venue_claims')) {
+        if ((opts.method || 'GET') === 'GET') return { ok: true, json: async () => claims };
+        return { ok: true, text: async () => '' }; // stamp PATCH
+      }
+      if (u.includes('/rest/v1/venue_edit_proposals')) return { ok: true, json: async () => [] };
+      if (u.includes('/rest/v1/venues')) return { ok: true, json: async () => venueRows };
+      if (u.includes('app.loops.so')) return { ok: true, text: async () => '' };
+      if (u.includes('/rest/v1/analytics_events')) return { ok: true, text: async () => '' };
+      throw new Error('unexpected fetch: ' + u);
+    };
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-svc-key';
+    process.env.LOOPS_API_KEY = 'test-loops-key';
+    delete process.env.CRON_SECRET;
+    const res = await handler({ method: 'GET', url: 'https://x/api/loops-owner-inactive?key=test-svc-key', headers: new Headers() });
+    return { body: await res.json(), calls };
+  }
+
+  // Join returned the venue row without a name; the direct venue lookup
+  // supplies it and the events go out with the looked-up name.
+  const claimJoinMiss = { id: 'cg1', contact_name: 'Gus Owner', contact_email: 'gus@bar.com', venue_id: 'vg1',
+    user_id: 'ug1', approved_at: iso(10), created_at: iso(11),
+    owner_reengaged_7d_at: null, owner_reengaged_30d_at: null,
+    owner_nudged_3d_at: null, owner_nudged_10d_at: null,
+    venue: { owner_last_update_at: null } };
+  let out = await runCron([claimJoinMiss], [{ name: 'Looked Up Bar' }]);
+  const lookedUp = out.calls.filter(c => c.url.includes('app.loops.so'));
+  check('cron guard: join miss → events sent with looked-up name',
+    lookedUp.length > 0 && lookedUp.every(c => c.body.eventProperties.venueName === 'Looked Up Bar'),
+    JSON.stringify(out.body));
+  check('cron guard: join miss → stamps written',
+    out.calls.some(c => c.method === 'PATCH' && c.url.includes('venue_claims')));
+
+  // Venue lookup finds nothing → no event at all, and NO stamp, so the
+  // next run retries instead of the owner silently losing the email.
+  const claimNoVenue = { ...claimJoinMiss, id: 'cg2', venue_id: 'vg2', venue: null };
+  out = await runCron([claimNoVenue], []);
+  check('cron guard: name unavailable → no Loops events',
+    !out.calls.some(c => c.url.includes('app.loops.so')));
+  check('cron guard: name unavailable → no stamps (retries next run)',
+    !out.calls.some(c => c.method === 'PATCH'));
+
+  globalThis.fetch = realFetch;
+}
+
+// ═══════════════════════════════════════════════════════════════
 // 4. Portal _onOwnerListingSaved gating
 // ═══════════════════════════════════════════════════════════════
 {
@@ -392,21 +457,43 @@ function extractFunction(src, startMarker) {
     venue_id: 'vd1', user_id: 'ud1', venue: { name: 'Dana Bar', city_slug: 'san-diego' },
   };
   const [r1, r2, r3] = await Promise.all([fire(claim), fire(claim), fire(claim)]);
-  check('approve: concurrent triple-call → one fetch', calls.length === 1, `${calls.length} fetches`);
+  const eventCalls = () => calls.filter(c => c.url === '/api/loops-event');
+  const markerCalls = () => calls.filter(c => c.url === '/api/loops-update-contact');
+  check('approve: concurrent triple-call → one event fetch', eventCalls().length === 1, `${eventCalls().length} fetches`);
+  check('approve: concurrent triple-call → one marker fetch', markerCalls().length === 1, `${markerCalls().length} fetches`);
   check('approve: first call true, rest false', r1 === true && r2 === false && r3 === false);
-  const p = calls[0].body;
-  check('approve: payload → venue_claim.approved', p.eventName === 'venue_claim.approved' && calls[0].url === '/api/loops-event');
+  const p = eventCalls()[0].body;
+  check('approve: payload → venue_claim.approved', p.eventName === 'venue_claim.approved');
   check('approve: properties carry portal + names',
     p.properties.firstName === 'Dana' && p.properties.venueName === 'Dana Bar' &&
     p.properties.portalUrl === 'https://www.spotd.biz/business-portal.html');
   check('approve: mirror attributed to owner',
     p.mirror.userId === 'ud1' && p.mirror.eventName === 'venue_claim.approved');
+  const m = markerCalls()[0].body;
+  check('approve: marker stamps userGroup=owner on the claim contact',
+    m.email === 'dana@bar.com' && !!m.properties && m.properties.userGroup === 'owner');
   // different claim id → fires independently
   const r4 = await fire({ ...claim, id: 'claim-2', contact_email: 'eve@bar.com' });
-  check('approve: second claim fires independently', r4 === true && calls.length === 2);
+  check('approve: second claim fires independently',
+    r4 === true && eventCalls().length === 2 && markerCalls().length === 2);
+  check('approve: second marker targets the second claimant',
+    markerCalls()[1].body.email === 'eve@bar.com');
   // missing email → no fetch
   const r5 = await fire({ ...claim, id: 'claim-3', contact_email: '' });
-  check('approve: missing email → no fetch', r5 === false && calls.length === 2);
+  check('approve: missing email → no fetch', r5 === false && calls.length === 4);
+  // marker carries the venueName contact-property backstop
+  check('approve: marker stamps venueName backstop',
+    markerCalls()[0].body.properties.venueName === 'Dana Bar');
+  // empty venue name → event never sent blank; marker still fires
+  const before = calls.length;
+  const r6 = await fire({ ...claim, id: 'claim-4', venue: null, venue_id: 'vd9' });
+  check('approve: empty venue name → no event fetch',
+    r6 === true && calls.slice(before).filter(c => c.url === '/api/loops-event').length === 0);
+  const lastMarker = markerCalls().slice(-1)[0];
+  check('approve: empty venue name → marker fires with userGroup only',
+    calls.slice(before).filter(c => c.url === '/api/loops-update-contact').length === 1 &&
+    lastMarker.body.properties.userGroup === 'owner' &&
+    !('venueName' in lastMarker.body.properties));
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -436,6 +523,166 @@ function extractFunction(src, startMarker) {
   await mod.mirrorAnalyticsEvent({ userId: 'um1', eventName: 'x' });
   check('mirror: missing service key → skipped gracefully', calls.length === 0);
   globalThis.fetch = realFetch;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 7. Claim-nudge signals — loops-onboarding eventName override
+//    + business-portal signup mark
+// ═══════════════════════════════════════════════════════════════
+{
+  process.env.LOOPS_API_KEY = 'test-loops-key';
+  const mod = await import('../api/loops-onboarding.js');
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  let contactStatus = 200;
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), body: JSON.parse(opts.body) });
+    if (String(url).includes('/contacts/create')) {
+      return { ok: contactStatus < 300, status: contactStatus, text: async () => '' };
+    }
+    return { ok: true, status: 200, text: async () => '' };
+  };
+  const post = (body) => mod.default({ method: 'POST', json: async () => body });
+  const eventsSent = () => calls.filter(c => c.url.includes('/events/send'));
+  const contactsCreated = () => calls.filter(c => c.url.includes('/contacts/create'));
+
+  // Consumer default: unchanged shape, consumer 'signup' event.
+  let res = await post({ email: 'consumer@app.com', firstName: 'Cal' });
+  check('onboarding: default fires consumer signup event',
+    res.status === 200 && eventsSent().length === 1 && eventsSent()[0].body.eventName === 'signup');
+  check('onboarding: default contact shape unchanged',
+    contactsCreated()[0].body.userGroup === 'new-signup' &&
+    contactsCreated()[0].body.source === 'app' &&
+    !('sourceDetail' in contactsCreated()[0].body));
+
+  // Business portal: marked contact + distinct trigger event, no 'signup'.
+  calls.length = 0;
+  res = await post({
+    email: 'owner@bar.com', firstName: 'Oona', userId: 'u-biz',
+    source: 'business-portal', sourceDetail: 'business_portal',
+    platform: 'web', eventName: 'business_portal.signup',
+  });
+  check('onboarding: portal call succeeds', res.status === 200);
+  check('onboarding: portal fires business_portal.signup, not signup',
+    eventsSent().length === 1 && eventsSent()[0].body.eventName === 'business_portal.signup');
+  check('onboarding: portal contact is marked',
+    contactsCreated()[0].body.source === 'business-portal' &&
+    contactsCreated()[0].body.sourceDetail === 'business_portal' &&
+    contactsCreated()[0].body.platform === 'web' &&
+    contactsCreated()[0].body.userId === 'u-biz');
+
+  // A malformed eventName can never hijack the lifecycle event.
+  calls.length = 0;
+  res = await post({ email: 'x@app.com', eventName: 'DROP TABLE;--' });
+  check('onboarding: invalid eventName falls back to signup',
+    res.status === 200 && eventsSent().length === 1 && eventsSent()[0].body.eventName === 'signup');
+
+  // Existing contact (409 from contacts/create) still fires the event, so a
+  // pre-existing unmarked contact still enters the nudge workflow.
+  calls.length = 0; contactStatus = 409;
+  res = await post({ email: 'owner@bar.com', eventName: 'business_portal.signup' });
+  check('onboarding: existing contact (409) still fires the event',
+    res.status === 200 && eventsSent().length === 1 &&
+    eventsSent()[0].body.eventName === 'business_portal.signup');
+  contactStatus = 200;
+
+  globalThis.fetch = realFetch;
+  delete process.env.LOOPS_API_KEY;
+}
+
+{
+  const src = readFileSync(join(ROOT, 'business-portal.html'), 'utf8');
+  check('portal: signup handler calls the Loops mark',
+    src.includes('markBusinessPortalSignupInLoops(session.user, name)'));
+  const fnSrc = extractFunction(src, 'function markBusinessPortalSignupInLoops(user, name)');
+  const calls = [];
+  const sandbox = {
+    fetch: (url, opts = {}) => {
+      calls.push({ url, body: JSON.parse(opts.body), keepalive: !!opts.keepalive });
+      return Promise.resolve({ ok: true });
+    },
+    console,
+  };
+  const factory = new Function(...Object.keys(sandbox),
+    `${fnSrc}\nreturn markBusinessPortalSignupInLoops;`);
+  const mark = factory(...Object.values(sandbox));
+  mark({ id: 'u-biz', email: 'owner@bar.com' }, 'Oona');
+  check('portal mark: two fire-and-forget calls', calls.length === 2, `${calls.length} calls`);
+  const onb = calls.find(c => c.url === '/api/loops-onboarding');
+  const upd = calls.find(c => c.url === '/api/loops-update-contact');
+  check('portal mark: onboarding payload carries the business event + markers',
+    !!onb && onb.body.eventName === 'business_portal.signup' &&
+    onb.body.sourceDetail === 'business_portal' &&
+    onb.body.source === 'business-portal' &&
+    onb.body.userId === 'u-biz' && onb.body.firstName === 'Oona' &&
+    onb.keepalive === true);
+  check('portal mark: update re-stamps sourceDetail for existing contacts',
+    !!upd && upd.body.email === 'owner@bar.com' &&
+    upd.body.properties.sourceDetail === 'business_portal');
+  calls.length = 0;
+  mark(null, 'X'); mark({ id: 'u2' }, 'Y');
+  check('portal mark: no user / no email → nothing fired', calls.length === 0);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 8. Portal: venue_claimed venueName + login-time enrollment (G6)
+// ═══════════════════════════════════════════════════════════════
+{
+  const html = readFileSync(join(ROOT, 'business-portal.html'), 'utf8');
+  check('portal: venue_claimed payload carries venueName',
+    html.includes("venueName: selectedVenueName || document.getElementById('venue-search').value.trim()"));
+  check('portal: selectVenue records the venue name',
+    html.includes('selectedVenueName = name;'));
+  check('portal: login handler runs the enrollment hook',
+    html.includes('await ensureBusinessSignupEnrolled(session.user);'));
+
+  const fnSrc = extractFunction(html, 'async function ensureBusinessSignupEnrolled(user)');
+  const lsPrefixSrc = "const BIZ_ENROLLED_LS = 'spotd_biz_enrolled_';";
+  function makeHook({ rows, store = new Map() }) {
+    const calls = { record: [], mark: [], sbGets: 0 };
+    const sandbox = {
+      localStorage: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, v),
+      },
+      sb: {
+        from: async () => ({
+          select() { return this; },
+          eq() { return this; },
+          get: async () => { calls.sbGets++; return rows; },
+        }),
+      },
+      recordBusinessSignupAttribution: async (id) => { calls.record.push(id); },
+      markBusinessPortalSignupInLoops: (user, name) => { calls.mark.push({ user, name }); },
+      console,
+    };
+    const factory = new Function(...Object.keys(sandbox),
+      `${lsPrefixSrc}\n${fnSrc}\nreturn ensureBusinessSignupEnrolled;`);
+    return { hook: factory(...Object.values(sandbox)), calls };
+  }
+
+  // Already enrolled at signup (attribution row exists) → no-op.
+  let h = makeHook({ rows: [{ user_id: 'u1' }] });
+  await h.hook({ id: 'u1', email: 'a@bar.com', user_metadata: { full_name: 'Ann' } });
+  check('enroll: attribution row exists → no record, no mark',
+    h.calls.record.length === 0 && h.calls.mark.length === 0);
+
+  // Confirmation-gated signup: no row → enroll once; repeat call no-ops.
+  h = makeHook({ rows: [] });
+  const u2 = { id: 'u2', email: 'b@bar.com', user_metadata: { full_name: 'Bob' } };
+  await h.hook(u2);
+  check('enroll: no row → attribution + mark fire',
+    h.calls.record.length === 1 && h.calls.record[0] === 'u2' &&
+    h.calls.mark.length === 1 && h.calls.mark[0].name === 'Bob');
+  await h.hook(u2);
+  check('enroll: second call short-circuits (idempotent)',
+    h.calls.record.length === 1 && h.calls.mark.length === 1 && h.calls.sbGets === 1);
+
+  // No user → nothing.
+  h = makeHook({ rows: [] });
+  await h.hook(null);
+  check('enroll: null user → nothing',
+    h.calls.record.length === 0 && h.calls.mark.length === 0 && h.calls.sbGets === 0);
 }
 
 // ── report ──

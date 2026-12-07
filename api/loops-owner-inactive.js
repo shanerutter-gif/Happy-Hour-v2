@@ -230,7 +230,29 @@ async function processCohort(ctx, cohort, eventName, stampCol) {
   for (const { claim } of cohort) {
     const email = claim.contact_email;
     const firstName = String(claim.contact_name || '').trim().split(/\s+/)[0] || 'there';
-    const venueName = (claim.venue && claim.venue.name) || '';
+    // The owner templates render {venueName} with no fallback — never send
+    // a blank one. If the claims join came back without the venue's name,
+    // look the venue row up directly; if it is still unavailable, skip
+    // WITHOUT stamping so the next run retries instead of the owner
+    // silently losing the email.
+    let venueName = (claim.venue && claim.venue.name) || '';
+    if (!venueName && claim.venue_id) {
+      try {
+        const vr = await fetch(`${supabaseUrl}/rest/v1/venues?id=eq.${claim.venue_id}&select=name`, { headers });
+        if (vr.ok) {
+          const rows = await vr.json();
+          if (Array.isArray(rows) && rows[0] && rows[0].name) venueName = rows[0].name;
+        } else {
+          console.error(`[loops-owner-inactive] venue lookup failed for claim ${claim.id}:`, vr.status);
+        }
+      } catch (e) {
+        console.error(`[loops-owner-inactive] venue lookup error for claim ${claim.id}:`, e.message);
+      }
+    }
+    if (!venueName) {
+      console.error(`[loops-owner-inactive] ${eventName} SKIPPED for ${email}: venue name unavailable (claim ${claim.id}, venue ${claim.venue_id})`);
+      continue;
+    }
     try {
       const er = await fetch('https://app.loops.so/api/v1/events/send', {
         method: 'POST',

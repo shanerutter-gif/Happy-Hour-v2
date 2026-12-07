@@ -12,8 +12,17 @@ export default async function handler(req) {
   let body;
   try { body = await req.json(); } catch { return jsonRes({ error: 'Invalid JSON' }, 400); }
 
-  const { email, firstName, userId, source, city_slug, cityName, vibes, neighborhood, platform, sourceDetail } = body;
+  const { email, firstName, userId, source, city_slug, cityName, vibes, neighborhood, platform, sourceDetail, eventName } = body;
   if (!email) return jsonRes({ error: 'Email required' }, 400);
+
+  // Lifecycle event fired after the contact write. Defaults to the consumer
+  // 'signup' event; a caller with its own lifecycle (the business portal)
+  // passes its own dotted event name (e.g. 'business_portal.signup') so its
+  // contacts don't also enter the consumer signup automations. Restricted
+  // to the dotted/lowercase shape every existing Loops event uses.
+  const lifecycleEvent = (typeof eventName === 'string' && /^[a-z0-9]+([._][a-z0-9]+)*$/.test(eventName))
+    ? eventName
+    : 'signup';
 
   const loopsHeaders = {
     'Authorization': `Bearer ${loopsKey}`,
@@ -52,13 +61,13 @@ export default async function handler(req) {
       return jsonRes({ error: 'Failed to create contact', detail: err }, contactRes.status);
     }
 
-    // 2. Send the signup event to trigger the onboarding Loop
+    // 2. Send the lifecycle event to trigger the matching Loop
     const eventRes = await fetch('https://app.loops.so/api/v1/events/send', {
       method: 'POST',
       headers: loopsHeaders,
       body: JSON.stringify({
         email,
-        eventName: 'signup',
+        eventName: lifecycleEvent,
       }),
     });
 

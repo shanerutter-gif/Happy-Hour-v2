@@ -1317,6 +1317,91 @@
   }
 
   // ─────────────────────────────────────────────
+  // LOOPS BUSINESS-PORTAL MARK (companion to recordBusinessSignupAttribution)
+  // ─────────────────────────────────────────────
+  // Portal accounts are created through /api/auth, which never touches
+  // Loops — without this, the contact only appears later, indistinguishable
+  // from a consumer signup, when a cron happens to email the profile.
+  // Mark it at signup instead:
+  //   1. /api/loops-onboarding creates the contact (idempotent, 409 = ok)
+  //      with source='business-portal' + sourceDetail='business_portal'
+  //      and, via eventName, fires the distinct `business_portal.signup`
+  //      event — the trigger for the 48h claim-nudge workflow — instead of
+  //      the consumer `signup` event.
+  //   2. /api/loops-update-contact re-stamps sourceDetail on contacts that
+  //      already exist: contacts/create answers 409 for those and writes
+  //      nothing, so without this a pre-existing contact stays unmarked.
+  // Strictly best-effort: failures are swallowed so Loops can never
+  // break signup.
+  function markBusinessPortalSignupInLoops(user, name) {
+    if (!user || !user.email) return;
+    const payload = {
+      email: user.email,
+      userId: user.id || undefined,
+      source: 'business-portal',
+      sourceDetail: 'business_portal',
+      platform: 'web',
+      eventName: 'business_portal.signup',
+    };
+    if (name) payload.firstName = name;
+    try {
+      fetch('/api/loops-onboarding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        // keepalive: signup is exactly when the page may navigate away.
+        keepalive: true,
+      }).catch(() => {});
+      fetch('/api/loops-update-contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: user.email,
+          properties: { sourceDetail: 'business_portal' },
+        }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch (e) { /* best-effort */ }
+  }
+
+  // ─────────────────────────────────────────────
+  // LOGIN-TIME ENROLLMENT (closes the email-confirmation gap)
+  // ─────────────────────────────────────────────
+  // handleSignup's attribution + Loops mark only run when signup returns
+  // an immediate session. When Supabase requires email confirmation there
+  // is no session, so nothing is recorded — and the first sign-in used to
+  // be a no-op too. This hook runs at the first moment a session exists
+  // (sign-in, or a restored session on page load) for any business user
+  // who has not been enrolled yet, and performs exactly the signup-time
+  // enrollment. Idempotent: the signup_attributions row (user_id is the
+  // PK) is the durable record — if it exists, the user was enrolled at
+  // signup and this is a no-op; a per-browser localStorage flag keeps
+  // repeat sign-ins from even re-checking. The attribution insert itself
+  // treats a 23505 duplicate as success, so a race can never double-write,
+  // and the Loops mark fires only for a user with no attribution row.
+  // Strictly best-effort: enrollment must never break sign-in.
+  const BIZ_ENROLLED_LS = 'spotd_biz_enrolled_';
+  async function ensureBusinessSignupEnrolled(user) {
+    if (!user || !user.id) return;
+    try {
+      let enrolled = false;
+      try { enrolled = !!localStorage.getItem(BIZ_ENROLLED_LS + user.id); } catch (e) { /* storage may be unavailable */ }
+      if (!enrolled) {
+        const rows = await (await sb.from('signup_attributions')).select('user_id').eq('user_id', user.id).get();
+        enrolled = Array.isArray(rows) && rows.length > 0;
+      }
+      if (!enrolled) {
+        await recordBusinessSignupAttribution(user.id);
+        const name = (user.user_metadata && user.user_metadata.full_name) || '';
+        markBusinessPortalSignupInLoops(user, name);
+      }
+      try { localStorage.setItem(BIZ_ENROLLED_LS + user.id, '1'); } catch (e) { /* best-effort */ }
+    } catch (e) {
+      console.warn('ensureBusinessSignupEnrolled exception', e);
+    }
+  }
+
+  // ─────────────────────────────────────────────
   // AUTH HANDLERS
   // ─────────────────────────────────────────────
   function switchTab(tab) {
@@ -1344,6 +1429,8 @@
     const session = data.data || data;
     if (!session.access_token) return showMsg('auth-msg', 'Sign in failed — no token received.', 'error');
     saveSession(session);
+    // Confirmation-gated signups enroll here, at the first session.
+    await ensureBusinessSignupEnrolled(session.user);
     enterApp();
   }
 
@@ -1363,6 +1450,10 @@
     if (session && session.access_token && session.user) {
       saveSession(session);
       await recordBusinessSignupAttribution(session.user.id);
+      markBusinessPortalSignupInLoops(session.user, name);
+      // Remember the enrollment in this browser so the login-time hook
+      // (ensureBusinessSignupEnrolled) short-circuits on later sign-ins.
+      try { localStorage.setItem(BIZ_ENROLLED_LS + session.user.id, '1'); } catch (e) { /* best-effort */ }
       enterApp();
     } else {
       showMsg('auth-msg', 'Check your email to confirm your account, then sign in.', 'success');
@@ -1501,6 +1592,7 @@
   // ─────────────────────────────────────────────
   let searchTimeout;
   let selectedVenueId = null;
+  let selectedVenueName = null;
 
   async function searchVenues(q) {
     clearTimeout(searchTimeout);
@@ -1532,6 +1624,7 @@
 
   function selectVenue(id, name, neighborhood, city) {
     selectedVenueId = id;
+    selectedVenueName = name;
     document.getElementById('search-results').style.display = 'none';
     document.getElementById('venue-search').value = name;
     document.getElementById('selected-venue-display').style.display = 'block';
@@ -1544,6 +1637,7 @@
 
   function clearVenueSelection() {
     selectedVenueId = null;
+    selectedVenueName = null;
     document.getElementById('venue-search').value = '';
     document.getElementById('selected-venue-display').style.display = 'none';
     document.getElementById('claim-step-2').style.display = 'none';
@@ -1719,8 +1813,14 @@
       document.getElementById('claim-step-2').style.display = 'none';
       document.getElementById('claim-success').style.display = 'block';
       document.getElementById('success-email').textContent = email;
-      // Loops: venue_claimed event
-      _sendPortalLoopsEvent(email, 'venue_claimed', { venueId: selectedVenueId, contactName: name });
+      // Loops: venue_claimed event — venueName included: the owner
+      // templates render {venueName} with no fallback, so the event must
+      // carry the selected venue's name (search-box value as backstop).
+      _sendPortalLoopsEvent(email, 'venue_claimed', {
+        venueId: selectedVenueId,
+        contactName: name,
+        venueName: selectedVenueName || document.getElementById('venue-search').value.trim(),
+      });
       loadDashboard();
     } else {
       showMsg('claim-msg', 'Something went wrong. Please try again.', 'error');
@@ -2384,7 +2484,12 @@
   })();
 
   window.addEventListener('DOMContentLoaded', () => {
-    if (checkSession()) enterApp();
+    if (checkSession()) {
+      // Restored session: enroll a confirmation-gated signup whose first
+      // session this turns out to be (no-op for everyone already enrolled).
+      ensureBusinessSignupEnrolled(currentUser);
+      enterApp();
+    }
   });
 
   // ── Temporarily unlock all Pro features for free (acquisition phase) ──
