@@ -154,6 +154,10 @@
       border: none; background: transparent; font-family: 'DM Sans', sans-serif;
     }
     .auth-tab.active { background: var(--card2); color: var(--white); box-shadow: 0 1px 4px rgba(42,31,20,0.06); }
+    .auth-link { background: none; border: none; padding: 0; font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 500; color: var(--teal); cursor: pointer; }
+    .auth-link:hover { text-decoration: underline; }
+    .auth-link-row { text-align: right; margin: -6px 0 16px; }
+    .auth-panel-note { font-size: 14px; color: var(--muted); line-height: 1.55; margin-bottom: 24px; }
 
     /* ── FORM ELEMENTS ── */
     .form-group { margin-bottom: 18px; }
@@ -644,7 +648,7 @@
         <h2>Owner Portal</h2>
         <p class="sub">Sign in or create an account to manage your listing.</p>
 
-        <div class="auth-tabs">
+        <div class="auth-tabs" id="auth-tabs">
           <button class="auth-tab active" onclick="switchTab('login')">Sign in</button>
           <button class="auth-tab" onclick="switchTab('signup')">Create account</button>
         </div>
@@ -659,6 +663,9 @@
           <div class="form-group">
             <label>Password</label>
             <input type="password" id="login-password" placeholder="••••••••" />
+          </div>
+          <div class="auth-link-row">
+            <button type="button" class="auth-link" onclick="showForgot()">Forgot password?</button>
           </div>
           <button class="btn" onclick="handleLogin()">Sign in →</button>
         </div>
@@ -677,6 +684,34 @@
             <input type="password" id="signup-password" placeholder="Min. 8 characters" /><label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:13px;font-weight:400;color:var(--muted);margin-top:14px;"><input type="checkbox" id="signup-terms" style="width:16px;height:16px;margin-top:3px;accent-color:#FF6B4A;flex-shrink:0;" /><span>I agree to the <a href="https://www.spotd.biz/business-terms.html" target="_blank" rel="noopener" style="color:var(--teal);">Terms of Service</a> and <a href="https://www.spotd.biz/business-privacy.html" target="_blank" rel="noopener" style="color:var(--teal);">Privacy Policy</a></span></label>
           </div>
           <button class="btn" onclick="handleSignup()">Create account →</button>
+        </div>
+
+        <div id="tab-forgot" style="display:none;">
+          <p class="auth-panel-note">Enter the email you signed up with and we'll send you a link to reset your password.</p>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" id="forgot-email" placeholder="you@yourbar.com" autocomplete="email" />
+          </div>
+          <button class="btn" onclick="handleForgot()">Send reset link →</button>
+          <div class="auth-link-row" style="text-align:left;margin:16px 0 0;">
+            <button type="button" class="auth-link" onclick="backToLogin()">← Back to sign in</button>
+          </div>
+        </div>
+
+        <div id="tab-reset" style="display:none;">
+          <p class="auth-panel-note">Choose a new password for your account.</p>
+          <div class="form-group">
+            <label>New password</label>
+            <input type="password" id="reset-password" placeholder="Min. 8 characters" autocomplete="new-password" />
+          </div>
+          <div class="form-group">
+            <label>Repeat new password</label>
+            <input type="password" id="reset-password2" placeholder="Repeat new password" autocomplete="new-password" />
+          </div>
+          <button class="btn" onclick="handleResetPassword()">Set new password →</button>
+          <div class="auth-link-row" style="text-align:left;margin:16px 0 0;">
+            <button type="button" class="auth-link" onclick="cancelReset()">← Back to sign in</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1241,6 +1276,37 @@
       if (data.error_description) return { error: { message: data.error_description } };
       if (data.error) return { error: { message: data.error } };
       return data;
+    },
+
+    async requestPasswordReset(email) {
+      const r = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'recover', email })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (data.error_description) return { error: { message: data.error_description } };
+      if (data.error) return { error: { message: data.error } };
+      return { data };
+    },
+
+    // Set a new password for the user behind the currently stored token —
+    // used with the one-purpose session a recovery link lands with.
+    // GoTrue: PUT /auth/v1/user with the session's access token (the
+    // direct-call equivalent of supabase-js auth.updateUser).
+    async updatePassword(password) {
+      const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_ANON,
+          'Authorization': `Bearer ${getToken() || SUPABASE_ANON}`
+        },
+        body: JSON.stringify({ password })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) return { error: { message: data.error_description || data.msg || data.error || 'Could not update your password.' } };
+      return { data };
     }
   };
 
@@ -1404,18 +1470,25 @@
   // ─────────────────────────────────────────────
   // AUTH HANDLERS
   // ─────────────────────────────────────────────
-  function switchTab(tab) {
+  // Show exactly one auth panel. The sign-in / create-account tabs only
+  // belong to those two panels — the forgot/reset panels hide them.
+  function showAuthPanel(id) {
+    ['tab-login', 'tab-signup', 'tab-forgot', 'tab-reset'].forEach(p => {
+      document.getElementById(p).style.display = p === id ? 'block' : 'none';
+    });
+    const tabs = document.getElementById('auth-tabs');
     document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
-    document.getElementById('tab-login').style.display = 'none';
-    document.getElementById('tab-signup').style.display = 'none';
-    if (tab === 'login') {
-      document.querySelectorAll('.auth-tab')[0].classList.add('active');
-      document.getElementById('tab-login').style.display = 'block';
+    if (id === 'tab-login' || id === 'tab-signup') {
+      tabs.style.display = '';
+      document.querySelectorAll('.auth-tab')[id === 'tab-login' ? 0 : 1].classList.add('active');
     } else {
-      document.querySelectorAll('.auth-tab')[1].classList.add('active');
-      document.getElementById('tab-signup').style.display = 'block';
+      tabs.style.display = 'none';
     }
     hideMsg('auth-msg');
+  }
+
+  function switchTab(tab) {
+    showAuthPanel(tab === 'login' ? 'tab-login' : 'tab-signup');
   }
 
   async function handleLogin() {
@@ -1458,6 +1531,109 @@
     } else {
       showMsg('auth-msg', 'Check your email to confirm your account, then sign in.', 'success');
     }
+  }
+
+  // ─────────────────────────────────────────────
+  // PASSWORD RECOVERY (Supabase Auth native flow)
+  // ─────────────────────────────────────────────
+  // "Forgot password?" → /api/auth mode 'recover' → GoTrue emails a link
+  // whose redirect lands back on this page carrying a recovery session in
+  // the URL hash (#access_token=…&type=recovery). handleRecoveryRedirect
+  // (wired into INIT below, before the restored-session fast path) stores
+  // that session and shows the set-new-password panel; handleResetPassword
+  // then updates the password against it (sb.updatePassword → GoTrue
+  // PUT /auth/v1/user, the direct-call equivalent of auth.updateUser).
+  // Mirrors the consumer app's doForgot/openResetPassword in js/app.js.
+  function showForgot() {
+    const loginEmail = document.getElementById('login-email').value.trim();
+    if (loginEmail) document.getElementById('forgot-email').value = loginEmail;
+    showAuthPanel('tab-forgot');
+  }
+
+  function showResetPanel() {
+    showAuthPanel('tab-reset');
+  }
+
+  function backToLogin() {
+    showAuthPanel('tab-login');
+  }
+
+  function cancelReset() {
+    // Abandoning the reset drops the one-purpose recovery session so it
+    // can't be restored as a sign-in on the next visit.
+    clearSession();
+    backToLogin();
+  }
+
+  async function handleForgot() {
+    const email = document.getElementById('forgot-email').value.trim();
+    if (!email) return showMsg('auth-msg', 'Please enter your email.', 'error');
+    showMsg('auth-msg', 'Sending...', 'warn');
+    // The confirmation is deliberately identical whether or not the email
+    // has an account — never reveal which (no account enumeration).
+    // GoTrue's recover endpoint itself answers success for unknown
+    // emails; any real failure is logged, not shown.
+    try {
+      const res = await sb.requestPasswordReset(email);
+      if (res && res.error) console.warn('requestPasswordReset error', res.error);
+    } catch (e) {
+      console.warn('requestPasswordReset exception', e);
+    }
+    showMsg('auth-msg', "If an account exists for that email, we've sent a password reset link. Check your inbox.", 'success');
+  }
+
+  async function handleResetPassword() {
+    const p1 = document.getElementById('reset-password').value;
+    const p2 = document.getElementById('reset-password2').value;
+    if (!p1 || p1.length < 8) return showMsg('auth-msg', 'Password must be at least 8 characters.', 'error');
+    if (p1 !== p2) return showMsg('auth-msg', "Passwords don't match.", 'error');
+    showMsg('auth-msg', 'Updating password...', 'warn');
+    let res;
+    try {
+      res = await sb.updatePassword(p1);
+    } catch (e) {
+      return showMsg('auth-msg', 'Could not update your password. Please request a new reset link.', 'error');
+    }
+    if (res.error) return showMsg('auth-msg', res.error.message || 'Could not update your password. Please request a new reset link.', 'error');
+    // The recovery session was one-purpose: drop it and send them to
+    // sign in with the new password.
+    clearSession();
+    backToLogin();
+    showMsg('auth-msg', 'Password updated. Sign in with your new password.', 'success');
+  }
+
+  // Returns true when the page load is a password-recovery redirect (or a
+  // failed one) and the auth screen has been taken over accordingly.
+  async function handleRecoveryRedirect() {
+    const hash = window.location.hash || '';
+    if (!hash.includes('type=recovery') && !hash.includes('error=')) return false;
+    const params = new URLSearchParams(hash.replace(/^#/, ''));
+    // Strip tokens/error from the address bar before anything else.
+    try { history.replaceState({}, '', window.location.pathname); } catch (e) {}
+    if (params.get('error') || params.get('error_description')) {
+      showForgot();
+      showMsg('auth-msg', "That reset link has expired or already been used. Enter your email and we'll send a fresh one.", 'error');
+      return true;
+    }
+    const accessToken = params.get('access_token');
+    if (!accessToken) return false;
+    // Fetch the user so the stored session has the same shape as a
+    // sign-in session ({ access_token, refresh_token, user }).
+    let user = null;
+    try {
+      const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+        headers: { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${accessToken}` }
+      });
+      if (r.ok) user = await r.json();
+    } catch (e) { /* the token alone is enough to set the password */ }
+    saveSession({
+      access_token: accessToken,
+      refresh_token: params.get('refresh_token') || '',
+      token_type: params.get('token_type') || 'bearer',
+      user
+    });
+    showResetPanel();
+    return true;
   }
 
   // ─────────────────────────────────────────────
@@ -2483,7 +2659,11 @@
     }
   })();
 
-  window.addEventListener('DOMContentLoaded', () => {
+  window.addEventListener('DOMContentLoaded', async () => {
+    // A password-recovery redirect takes over the auth screen: the reset
+    // panel must show instead of the restored-session fast path below
+    // (the stored recovery session would otherwise enter the app).
+    if (await handleRecoveryRedirect()) return;
     if (checkSession()) {
       // Restored session: enroll a confirmation-gated signup whose first
       // session this turns out to be (no-op for everyone already enrolled).
