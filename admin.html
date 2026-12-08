@@ -1064,6 +1064,44 @@
       font-size:30px; font-weight:500; color:rgba(245,239,230,0.7);
     }
 
+    /* ── EVENT PROMO — BIG TYPE ──
+       Same photo / scrim / coral kicker pill / white headline / coral wordmark
+       as Event Promo, but the facts line is read-at-a-glance size (default 54px,
+       Large 48px), max 2 lines. Bottom padding (52 + 64 logo + 36 gap = 152px)
+       keeps the facts block entirely above the bottom-right wordmark. */
+    .asset-tpl-event-big {
+      position:absolute; inset:0;
+      display:flex; flex-direction:column;
+      justify-content:flex-end; padding:72px 72px 152px;
+    }
+    .asset-tpl-event-big .asset-event-overlay {
+      background:linear-gradient(180deg, rgba(20,14,9,0.15) 0%, rgba(20,14,9,0.55) 38%, rgba(20,14,9,0.9) 72%);
+    }
+    .asset-event-big-kicker {
+      position:relative; z-index:1;
+      display:inline-block; background:#FF6B4A; color:#fff;
+      font-size:36px; font-weight:900; letter-spacing:3px; text-transform:uppercase;
+      padding:16px 32px; border-radius:999px;
+      margin-bottom:32px; align-self:flex-start;
+    }
+    .asset-event-big-title {
+      position:relative; z-index:1;
+      font-size:140px; font-weight:1000; color:#FFFFFF;
+      line-height:0.95; margin-bottom:28px; letter-spacing:-3px;
+    }
+    .asset-event-big-venue {
+      position:relative; z-index:1;
+      font-size:34px; font-weight:700; color:#E8943A;
+      margin-bottom:14px;
+    }
+    .asset-event-big-facts {
+      position:relative; z-index:1;
+      font-size:54px; font-weight:700; color:#FFFFFF;
+      line-height:1.15; max-height:2.3em; overflow:hidden;
+      display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+      letter-spacing:-0.5px;
+    }
+
     /* ── STAT / DID YOU KNOW ── */
     .asset-tpl-stat {
       position:absolute; left:72px; right:72px;
@@ -2308,6 +2346,7 @@
               <option value="top5">Top 5 List</option>
               <option value="quote">Quote / Tip</option>
               <option value="event">Event Promo</option>
+              <option value="event-big">Event Promo — Big Type</option>
               <option value="stat">Stat / Did You Know</option>
               <option value="carousel">Carousel Cover</option>
             </select>
@@ -2445,6 +2484,13 @@ in San Diego</textarea>
               <option value="160">XXL (160px)</option>
             </select>
           </div>
+          <div class="asset-gen-field" id="ag-field-facts-size" style="display:none">
+            <label>Details Size</label>
+            <select id="ag-facts-size">
+              <option value="48">Large (48px)</option>
+              <option value="54" selected>XL (54px)</option>
+            </select>
+          </div>
           <div class="asset-gen-field" id="ag-field-tag-size" style="display:none">
             <label>Tag Size</label>
             <select id="ag-tag-size">
@@ -2527,6 +2573,15 @@ in San Diego</textarea>
                 <div class="asset-event-title" id="ag-render-event-title">Taco Tuesday Crawl</div>
                 <div class="asset-event-venue" id="ag-render-event-venue">North Park · 5 Stops</div>
                 <div class="asset-event-detail" id="ag-render-event-detail">$3 Tacos · $5 Margs · Live DJ</div>
+              </div>
+              <!-- Event Promo — Big Type template -->
+              <div class="asset-tpl-event-big" id="ag-tpl-event-big" style="display:none">
+                <div class="asset-event-bg" id="ag-render-eventbig-bg"></div>
+                <div class="asset-event-overlay"></div>
+                <div class="asset-event-big-kicker" id="ag-render-eventbig-kicker">APR 5</div>
+                <div class="asset-event-big-title" id="ag-render-eventbig-title">Taco Tuesday Crawl</div>
+                <div class="asset-event-big-venue" id="ag-render-eventbig-venue">North Park · 5 Stops</div>
+                <div class="asset-event-big-facts" id="ag-render-eventbig-facts">$3 Tacos · $5 Margs · Live DJ</div>
               </div>
               <!-- Stat / Did You Know template -->
               <div class="asset-tpl-stat" id="ag-tpl-stat" style="display:none">
@@ -5360,9 +5415,9 @@ in San Diego</textarea>
     reader.readAsDataURL(file);
   }
 
-  const AG_ALL_TEMPLATES = ['standard','this-or-that','top5','quote','event','stat','carousel'];
-  const AG_TPL_IDS = { 'standard':'ag-tpl-standard', 'this-or-that':'ag-tpl-tot', 'top5':'ag-tpl-top5', 'quote':'ag-tpl-quote', 'event':'ag-tpl-event', 'stat':'ag-tpl-stat', 'carousel':'ag-tpl-carousel' };
-  const AG_DEFAULT_TAGS = { 'standard':'THIS WEEKEND', 'this-or-that':'THIS OR THAT', 'top5':'TOP 5', 'quote':'SPOTD TIP', 'event':'EVENT', 'stat':'DID YOU KNOW', 'carousel':'SWIPE FOR' };
+  const AG_ALL_TEMPLATES = ['standard','this-or-that','top5','quote','event','event-big','stat','carousel'];
+  const AG_TPL_IDS = { 'standard':'ag-tpl-standard', 'this-or-that':'ag-tpl-tot', 'top5':'ag-tpl-top5', 'quote':'ag-tpl-quote', 'event':'ag-tpl-event', 'event-big':'ag-tpl-event-big', 'stat':'ag-tpl-stat', 'carousel':'ag-tpl-carousel' };
+  const AG_DEFAULT_TAGS = { 'standard':'THIS WEEKEND', 'this-or-that':'THIS OR THAT', 'top5':'TOP 5', 'quote':'SPOTD TIP', 'event':'EVENT', 'event-big':'EVENT', 'stat':'DID YOU KNOW', 'carousel':'SWIPE FOR' };
 
   // Field visibility map: which toolbar fields each template shows
   const AG_FIELD_MAP = {
@@ -5371,12 +5426,13 @@ in San Diego</textarea>
     'top5': ['ag-field-list-title','ag-field-list-items'],
     'quote': ['ag-field-quote-text','ag-field-quote-attr'],
     'event': ['ag-field-event-date','ag-field-event-title','ag-field-event-venue','ag-field-event-detail','ag-field-event-img'],
+    'event-big': ['ag-field-event-date','ag-field-event-title','ag-field-event-venue','ag-field-event-detail','ag-field-event-img','ag-field-facts-size'],
     'stat': ['ag-field-stat-number','ag-field-stat-label','ag-field-stat-context'],
     'carousel': ['ag-field-carousel-pre','ag-field-carousel-main','ag-field-carousel-cta','ag-field-carousel-img'],
   };
 
   // All toggle-able field IDs
-  const AG_ALL_FIELDS = Object.values(AG_FIELD_MAP).flat();
+  const AG_ALL_FIELDS = Array.from(new Set(Object.values(AG_FIELD_MAP).flat()));
 
   function switchAssetType() {
     const type = document.getElementById('ag-type').value;
@@ -5474,6 +5530,18 @@ in San Diego</textarea>
         var eventBg = document.getElementById('ag-render-event-bg');
         if (_agImgData['event']) { eventBg.style.backgroundImage = 'url(' + _agImgData['event'] + ')'; }
         else { eventBg.style.backgroundImage = 'none'; }
+      } else if (type === 'event-big') {
+        document.getElementById('ag-render-eventbig-kicker').textContent = document.getElementById('ag-event-date').value;
+        document.getElementById('ag-render-eventbig-title').textContent = document.getElementById('ag-event-title').value;
+        document.getElementById('ag-render-eventbig-venue').textContent = document.getElementById('ag-event-venue').value;
+        document.getElementById('ag-render-eventbig-facts').textContent = document.getElementById('ag-event-detail').value;
+        document.getElementById('ag-render-eventbig-title').style.fontSize = agSize.value + 'px';
+        var factsPx = parseInt(document.getElementById('ag-facts-size').value, 10);
+        if (!(factsPx >= 46 && factsPx <= 56)) factsPx = 54;
+        document.getElementById('ag-render-eventbig-facts').style.fontSize = factsPx + 'px';
+        var eventBigBg = document.getElementById('ag-render-eventbig-bg');
+        if (_agImgData['event']) { eventBigBg.style.backgroundImage = 'url(' + _agImgData['event'] + ')'; }
+        else { eventBigBg.style.backgroundImage = 'none'; }
       } else if (type === 'stat') {
         document.getElementById('ag-render-tag-stat').textContent = agTag.value;
         document.getElementById('ag-render-tag-stat').style.color = fc;
@@ -5500,7 +5568,8 @@ in San Diego</textarea>
       // Swap logo based on theme
       var logoEl = document.getElementById('ag-logo-img');
       var theme = agBg.value;
-      if ((theme === 'charcoal' || theme === 'coral') && _agWhiteLogoSrc) {
+      // Big Type always uses the coral wordmark (it sits on a dark photo scrim)
+      if (type !== 'event-big' && (theme === 'charcoal' || theme === 'coral') && _agWhiteLogoSrc) {
         logoEl.src = _agWhiteLogoSrc;
       } else {
         logoEl.src = AG_LOGO_SRC;
@@ -5516,7 +5585,7 @@ in San Diego</textarea>
     // Bind inputs — all template fields
     var allInputIds = ['ag-tag','ag-headline','ag-subtitle','ag-bg','ag-size','ag-tot-option1','ag-tot-option2','ag-tag-size','ag-or-size','ag-font-color',
       'ag-list-title','ag-list-items','ag-quote-text','ag-quote-attr',
-      'ag-event-date','ag-event-title','ag-event-venue','ag-event-detail',
+      'ag-event-date','ag-event-title','ag-event-venue','ag-event-detail','ag-facts-size',
       'ag-stat-number','ag-stat-label','ag-stat-context',
       'ag-carousel-pre','ag-carousel-main','ag-carousel-cta'];
     allInputIds.forEach(function(id) {
