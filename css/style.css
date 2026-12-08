@@ -9409,3 +9409,70 @@ img.np-stop-photo { object-fit: cover; display: block; }
 .home-row-cta{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--coral);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .home-row-cta:disabled{opacity:.6;cursor:default}
 .home-row-more{grid-column:1/-1;justify-self:start;margin:2px 4px 14px;background:none;border:0;padding:8px 2px;min-height:var(--tap);font-family:'DM Sans',sans-serif;font-size:13.5px;font-weight:700;color:var(--coral);cursor:pointer}
+
+/* ═══════════════════════════════════════════════════════
+   MOTION TOKENS (design overhaul, 2026-12-08)
+   One set of durations + easings for sheets/modals/transitions. Animate
+   transform and opacity ONLY. New or touched sheets should use these.
+   ═══════════════════════════════════════════════════════ */
+:root{
+  --dur-fast:160ms;      /* taps, chips, small state flips */
+  --dur-base:240ms;      /* hovers, fades, snap-backs */
+  --dur-sheet:420ms;     /* bottom-sheet entrance */
+  --dur-exit:260ms;      /* sheet/modal exit — exits are quicker than entrances */
+  --ease-out:cubic-bezier(.22,1,.36,1);     /* entrances: fast start, soft settle */
+  --ease-in:cubic-bezier(.4,0,1,1);         /* exits: accelerate away */
+  --ease-standard:cubic-bezier(.4,0,.2,1);  /* fades / scrims */
+  --scrim:rgba(10,6,2,.48);
+}
+
+/* ═══════════════════════════════════════════════════════
+   OVERHAUL ITEM 3 — venue sheet: clean slide-up bottom sheet
+   The overlay itself no longer animates opacity (that made the whole sheet
+   fade); only a ::before scrim fades, and the sheet slides on transform.
+   No backdrop-filter (blurring the feed behind is costly and not needed).
+   ═══════════════════════════════════════════════════════ */
+#modalOverlay{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;opacity:1;will-change:auto;transition:visibility 0s var(--dur-exit)}
+#modalOverlay.open{opacity:1;transition:visibility 0s 0s}
+#modalOverlay::before{content:'';position:absolute;inset:0;background:var(--scrim);opacity:0;transition:opacity var(--dur-exit) var(--ease-standard);pointer-events:none}
+#modalOverlay.open::before{opacity:1;transition:opacity var(--dur-sheet) var(--ease-standard)}
+#modalOverlay .sheet{z-index:1;transform:translate3d(0,100%,0);transition:transform var(--dur-exit) var(--ease-in)}
+#modalOverlay.open .sheet{transform:translate3d(0,0,0);transition:transform var(--dur-sheet) var(--ease-out)}
+@media (prefers-reduced-motion:reduce){
+  #modalOverlay .sheet,#modalOverlay.open .sheet{transform:none;transition:opacity var(--dur-fast) linear}
+  #modalOverlay .sheet{opacity:0}
+  #modalOverlay.open .sheet{opacity:1}
+}
+
+/* "Is it worth going now?" block */
+.vs-now{margin:14px 16px 6px;padding:16px;border-radius:var(--r-card);background:var(--bg2);display:flex;flex-direction:column;gap:10px}
+.vs-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;font-family:'Cabinet Grotesk','DM Sans',system-ui,sans-serif;font-size:18px;font-weight:800;line-height:1.2;color:var(--ink)}
+.vs-status .st-dot{width:9px;height:9px;border-radius:50%;background:#22c55e;flex:none}
+.vs-status--live .vs-status-main{color:#15803d}
+[data-theme="dark"] .vs-status--live .vs-status-main{color:#86efac}
+.vs-status--soon .vs-status-main{color:#9a5a0b}
+[data-theme="dark"] .vs-status--soon .vs-status-main{color:#fcd34d}
+.vs-status--none{font-size:16px}
+.vs-countdown{font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;color:var(--text);background:var(--card);border-radius:var(--r-pill);padding:4px 10px}
+.vs-ev{margin:0}
+.vs-label{font-family:'DM Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-top:2px}
+.vs-deals{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.vs-deals li{position:relative;padding-left:14px;font-size:14.5px;font-weight:600;line-height:1.35;color:var(--ink)}
+.vs-deals li::before{content:'';position:absolute;left:0;top:.55em;width:6px;height:6px;border-radius:50%;background:linear-gradient(135deg,var(--coral),var(--amber))}
+.vs-deals-empty,.vs-more-note{font-size:13px;color:var(--muted)}
+.vs-promo{margin:0}
+.vs-people{display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--ink-06)}
+.vs-people-count{font-size:14px;font-weight:700;color:var(--ink)}
+.vs-people-count--zero{font-weight:500;color:var(--text)}
+.vs-skel{display:inline-block;width:180px;height:12px;border-radius:6px;background:var(--card)}
+.vs-friends{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text)}
+.vs-friends:empty{display:none}
+.vs-friend-avatars{display:flex}
+.vs-friend{width:30px;height:30px;border-radius:50%;overflow:hidden;border:2px solid var(--bg2);margin-left:-6px;padding:0;background:var(--card);cursor:pointer;flex:none}
+.vs-friend:first-child{margin-left:0}
+.vs-friend img{width:100%;height:100%;object-fit:cover}
+.vs-ctas{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:4px}
+.vs-ctas .modal-checkin-cta{width:100%;min-height:54px;font-size:16px;margin:0}
+.vs-directions{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:54px;padding:0 18px;border-radius:16px;border:1.5px solid var(--ink-12);background:var(--card);color:var(--ink);font-family:'DM Sans',sans-serif;font-size:15px;font-weight:700;cursor:pointer;transition:transform var(--dur-fast) var(--ease-out)}
+.vs-directions:active{transform:scale(.97)}
+.modal-actions-grid--secondary{margin-top:6px}

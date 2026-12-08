@@ -4626,6 +4626,7 @@ async function openModal(id, type = 'venue') {
   track(type === 'event' ? 'event_modal_opened' : 'venue_modal_opened', { item_id: id, name: item.name, city: state.city?.slug });
   if (type !== 'event') { try { window.spotdImpView && window.spotdImpView(id, 'app_modal'); } catch (e) {} }
   renderModal(item, type, []);
+  if (type === 'venue') { _vsLoadPeople(item); _vsStartTicker(); }
   // Double-rAF before opening the overlay so the modal's initial markup has
   // a clean paint before the slide-up animation starts — avoids a snap on
   // slower iOS devices where layout settles mid-animation otherwise.
@@ -4793,11 +4794,13 @@ function renderModal(v, type, reviews) {
       <button class="heart-btn heart-btn--lg${faved ? ' faved' : ''}" data-fav-for="${v.id}" onclick="doFavorite('${v.id}','${type}',this)" style="margin-top:4px;flex-shrink:0">${faved ? '★' : '☆'}</button>
     </div>`}
 
-    <div class="modal-actions-grid">
-      <button type="button" class="modal-action primary" onclick="getDirections(${v.lat || 'null'}, ${v.lng || 'null'}, '${esc((v.name || '').replace(/'/g, "\\'"))}')">
+    ${isVenue ? _vsNowBlockHTML(v, isMeIn, checkInCount) : ''}
+
+    <div class="modal-actions-grid${isVenue ? ' modal-actions-grid--secondary' : ''}">
+      ${isVenue ? '' : `<button type="button" class="modal-action primary" onclick="getDirections(${v.lat || 'null'}, ${v.lng || 'null'}, '${esc((v.name || '').replace(/'/g, "\\'"))}')">
         <span class="modal-action-icon">${icn('map',20)}</span>
         <span class="modal-action-label">Directions</span>
-      </button>
+      </button>`}
       <button type="button" class="modal-action" onclick="openVenueWebsite('${v.id}')">
         <span class="modal-action-icon">${icn('globe',20)}</span>
         <span class="modal-action-label">Website</span>
@@ -4821,13 +4824,6 @@ function renderModal(v, type, reviews) {
 
     ${isAdmin() && isVenue ? `<button class="admin-edit-btn" onclick="adminEditVenue('${v.id}')">✏️ Edit Venue</button>` : ''}
 
-    ${isVenue ? `
-    <div class="modal-cta-bar">
-      <div class="modal-cta-row">
-        <button class="modal-checkin-cta" onclick="doGoingTonight('${v.id}', this)">${checkInBtnLabel(checkInCount, isMeIn)}</button>
-      </div>
-      ${checkInCount >= 2 ? `<div class="s-going-count">${ICN.fire} ${checkInCount} people checked in tonight</div>` : ''}
-    </div>` : ''}
 
     <div class="modal-body-inner">
       <div class="modal-loc-row">
@@ -4836,25 +4832,14 @@ function renderModal(v, type, reviews) {
       </div>
 
       <div class="s-div"></div>
-      <div class="modal-section-label">Schedule</div>
+      <div class="modal-section-label">${isVenue ? 'Hours' : 'Schedule'}</div>
       ${renderScheduleBlock(v, TODAY)}
 
       ${isVenue ? `
         ${(() => { const tags = AMENITIES.filter(a => v[a.key]).map(a => `<span class="amenity-tag amenity-tag--${a.key}">${icn(a.icon,12)} ${a.label}</span>`).join(''); return tags ? `<div class="amenity-tags amenity-tags--modal" style="margin-top:10px">${tags}</div>` : ''; })()}
         <div class="s-div"></div>
 
-        ${_dealsBlockHTML(v)}
-        ${v.promo_code ? `
-        <div class="modal-promo">
-          <div class="modal-promo-inner" onclick="copyPromo('${_jsq(v.promo_code)}',this)">
-            <div class="modal-promo-left">
-              <span class="modal-promo-label">Promo Code</span>
-              <span class="modal-promo-code">${esc(v.promo_code)}</span>
-              ${v.promo_description ? `<span class="modal-promo-desc">${esc(v.promo_description)}</span>` : ''}
-            </div>
-            <span class="modal-promo-copy">${icn('copy',14)} Copy</span>
-          </div>
-        </div>` : ''}
+        ${_vsLaterDealsHTML(v)}
         ${(() => {
           const evs = venueEvents(v);
           if (!evs.length) return '';
@@ -7774,7 +7759,7 @@ function attachSwipeDismiss(sheet, overlayId) {
     const dy = currentY - startY;
 
     if (dy > DISMISS_THRESHOLD) {
-      sheet.style.transition = 'transform .28s cubic-bezier(.4,0,1,1)';
+      sheet.style.transition = 'transform var(--dur-exit, .28s) var(--ease-in, cubic-bezier(.4,0,1,1))';
       sheet.style.transform = 'translate3d(0,100%,0)';
       setTimeout(() => {
         sheet.style.transition = '';
@@ -7783,7 +7768,7 @@ function attachSwipeDismiss(sheet, overlayId) {
         else dismissOverlay(overlayId);
       }, 300);
     } else {
-      sheet.style.transition = 'transform .25s cubic-bezier(.2,.8,.4,1)';
+      sheet.style.transition = 'transform var(--dur-base, .24s) var(--ease-out, cubic-bezier(.22,1,.36,1))';
       sheet.style.transform = '';
       setTimeout(() => { sheet.style.transition = ''; }, 260);
     }
@@ -8180,6 +8165,165 @@ async function doGoingTonight(venueId, btn) {
   }
 }
 
+// ══════════════════════════════════════════════════════════
+// VENUE SHEET "IS IT WORTH GOING NOW?" BLOCK (design overhaul item 3)
+// Top of the venue sheet: happy-hour status + live countdown (deals[] window
+// + days[], hhActive guards), today's deals, the people layer (user-attributed
+// check-ins tonight + people you follow who are here — real rows only, honest
+// empty states at zero), then ONE big Check-in and ONE Directions button.
+// Hours, amenities, events, other-day deals, photos and reviews sit below.
+// ══════════════════════════════════════════════════════════
+// Time-bound deal lines that apply TODAY (line's own days, else the venue's
+// days[] per the HH-days convention), the rest, and menu highlights.
+function _vsDealsByDay(v) {
+  const { timeBound, menu } = _splitDealsAndMenu(v.deals);
+  const { day } = hhNow();
+  const venueDays = (v.days || []).map(_hhDayName).filter(d => d >= 0);
+  const today = [], other = [];
+  for (const line of timeBound) {
+    if (_NO_HH_RE.test(line)) continue;
+    const ds = parseHHDays(String(line));
+    const applies = ds ? ds.has(day) : (venueDays.length ? venueDays.includes(day) : true);
+    (applies ? today : other).push(line);
+  }
+  return { today, other, menu };
+}
+const _VS_DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function _vsStatusHTML(v) {
+  const live = hhActive(v);
+  if (live) {
+    const end = _fmtHHClock((hhNow().min + live.remaining) % 1440);
+    return `<div class="vs-status vs-status--live" data-vs-live="${v.id}"><span class="st-dot"></span><span class="vs-status-main">Happy hour on · ends ${end}</span><span class="vs-countdown" data-vs-count="${v.id}">${fmtHHRemaining(live.remaining)} left</span></div>`;
+  }
+  const next = hhNextStartToday(v);
+  if (next !== null) {
+    const inMin = next - hhNow().min;
+    return `<div class="vs-status vs-status--soon"><span class="vs-status-main">Happy hour starts at ${_fmtHHClock(next)} today</span><span class="vs-countdown">in ${fmtHHRemaining(inMin)}</span></div>`;
+  }
+  if ((v.deals || []).some(l => typeof l === 'string' && _NO_HH_RE.test(l))) {
+    return `<div class="vs-status vs-status--none"><span class="vs-status-main">No happy hour here</span></div>`;
+  }
+  const windows = parseHHWindows(v);
+  if (!windows.length) return `<div class="vs-status vs-status--none"><span class="vs-status-main">No happy-hour times listed</span></div>`;
+  const { day } = hhNow();
+  const todayWins = windows.filter(w => w.days.has(day));
+  // Next day (1..7 ahead) with a listed window → "Next: Thu 3pm".
+  let nextTxt = '';
+  for (let k = 1; k <= 7 && !nextTxt; k++) {
+    const d = (day + k) % 7;
+    const ws = windows.filter(w => w.days.has(d)).sort((a, b) => a.start - b.start);
+    if (ws.length) nextTxt = `Next: ${k === 1 ? 'tomorrow' : _VS_DAY_NAMES[d]} ${_fmtHHClock(ws[0].start % 1440)}`;
+  }
+  const main = todayWins.length ? "Happy hour's over for today" : 'No happy hour today';
+  return `<div class="vs-status vs-status--none"><span class="vs-status-main">${main}</span>${nextTxt ? `<span class="vs-countdown">${nextTxt}</span>` : ''}</div>`;
+}
+// Today's check-ins with a user attached (anonymous/demo rows never count),
+// fetched once per city per minute and shared by every sheet open.
+let _vsCheckinsCache = null;
+function _vsCityCheckins(citySlug) {
+  const now = Date.now();
+  if (_vsCheckinsCache && _vsCheckinsCache.city === citySlug && now - _vsCheckinsCache.at < 60000) return _vsCheckinsCache.p;
+  const p = (typeof fetchTodayCheckInsWithProfiles === 'function' ? fetchTodayCheckInsWithProfiles(citySlug) : Promise.resolve([]))
+    .then(rows => rows || []);
+  _vsCheckinsCache = { city: citySlug, at: now, p };
+  return p;
+}
+function _vsPeopleCountText(n, isMeIn) {
+  if (isMeIn) return n > 1 ? `You and ${n - 1} other${n - 1 === 1 ? '' : 's'} checked in tonight` : "You're checked in here tonight";
+  if (n > 0) return `${n} ${n === 1 ? 'person has' : 'people have'} checked in tonight`;
+  return 'No one has checked in here tonight yet';
+}
+function _vsPeopleHTML(v) {
+  return `<div class="vs-people" id="vs-people-${v.id}">
+    <div class="vs-people-count" data-vs-people="${v.id}"><span class="vs-skel"></span></div>
+    <div class="vs-friends" id="vs-friends-${v.id}"></div>
+  </div>`;
+}
+// Fills the people layer after render: real user-attributed check-ins for
+// this venue tonight, and which of them are people you follow.
+async function _vsLoadPeople(v) {
+  const countEl = document.querySelector(`[data-vs-people="${v.id}"]`);
+  const friendsEl = document.getElementById(`vs-friends-${v.id}`);
+  if (!countEl) return;
+  const citySlug = v.city_slug || state.city?.slug;
+  const [rows, following] = await Promise.all([
+    _vsCityCheckins(citySlug),
+    currentUser && typeof getFollowing === 'function' ? getFollowing(currentUser.id) : Promise.resolve(undefined),
+  ]);
+  if (!document.body.contains(countEl)) return;
+  const here = rows.filter(r => String(r.venue_id) === String(v.id) && r.user_id);
+  const uniq = [...new Map(here.map(r => [r.user_id, r])).values()];
+  const isMeIn = state.goingByMe.has(v.id) || (currentUser && uniq.some(r => r.user_id === currentUser.id));
+  countEl.textContent = _vsPeopleCountText(uniq.length, isMeIn);
+  countEl.classList.toggle('vs-people-count--zero', !uniq.length);
+  if (!friendsEl) return;
+  if (!currentUser) {
+    friendsEl.innerHTML = `<button type="button" class="home-row-cta" onclick="openAuth('signin','venue')">Sign in</button> to see when people you follow are here.`;
+    return;
+  }
+  if (following === null) { friendsEl.innerHTML = ''; return; } // load failed: say nothing rather than "none"
+  if (!following.length) { friendsEl.textContent = 'Follow friends to see when they’re here.'; return; }
+  const fset = new Set(following.map(String));
+  const friends = uniq.filter(r => fset.has(String(r.user_id)) && r.user_id !== currentUser.id);
+  if (!friends.length) { friendsEl.textContent = 'None of the people you follow are here tonight.'; return; }
+  const names = friends.map(r => r.profiles?.display_name || 'Someone');
+  const label = names.length === 1 ? `${names[0]} is here`
+    : names.length === 2 ? `${names[0]} and ${names[1]} are here`
+    : `${names[0]}, ${names[1]} and ${names.length - 2} more you follow are here`;
+  friendsEl.innerHTML = `<div class="vs-friend-avatars">${friends.slice(0, 5).map(r =>
+      `<button type="button" class="vs-friend" aria-label="${esc(r.profiles?.display_name || 'Profile')}" onclick="openPublicProfile('${r.user_id}')">${initialsAvatar(r.profiles?.display_name || '?', '', r.profiles?.avatar_emoji, r.profiles?.avatar_url)}</button>`).join('')}</div>`
+    + `<span class="vs-friends-txt">${esc(label)}</span>`;
+}
+// Live countdown while a venue sheet is open (30s; stops when it closes).
+let _vsTicker = null;
+function _vsStartTicker() {
+  if (_vsTicker) return;
+  _vsTicker = setInterval(() => {
+    const el = document.querySelector('#modalOverlay.open [data-vs-count]');
+    if (!el) { clearInterval(_vsTicker); _vsTicker = null; return; }
+    _hhNowAt = 0;
+    const v = state.venues.find(x => String(x.id) === String(el.dataset.vsCount));
+    const r = v && hhActive(v);
+    if (r) el.textContent = `${fmtHHRemaining(r.remaining)} left`;
+    else { const box = el.closest('.vs-status'); if (box && v) box.outerHTML = _vsStatusHTML(v); }
+  }, 30000);
+}
+function _vsNowBlockHTML(v, isMeIn, checkInCount) {
+  const { today } = _vsDealsByDay(v);
+  const ev = tonightEvent(v);
+  return `<section class="vs-now" aria-label="Right now at ${esc(v.name)}">
+    ${_vsStatusHTML(v)}
+    ${ev ? `<div class="st-chips vs-ev"><span class="st-chip st-chip--tonight">Tonight · ${esc(ev.type)}${ev.start ? ' ' + ev.start : ''}</span></div>` : ''}
+    ${today.length ? `<div class="vs-label">Today's deals</div><ul class="vs-deals">${today.slice(0, 5).map(d => `<li>${esc(d)}</li>`).join('')}</ul>${today.length > 5 ? `<div class="vs-more-note">+${today.length - 5} more below</div>` : ''}` : `<div class="vs-deals-empty">No deals listed for today.</div>`}
+    ${v.promo_code ? `
+    <div class="modal-promo vs-promo">
+      <div class="modal-promo-inner" onclick="copyPromo('${_jsq(v.promo_code)}',this)">
+        <div class="modal-promo-left">
+          <span class="modal-promo-label">Promo Code</span>
+          <span class="modal-promo-code">${esc(v.promo_code)}</span>
+          ${v.promo_description ? `<span class="modal-promo-desc">${esc(v.promo_description)}</span>` : ''}
+        </div>
+        <span class="modal-promo-copy">${icn('copy',14)} Copy</span>
+      </div>
+    </div>` : ''}
+    ${_vsPeopleHTML(v)}
+    <div class="vs-ctas">
+      <button type="button" class="modal-checkin-cta vs-checkin" data-vid="${v.id}" onclick="doGoingTonight('${v.id}', this)">${checkInBtnLabel(checkInCount, isMeIn)}</button>
+      <button type="button" class="vs-directions" onclick="getDirections(${v.lat || 'null'}, ${v.lng || 'null'}, '${esc((v.name || '').replace(/'/g, "\\'"))}')">${icn('map',18)} Directions</button>
+    </div>
+  </section>`;
+}
+
+// Below-the-fold deals: today's overflow (beyond the 5 shown up top),
+// other days' specials, and menu highlights.
+function _vsLaterDealsHTML(v) {
+  const { today, other, menu } = _vsDealsByDay(v);
+  const rest = today.slice(5).concat(other);
+  let html = '';
+  if (rest.length) html += `<div class="modal-section-label">${today.length > 5 ? 'More deals' : 'Other days'}</div>` + rest.map(_dealItemHTML).join('');
+  if (menu.length) html += `<div class="modal-section-label"${rest.length ? ' style="margin-top:14px"' : ''}>Menu Highlights</div>` + menu.map(_dealItemHTML).join('');
+  return html;
+}
 function checkInBtnLabel(count, isIn) {
   if (isIn) return count > 1 ? `${ICN.pin} You + ${count - 1} here` : `${ICN.pin} You're here!`;
   if (state.todayCheckInCount >= CHECK_IN_DAILY_LIMIT) return `${icn('hand',14)} Limit reached for today`;
@@ -8198,6 +8342,11 @@ function refreshCheckInCounters() {
     btn.classList.toggle('hot', isIn || count >= 1);
     if (!isIn && count < 1) btn.classList.remove('hot');
     btn.innerHTML = checkInBtnLabel(count, isIn);
+  });
+  // Venue sheet people line (item 3): re-read real rows after a check-in.
+  document.querySelectorAll('#modalOverlay.open [data-vs-people]').forEach(el => {
+    const v = state.venues.find(x => String(x.id) === String(el.dataset.vsPeople));
+    if (v) { _vsCheckinsCache = null; _vsLoadPeople(v); }
   });
   // Simple label buttons (in-card buttons): hero/compact/std
   document.querySelectorAll('.card-hero-going-btn, .card-std-checkin, .card-compact-checkin').forEach(btn => {
