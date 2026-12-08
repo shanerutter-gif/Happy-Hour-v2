@@ -40,7 +40,7 @@ input, textarea, select { font-size: 16px; }
   --bg:#F7F1EA; --bg2:#EEE6DA; --card:#FFFFFF; --card2:#FAF5EE;
   --teal:#FF6B4A; --teal-dk:#E5543A; --teal-lt:#FF8566;
   --coral:#FF6B4A;
-  --ink:#1A1208; --text:#2A1F14; --muted:rgba(42,31,20,0.45);
+  --ink:#1A1208; --text:#2A1F14; --muted:rgba(42,31,20,0.62);
   --border:rgba(255,107,74,0.18); --border2:rgba(42,31,20,0.03);
   --tap:44px; --r:14px; --r-sm:10px; --r-lg:20px;
   /* Locked radius/type tokens (2026-09-16 audit) — use these, don't invent new values */
@@ -73,7 +73,7 @@ input, textarea, select { font-size: 16px; }
   --bg:#0E0B09; --bg2:#161210; --card:#1C1710; --card2:#24200F;
   --teal:#FF6B4A; --teal-dk:#E5543A; --teal-lt:#FF8566;
   --coral:#FF6B4A;
-  --ink:#F5EFE6; --text:#EDE5D8; --muted:rgba(245,239,230,0.45);
+  --ink:#F5EFE6; --text:#EDE5D8; --muted:rgba(245,239,230,0.62);
   --border:rgba(255,107,74,0.18); --border2:rgba(255,255,255,0.05);
   --tap:44px; --r:14px;
   --glass:rgba(255,255,255,0.04);
@@ -9358,3 +9358,15 @@ img.np-stop-photo { object-fit: cover; display: block; }
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),
   textarea, select { font-size: 16px !important; }
 }
+
+/* ═══════════════════════════════════════════════════════
+   OVERHAUL ITEM 5 — card accessibility (2026-12-08)
+   Each venue card's name is a real <button class="card-link"> so cards are
+   reachable by Tab and announced to screen readers ("Open <venue>…").
+   The whole card gets a visible coral ring while its link has keyboard focus.
+   ═══════════════════════════════════════════════════════ */
+.card-link{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;letter-spacing:inherit;line-height:inherit;text-align:inherit;text-transform:inherit;cursor:pointer;display:inline;-webkit-tap-highlight-color:transparent}
+.card-link:focus{outline:none}
+.card-link:focus-visible{outline:2px solid var(--coral);outline-offset:2px;border-radius:4px}
+.card-hero:has(.card-link:focus-visible),.card-compact:has(.card-link:focus-visible),.card-std:has(.card-link:focus-visible){outline:3px solid var(--coral);outline-offset:3px}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
