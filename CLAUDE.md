@@ -666,6 +666,19 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Social screens redesign (Phase 4): Messages inbox, DM thread and Find People rebuilt on the design tokens. Presentation only.**
+  - **CSS:** the "SOCIAL SCREENS v2" block at the end of `css/app/15-overhaul.css`. It uses tokens only (no hard-coded radii or colours), never `backdrop-filter` on rows, and presses come from `16-motion.css`.
+  - **New tokens in `css/tokens.css`:** `--r-xs` 4px (joined chat-bubble corners), `--nav-clear` (bottom padding so the floating tab bar never covers a list's last row; **use it on any new scroll list under the bottom nav**), `--on-accent` (text on coral fills), and `--ink-18` (ghost-button outline, light and dark).
+  - **DM thread.**
+    - Bubbles are `--r-md` (14px). A pill radius on a short reply made it a circle. Padding is 8/12 and width hugs the content.
+    - `_dmGroupMsgs(el)` gives consecutive messages from one sender within 5 min `dm-msg--first/--mid/--last`: tight 2px spacing, joined `--r-xs` corners, ONE quiet timestamp per group, group sender name only on the first. Messages carry `data-sender`/`data-t`. Grouping runs on load, live insert and optimistic send.
+    - Venue shares are photo rows via `_pfThumbHTML(m.venue_id, v, _PF_PIN)` + `_pfHydrateThumbs(el)` (same as profile check-ins), with name and "hood · ★ 4.9" on one line.
+    - Header = `_dmSetConvoHeader()`: 32px avatar + name, left-aligned. The avatar comes from `dmState.peers[convoId]`, remembered by the inbox, with an initials fallback.
+  - **Inbox:** full-bleed rows with inset hairline separators, 44px avatars on a neutral `--bg2` disc (no coral emoji discs), unread = 10px coral dot + semibold name and preview, quiet `_dmShortTime()` stamps (time today / weekday / "Dec 1"), and bottom padding `--nav-clear`.
+  - **Find People:** slim 60px rows (40px avatar, name + one-line bio, hairline), one 104×32 Follow/Following button (coral filled / ghost), and the search is a `.pp-search` pill input (16px, `--ring` on keyboard focus). `#peopleSearch` and the debounce are kept.
+  - No data, logic or API changes.
+  - Before/after images are in `docs/pr-assets/2026-12-08-social-screens/`. Guard: `tests/social-screens.test.mjs` (27 checks). Cache: CSS/app.js → `?v=20261208m`.
+
 - 2026-12-08 · **Motion and press pass (Phase 3).** New LAST part file `css/app/16-motion.css`.
   - **Press:** one press everywhere, `scale: .98` (the individual `scale` property, so it composes with positioning transforms) on `var(--motion-fast) var(--ease-out)`.
     - A scripted rewrite turned 143 ad-hoc `:active{transform:scale(.86–.97)}` rules across `css/app/*` (plus uplevel's bottom-nav one) into `scale: .98`. It also appended `scale var(--motion-fast) var(--ease-out)` to the 119 transitions on those same selectors.

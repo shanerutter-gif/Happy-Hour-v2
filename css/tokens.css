@@ -84,6 +84,7 @@
   --ink-45: rgba(42,31,20,.45); /* muted */
   --ink-25: rgba(42,31,20,.22);
   --ink-12: rgba(42,31,20,.10); /* hairline borders */
+  --ink-18: rgba(42,31,20,.18); /* ghost-button outline */
   --ink-06: rgba(42,31,20,.05); /* subtle bg */
   /* Motion easing */
   --ease-spring: cubic-bezier(.32, .72, 0, 1);
@@ -107,6 +108,7 @@
   --ink-45: rgba(237,229,216,.45);
   --ink-25: rgba(237,229,216,.22);
   --ink-12: rgba(237,229,216,.10);
+  --ink-18: rgba(255,255,255,.18);
   --ink-06: rgba(237,229,216,.05);
 }
 
@@ -128,4 +130,9 @@
   --r-sm:10px; --r-md:14px; --r-lg:20px;
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
   --space-5:20px; --space-6:24px; --space-7:32px; --space-8:40px;
+  --r-xs:4px;
+  --on-accent:#fff; /* text/icons on coral fills */   /* joined corners inside a chat-bubble group */
+  /* Bottom padding a scroll list needs so the floating tab bar
+     (64px, 8px above the safe area) never covers its last row. */
+  --nav-clear:calc(64px + 8px + env(safe-area-inset-bottom, 0px) + var(--space-4));
 }
