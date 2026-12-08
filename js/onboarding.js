@@ -1,6 +1,9 @@
 /* ═══════════════════════════════════════════════════════
    SPOTD — High-Conversion Onboarding Flow
-   Entry → Value Preview → Vibe Picker → Neighborhood → Signup
+   Opener (over live Tonight) → City → Map → Vibe → Neighborhood →
+   Attribution → Social preview → Location priming → Alert preferences →
+   straight into the app as a guest. Sign-in is deferred to the first save /
+   check-in / follow (openAccountGate in js/app.js). Phase 6, 2026-12-08.
    Research: Duolingo model, endowed progress, micro-commitments,
              loss aversion, real-time social proof
    ═══════════════════════════════════════════════════════ */
@@ -10,7 +13,7 @@ const OB_KEY = 'spotd-ob-complete';
 // ── STATE ──────────────────────────────────────────────
 const obState = {
   screen: 0,
-  totalScreens: 8,
+  totalScreens: 9,
   citySlug: 'san-diego',       // chosen on the city-picker screen (screen 1)
   selectedVibes: new Set(),
   selectedNeighborhood: null,
@@ -371,11 +374,14 @@ function obInit() {
   if (!overlay) return;
   overlay.style.display = 'flex';
   overlay.style.opacity = '1';
+  window.__obActive = true;
   if (!obState._started) {
     obState._started = true;
+    try { if (!localStorage.getItem(OB_STARTED_AT_KEY)) localStorage.setItem(OB_STARTED_AT_KEY, String(Date.now())); } catch (e) {}
     if (typeof track === 'function') track('onboarding_started', {});
   }
   obGoTo(0);
+  _obOpenOverLiveCity();
   obRenderCities();
   obPopulateDynamic();
   obRenderVibes();
@@ -427,6 +433,7 @@ function obSelectCity(slug, el) {
   if (newSlug !== obState.citySlug) obState.selectedNeighborhood = null;
   obState.citySlug = newSlug;
   obState._cityPicked = true;
+  obState._stepAction = 'pick';
   document.querySelectorAll('.ob-city-btn').forEach(function (b) { b.classList.remove('ob-neigh-btn--selected'); });
   if (el) el.classList.add('ob-neigh-btn--selected');
   // Persist so the app drops the user into the city they picked once they
@@ -584,6 +591,7 @@ async function obApplyPicksToFeed() {
 // onboarding_completed fires in obGoTo when the final screen is reached, so
 // skips can never count as completions again.
 function _obFinalize() {
+  window.__obActive = false;
   localStorage.setItem(OB_KEY, '1');
   localStorage.removeItem('spotd-ob-pending');
   _obDismiss();
@@ -599,6 +607,7 @@ function obComplete() {
 
 // Dismiss without marking complete (e.g. going to sign-in)
 function closeOb() {
+  window.__obActive = false;
   _obDismiss();
 }
 
@@ -613,8 +622,14 @@ function _obDismiss() {
 
 // ── NAVIGATION ─────────────────────────────────────────
 function obGoTo(idx) {
+  // Past the last step = the flow is done: land in the app as a guest.
+  if (idx >= obState.totalScreens) { obFinishFlow(); return; }
+  // Permission steps only show when the OS prompt can actually appear.
+  if (idx === OB_STEP.location && !_obLocationStepApplies()) { obState._stepAction = obState._stepAction || 'auto_skip'; idx = OB_STEP.alerts; }
+  if (idx === OB_STEP.alerts && !_obAlertsStepApplies()) { obFinishFlow(); return; }
   const screens = document.querySelectorAll('.ob-screen');
   const prev = obState.screen;
+  _obTrackStepChange(prev, idx);
 
   screens.forEach((s, i) => {
     s.classList.remove('ob-screen--active', 'ob-screen--prev', 'ob-screen--next');
@@ -645,20 +660,17 @@ function obGoTo(idx) {
     if (typeof track === 'function') track('onboarding_screen_viewed', { screen: idx });
     // Reaching the auth wall (last screen) = genuine completion of the
     // onboarding content. Guest skips from here fire guest_skip instead.
-    if (idx === obState.totalScreens - 1 && !obState._completedTracked) {
-      obState._completedTracked = true;
-      if (typeof track === 'function') {
-        track('onboarding_completed', { last_screen: idx });
-        track('auth_sheet_shown', { context: 'onboarding' });
-      }
-    }
   }
 
-  // DOM order of .ob-screen elements (the social-preview screen was inserted
-  // before signup):
-  // 0 entry · 1 city · 2 map · 3 vibe · 4 neighborhoods · 5 attribution · 6 social · 7 signup
+  // DOM order of .ob-screen elements (OB_STEP below):
+  // 0 opener · 1 city · 2 map · 3 vibe · 4 neighborhoods · 5 attribution ·
+  // 6 social · 7 location priming · 8 alert preferences
   if (idx === 4) obRenderNeighborhoods();
-  if (idx === 7) obUpdateSignupScreen();
+  try {
+    var ov = document.getElementById('onboardingOverlay');
+    if (ov && ov.classList) ov.classList.toggle('ob-overlay--live', idx === 0);
+  } catch (e) {}
+  if (idx === OB_STEP.alerts) _obRenderAlertToggles();
 }
 
 // ── ATTRIBUTION (Screen 4) ────────────────────────────
@@ -667,7 +679,8 @@ function obSelectAttribution(source, el) {
   document.querySelectorAll('.ob-attr-btn').forEach(b => b.classList.remove('ob-attr-btn--selected'));
   if (el) el.classList.add('ob-attr-btn--selected');
   obState.selectedAttribution = source;
-  try { sessionStorage.setItem(OB_ATTRIBUTION_KEY, source); } catch (e) {}
+  obState._stepAction = 'pick';
+  try { sessionStorage.setItem(OB_ATTRIBUTION_KEY, source); localStorage.setItem(OB_ATTRIBUTION_KEY, source); } catch (e) {}
   if (typeof track === 'function') track('attribution_selected', { source: source });
   // Auto-advance so the user doesn't have to tap a second time
   _obScheduleAdvance(350);
@@ -675,13 +688,19 @@ function obSelectAttribution(source, el) {
 
 function obAttributionSkip() {
   obState.selectedAttribution = null;
-  try { sessionStorage.removeItem(OB_ATTRIBUTION_KEY); } catch (e) {}
+  try { sessionStorage.removeItem(OB_ATTRIBUTION_KEY); localStorage.removeItem(OB_ATTRIBUTION_KEY); } catch (e) {}
+  obState._stepAction = 'skip';
+  if (typeof track === 'function') track('attribution_skipped', {});
   obNext();
 }
 
 function obNext() {
   if (typeof haptic === 'function') haptic('light');
-  obGoTo(Math.min(obState.screen + 1, obState.totalScreens - 1));
+  var n = obState.screen + 1;
+  // Past the last step = done (the auth wall used to be the last screen and
+  // simply stopped here; there's nothing after the permission steps now).
+  if (n >= obState.totalScreens) { obFinishFlow(); return; }
+  obGoTo(n);
 }
 
 function obBack() {
@@ -690,7 +709,7 @@ function obBack() {
 }
 
 function obSkip() {
-  if (typeof track === 'function') track('onboarding_skipped', { from_screen: obState.screen });
+  if (typeof track === 'function') track('onboarding_skipped', { from_screen: obState.screen, step: OB_STEP_NAMES[obState.screen] || '' });
   _obFinalize();
 }
 
@@ -802,18 +821,17 @@ function obSelectNeighborhood(name, deals, el) {
   document.querySelectorAll('#obNeighGrid .ob-neigh-btn').forEach(b => b.classList.remove('ob-neigh-btn--selected'));
   el.classList.add('ob-neigh-btn--selected');
   obState.selectedNeighborhood = { name, deals };
+  obState._stepAction = 'pick';
   _obStashPicks();
   _obScheduleAdvance(300);
 }
 
-// ── SIGNUP SCREEN ──────────────────────────────────────
-function obUpdateSignupScreen() {
-  // Auth-wall copy is fixed/verbatim now (the personalized "we found N…"
-  // headline was replaced). Kept as a function so obGoTo still has a hook if we
-  // want to re-personalize later.
-  const hl = document.getElementById('obSignupHeadline');
-  if (hl) hl.textContent = "You're in. Let's make it yours.";
-}
+// ── SIGNUP ─────────────────────────────────────────────
+// The onboarding auth wall is gone (Phase 6, deferred sign-in): new users
+// land in the app as guests and the account gate opens at their first save /
+// check-in / follow (openAccountGate in js/app.js). The opener keeps "Already
+// have an account? Sign in". The email/OAuth helpers below are kept for any
+// caller that still reaches them.
 
 // ── EMAIL FLOW ─────────────────────────────────────────
 // In-flight guard: _obDismiss fades the overlay over 350ms without
@@ -885,4 +903,212 @@ function obDoGoogle() {
 
 function obDoApple() {
   _obLaunchOAuth(typeof doAppleSignIn === 'function' ? doAppleSignIn : null);
+}
+
+
+// ═══════════════════════════════════════════════════════
+// PHASE 6 (2026-12-08) — opener over live data, permission priming,
+// alert preferences, step instrumentation.
+// ═══════════════════════════════════════════════════════
+const OB_STEP = { opener: 0, city: 1, map: 2, vibe: 3, neighborhood: 4, attribution: 5, social: 6, location: 7, alerts: 8 };
+const OB_STEP_NAMES = ['opener', 'city', 'map', 'vibe', 'neighborhood', 'attribution', 'social', 'location', 'alerts'];
+const OB_STARTED_AT_KEY = 'spotd-ob-started-at';
+const OB_LIVE_ROWS = 3;   // 3 real deals keep the live feed visible above the panel
+
+// One onboarding_step_viewed per step shown, one onboarding_step_completed
+// per step left forwards (action = pick | next | skip | allow | not_now …).
+function _obTrackStepChange(prev, idx) {
+  if (typeof track !== 'function') return;
+  try {
+    if (prev !== idx && idx > prev && obState._viewedSteps && obState._viewedSteps[prev]) {
+      track('onboarding_step_completed', { step: OB_STEP_NAMES[prev] || String(prev), step_index: prev, action: obState._stepAction || 'next' });
+    }
+    obState._stepAction = null;
+    obState._viewedSteps = obState._viewedSteps || {};
+    if (!obState._viewedSteps[idx]) {
+      obState._viewedSteps[idx] = true;
+      track('onboarding_step_viewed', { step: OB_STEP_NAMES[idx] || String(idx), step_index: idx });
+    }
+  } catch (e) {}
+}
+
+// The last step has been answered (or doesn't apply): mark onboarding done and
+// land in the live app as a guest. Fires onboarding_completed exactly once.
+function obFinishFlow() {
+  if (obState._finished) return;
+  obState._finished = true;
+  try {
+    var last = obState.screen;
+    if (typeof track === 'function') {
+      if (obState._viewedSteps && obState._viewedSteps[last]) {
+        track('onboarding_step_completed', { step: OB_STEP_NAMES[last] || String(last), step_index: last, action: obState._stepAction || 'next' });
+      }
+      var startedAt = Number(localStorage.getItem(OB_STARTED_AT_KEY)) || 0;
+      track('onboarding_completed', { last_screen: last, step: OB_STEP_NAMES[last] || '', seconds: startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0 });
+    }
+  } catch (e) {}
+  _obFinalize();
+}
+
+// ── (a) Opener over live Tonight data ─────────────────
+// Enter the user's city behind the overlay, then show 3–4 real deals that are
+// on now (or start later today) and the exact count, from the loaded venues.
+function _obOpenOverLiveCity() {
+  var slug = obState.citySlug;
+  var cfg = OB_CITY_CONFIG[slug] || OB_CITY_CONFIG['san-diego'];
+  _obSetLiveCopy(null);
+  try {
+    var inCity = typeof state !== 'undefined' && state.city && state.city.slug === slug;
+    if (!inCity && typeof enterCity === 'function') enterCity(slug, cfg.name, cfg.state);
+  } catch (e) {}
+  var tries = 0;
+  (function wait() {
+    var ready = false;
+    try { ready = typeof state !== 'undefined' && state.city && state.city.slug === slug && state.venues && state.venues.length > 0; } catch (e) {}
+    if (ready) { _obRenderLiveDeals(); return; }
+    if (++tries > 40) { _obSetLiveCopy({ empty: true }); return; }  // ~10s: give up quietly
+    setTimeout(wait, 250);
+  })();
+}
+
+function _obLivePicks(venues) {
+  if (typeof hhActive !== 'function') return { live: 0, later: 0, rows: [] };
+  var live = [], later = [];
+  venues.forEach(function (v) {
+    var a = hhActive(v);
+    if (a) { live.push({ v: v, a: a }); return; }
+    var start = typeof hhNextStartToday === 'function' ? hhNextStartToday(v) : null;
+    if (start !== null && start !== undefined) later.push({ v: v, start: start });
+  });
+  // A deal line that names a different weekday ("on select Saturdays")
+  // isn't tonight's deal, even when the venue's happy hour is on now.
+  var today = '';
+  try { today = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][hhNow().day] || ''; } catch (e) {}
+  var DAY_RE = /\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*days?\b/gi;
+  function usable(x) {
+    var deal = typeof cardDealText === 'function' ? cardDealText(x.v) : '';
+    var photo = x.v.photo_url || (Array.isArray(x.v.photo_urls) && x.v.photo_urls[0]);
+    if (!deal || !photo) return false;
+    var days = deal.match(DAY_RE);
+    if (days && !days.some(function (d) { return d.slice(0, 3).toLowerCase() === today; })) return false;
+    return true;
+  }
+  var rows = live.filter(usable).sort(function (a, b) { return b.a.remaining - a.a.remaining; }).slice(0, OB_LIVE_ROWS);
+  if (rows.length < OB_LIVE_ROWS) rows = rows.concat(later.filter(usable).sort(function (a, b) { return a.start - b.start; }).slice(0, OB_LIVE_ROWS - rows.length));
+  return { live: live.length, later: later.length, rows: rows };
+}
+
+function _obFmtMin(m) {
+  m = ((m % 1440) + 1440) % 1440;
+  var h = Math.floor(m / 60), mm = m % 60, ap = h >= 12 ? 'pm' : 'am';
+  h = h % 12 || 12;
+  return h + (mm ? ':' + String(mm).padStart(2, '0') : '') + ap;
+}
+
+function _obRenderLiveDeals() {
+  var box = document.getElementById('obLiveDeals');
+  if (!box) return;
+  var cityName = (typeof state !== 'undefined' && state.city && state.city.name) || obCity().name;
+  var p = _obLivePicks(state.venues || []);
+  if (!p.rows.length) { _obSetLiveCopy({ empty: true }); return; }
+  var esc_ = typeof esc === 'function' ? esc : function (x) { return String(x == null ? '' : x); };
+  var nowMin = 0;
+  try { nowMin = hhNow().min; } catch (e) {}
+  var head = p.live > 0
+    ? '<span class="ob-ld-count">' + p.live + '</span> happy hour' + (p.live === 1 ? '' : 's') + ' on right now in ' + esc_(cityName)
+    : '<span class="ob-ld-count">' + p.later + '</span> happy hour' + (p.later === 1 ? '' : 's') + ' start later today in ' + esc_(cityName);
+  box.innerHTML = '<div class="ob-ld-head"><span class="ob-ld-dot" aria-hidden="true"></span><span>' + head + '</span></div>'
+    + p.rows.map(function (x) {
+      var v = x.v;
+      var photo = v.photo_url || v.photo_urls[0];
+      var src = typeof optImg === 'function' ? optImg(photo, 160) : photo;
+      var when = x.a ? 'Ends ' + _obFmtMin(nowMin + x.a.remaining) : 'Starts ' + _obFmtMin(x.start);
+      return '<div class="ob-ld-row">'
+        + '<span class="ob-ld-thumb"><img src="' + esc_(src) + '" data-raw="' + esc_(photo) + '" alt="" loading="lazy" decoding="async" onerror="' + (typeof IMG_FALLBACK === 'string' ? IMG_FALLBACK : '') + 'this.remove()"></span>'
+        + '<span class="ob-ld-text"><span class="ob-ld-deal">' + esc_(cardDealText(v)) + '</span>'
+        + '<span class="ob-ld-meta">' + esc_(v.name) + (v.neighborhood ? ' · ' + esc_(v.neighborhood) : '') + '</span></span>'
+        + '<span class="ob-ld-when' + (x.a ? ' ob-ld-when--live' : '') + '">' + when + '</span>'
+        + '</div>';
+    }).join('');
+  box.classList.add('ob-ld--ready');
+  if (typeof track === 'function') track('onboarding_opener_live', { city_slug: obState.citySlug, live: p.live, later: p.later, shown: p.rows.length });
+}
+
+function _obSetLiveCopy(st) {
+  var box = document.getElementById('obLiveDeals');
+  if (!box) return;
+  if (!st) { box.innerHTML = '<div class="ob-ld-skel"></div><div class="ob-ld-skel"></div><div class="ob-ld-skel"></div>'; box.classList.remove('ob-ld--ready'); return; }
+  if (st.empty) { box.innerHTML = ''; box.classList.add('ob-ld--empty'); }
+}
+
+// ── (c) Location priming ──────────────────────────────
+// Shown only when the OS prompt can actually appear: not yet granted, not
+// already answered this way, and geolocation exists. 'Not now' keeps the
+// existing deny semantics (re-ask on every 3rd open, primed again).
+function _obLocationStepApplies() {
+  try {
+    if (localStorage.getItem('spotd-location-granted') === 'yes') return false;
+    if (obState._geoPerm === 'granted' || obState._geoPerm === 'denied') return false;
+    var native = typeof _isCapacitorNative === 'function' && _isCapacitorNative();
+    return !!(native || (typeof navigator !== 'undefined' && navigator.geolocation));
+  } catch (e) { return false; }
+}
+// Query the Permissions API early so the step can be skipped when the
+// browser has already decided (no prompt would show).
+try {
+  if (typeof navigator !== 'undefined' && navigator.permissions && navigator.permissions.query) {
+    navigator.permissions.query({ name: 'geolocation' }).then(function (r) { obState._geoPerm = r.state; }).catch(function () {});
+  }
+} catch (e) {}
+
+function obLocationAllow() {
+  if (typeof haptic === 'function') haptic('medium');
+  obState._stepAction = 'allow';
+  if (typeof track === 'function') track('location_prime_choice', { choice: 'allow', surface: 'onboarding' });
+  if (typeof spotdRequestLocation === 'function') spotdRequestLocation('onboarding');
+  obNext();
+}
+function obLocationNotNow() {
+  obState._stepAction = 'not_now';
+  if (typeof track === 'function') track('location_prime_choice', { choice: 'not_now', surface: 'onboarding' });
+  try { localStorage.setItem('spotd-location-deny-count', '0'); } catch (e) {}
+  obNext();
+}
+
+// ── (e) Alert preferences, then the notification prompt ─
+// Native app only: web push is inert (no working VAPID pair — CLAUDE.md), so
+// asking a browser for notification permission would promise alerts we can't
+// send. Skipped when the OS has already been asked.
+function _obAlertsStepApplies() {
+  try {
+    if (typeof isNative !== 'function' || !isNative()) return false;
+    if (localStorage.getItem('nativePushAsked') || localStorage.getItem('nativePushGranted')) return false;
+    return true;
+  } catch (e) { return false; }
+}
+function _obRenderAlertToggles() {
+  var box = document.getElementById('obAlertToggles');
+  if (!box || typeof alertPrefsToggleHTML !== 'function') return;
+  box.innerHTML = alertPrefsToggleHTML(typeof getAlertPrefs === 'function' ? getAlertPrefs() : { daily: true, social: true }, 'ob');
+  if (typeof track === 'function') track('alerts_prefs_shown', { surface: 'onboarding' });
+}
+async function obAlertsContinue() {
+  if (typeof haptic === 'function') haptic('medium');
+  var prefs = typeof readAlertPrefsFrom === 'function' ? readAlertPrefsFrom('ob') : { daily: true, social: true };
+  obState._stepAction = (prefs.daily || prefs.social) ? 'allow' : 'all_off';
+  if (typeof saveAlertPrefs === 'function') saveAlertPrefs(prefs, 'onboarding');
+  try { localStorage.setItem('spotd-push-prompted', '1'); } catch (e) {}
+  // The OS prompt comes only AFTER the choices, and only if anything is on.
+  if ((prefs.daily || prefs.social) && typeof requestPushWithTracking === 'function') {
+    obNext();                       // finish first; the OS sheet sits over the app
+    requestPushWithTracking('onboarding');
+    return;
+  }
+  obNext();
+}
+function obAlertsNotNow() {
+  obState._stepAction = 'not_now';
+  if (typeof track === 'function') track('alerts_prefs_choice', { choice: 'not_now', surface: 'onboarding' });
+  try { localStorage.setItem('spotd-push-prompted', '1'); localStorage.setItem('pushBannerDismissed', String(Date.now())); } catch (e) {}
+  obNext();
 }

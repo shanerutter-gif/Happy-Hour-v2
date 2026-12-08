@@ -14,7 +14,8 @@ const tokens = readFileSync('css/tokens.css', 'utf8');
 const ov = readFileSync('css/app/15-overhaul.css', 'utf8');
 const tt = readFileSync('js/tooltips.js', 'utf8');
 const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '');
-const block = strip(ov.slice(ov.indexOf('CONCIERGE — Stage 1 (2026-12-08)')));
+const _cs = ov.indexOf('CONCIERGE — Stage 1 (2026-12-08)'), _ce = ov.indexOf('ONBOARDING v2 — Phase 6', _cs);
+const block = strip(ov.slice(_cs, _ce > 0 ? _ce : undefined));
 
 // ── Header search removed; the sheet owns #searchBox ──
 const controls = html.slice(html.indexOf('<div class="controls" id="controls">'), html.indexOf('<div class="chips-row" id="chipsRow">'));

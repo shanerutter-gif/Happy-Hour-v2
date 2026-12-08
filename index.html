@@ -83,9 +83,9 @@
 <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"></noscript>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<link rel="stylesheet" href="css/tokens.css?v=20261208n"><link rel="stylesheet" href="css/app/01-base.css?v=20261208n"><link rel="stylesheet" href="css/app/02-core.css?v=20261208n"><link rel="stylesheet" href="css/app/03-social-basics.css?v=20261208n"><link rel="stylesheet" href="css/app/04-shell-profile.css?v=20261208n"><link rel="stylesheet" href="css/app/05-social-feed.css?v=20261208n"><link rel="stylesheet" href="css/app/06-messages.css?v=20261208n"><link rel="stylesheet" href="css/app/07-landing.css?v=20261208n"><link rel="stylesheet" href="css/app/08-feed-cards.css?v=20261208n"><link rel="stylesheet" href="css/app/09-redesign.css?v=20261208n"><link rel="stylesheet" href="css/app/10-features.css?v=20261208n"><link rel="stylesheet" href="css/app/11-design-system.css?v=20261208n"><link rel="stylesheet" href="css/app/12-desktop.css?v=20261208n"><link rel="stylesheet" href="css/app/13-glass.css?v=20261208n"><link rel="stylesheet" href="css/app/14-polish.css?v=20261208n"><link rel="stylesheet" href="css/app/15-overhaul.css?v=20261208n">
-<link rel="stylesheet" href="css/app/16-motion.css?v=20261208n">
-<link rel="stylesheet" href="css/uplevel.css?v=20261208n"><link rel="stylesheet" href="css/creator.css?v=20261005a">
+<link rel="stylesheet" href="css/tokens.css?v=20261208o"><link rel="stylesheet" href="css/app/01-base.css?v=20261208o"><link rel="stylesheet" href="css/app/02-core.css?v=20261208o"><link rel="stylesheet" href="css/app/03-social-basics.css?v=20261208o"><link rel="stylesheet" href="css/app/04-shell-profile.css?v=20261208o"><link rel="stylesheet" href="css/app/05-social-feed.css?v=20261208o"><link rel="stylesheet" href="css/app/06-messages.css?v=20261208o"><link rel="stylesheet" href="css/app/07-landing.css?v=20261208o"><link rel="stylesheet" href="css/app/08-feed-cards.css?v=20261208o"><link rel="stylesheet" href="css/app/09-redesign.css?v=20261208o"><link rel="stylesheet" href="css/app/10-features.css?v=20261208o"><link rel="stylesheet" href="css/app/11-design-system.css?v=20261208o"><link rel="stylesheet" href="css/app/12-desktop.css?v=20261208o"><link rel="stylesheet" href="css/app/13-glass.css?v=20261208o"><link rel="stylesheet" href="css/app/14-polish.css?v=20261208o"><link rel="stylesheet" href="css/app/15-overhaul.css?v=20261208o">
+<link rel="stylesheet" href="css/app/16-motion.css?v=20261208o">
+<link rel="stylesheet" href="css/uplevel.css?v=20261208o"><link rel="stylesheet" href="css/creator.css?v=20261005a">
 <style>
 .card-claim { padding: 4px 16px 12px; }
 .claim-link { font-size: 12px; color: rgba(42,31,20,0.4); text-decoration: none; }
@@ -814,11 +814,15 @@
   // Show app download banner only on the website, not inside the native app
   var dismissed = sessionStorage.getItem('spotd-app-dl-dismissed');
   if (!dismissed) {
-    setTimeout(function() {
+    var showBanner = function() {
       if (window.spotdNative) return;
+      // Onboarding sits under the banner's z-index: wait until it's done so
+      // the banner never covers the opener's buttons.
+      if (window.__obActive) { setTimeout(showBanner, 3000); return; }
       var b = document.getElementById('appDownloadBanner');
       if (b) { b.style.display = 'block'; document.body.classList.add('has-app-banner'); }
-    }, 3000);
+    };
+    setTimeout(showBanner, 3000);
   }
 })();
 
@@ -831,13 +835,13 @@ function dismissAppDownload() {
 
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <script defer src="js/consent.js?v=20261107a"></script>
-<script defer src="js/db.js?v=20261208k"></script>
-<script defer src="js/onboarding.js?v=20261106a"></script>
-<script defer src="js/push.js?v=20260408a"></script>
+<script defer src="js/db.js?v=20261208o"></script>
+<script defer src="js/onboarding.js?v=20261208o"></script>
+<script defer src="js/push.js?v=20261208o"></script>
 <script defer src="js/icons.js?v=20260716a"></script>
 <script defer src="js/creator.js?v=20261005a"></script>
 <script defer src="js/schedule.js?v=20261017a"></script>
-<script defer src="js/app.js?v=20261208n"></script>
+<script defer src="js/app.js?v=20261208o"></script>
 <script defer src="js/tooltips.js?v=20261208a"></script>
 <script defer src="js/welcome-tour.js?v=20261107a"></script>
 <script defer src="js/impressions.js?v=20261107a"></script>
@@ -949,7 +953,8 @@ if (window.spotdNative) {
 
 <div id="onboardingOverlay" class="ob-overlay" style="display:none">
 
-  <!-- Progress dots (8: entry · city · map · vibe · neighborhood · attribution · social · signup) -->
+  <!-- Progress dots (9: opener · city · map · vibe · neighborhood · attribution · social · location · alerts).
+       No sign-in step: sign-in is deferred to the first save / check-in / follow. -->
   <div class="ob-dots" id="obDots">
     <span class="ob-dot ob-dot--active"></span>
     <span class="ob-dot"></span>
@@ -959,11 +964,15 @@ if (window.spotdNative) {
     <span class="ob-dot"></span>
     <span class="ob-dot"></span>
     <span class="ob-dot"></span>
+    <span class="ob-dot"></span>
   </div>
 
-  <!-- ── Screen 0: Entry ─────────────────────── -->
-  <div class="ob-screen ob-screen--active" id="obScreen0">
-    <div class="ob-screen-inner ob-screen-inner--center">
+  <!-- ── Screen 0: Opener — a glass panel over the LIVE Tonight feed of the
+       user's city (entered behind the overlay by _obOpenOverLiveCity). The
+       copy and the live pill are unchanged; #obLiveDeals adds 3–4 real deals
+       on now and the exact count, from the loaded venues. ─────────────── -->
+  <div class="ob-screen ob-screen--active ob-screen--opener" id="obScreen0">
+    <div class="ob-screen-inner ob-screen-inner--center ob-opener-panel">
       <div class="ob-glow"></div>
       <div class="ob-logo-wrap">
         <img src="/spotd_logo_v5.png" alt="Spotd" class="ob-logo"
@@ -978,6 +987,9 @@ if (window.spotdNative) {
         <span class="ob-live-dot"></span>
         <span><span class="ob-live-num">65</span> happy-hour deals tonight</span>
       </div>
+
+      <!-- Real deals on now, from the live venue data (rendered by _obRenderLiveDeals) -->
+      <div class="ob-live-deals" id="obLiveDeals" aria-live="polite"></div>
 
       <div class="ob-entry-actions">
         <button class="ob-btn-primary" onclick="obGoTo(1)">Let's go →</button>
@@ -1122,10 +1134,10 @@ if (window.spotdNative) {
         </button>
         <button class="ob-skip-btn" onclick="obAttributionSkip()">Skip</button>
       </div>
-      <h2 class="ob-screen-title">How did you hear about us?</h2>
-      <p class="ob-screen-sub">Helps us know what's working — pick one.</p>
+      <h2 class="ob-screen-title">How did you hear about Spotd?</h2>
+      <p class="ob-screen-sub">One tap — it helps us know what's working.</p>
 
-      <div class="ob-attr-grid" id="obAttrGrid">
+      <div class="ob-attr-grid ob-attr-grid--chips" id="obAttrGrid">
         <button class="ob-attr-btn" data-source="instagram" onclick="obSelectAttribution('instagram',this)">
           <span class="ob-attr-emoji">📸</span><span class="ob-attr-label">Instagram</span>
         </button>
@@ -1217,56 +1229,42 @@ if (window.spotdNative) {
     </div>
   </div>
 
-  <!-- ── Screen 7: Signup ───────────────────── -->
-  <div class="ob-screen ob-screen--next" id="obScreen5">
+  <!-- ── Screen 7: Location priming (before the OS prompt) ─── -->
+  <div class="ob-screen ob-screen--next" id="obScreenLocation">
     <div class="ob-screen-inner ob-screen-inner--center">
       <div class="ob-nav-row" style="width:100%">
-        <button class="ob-back-btn" onclick="obBack()">
+        <button class="ob-back-btn" onclick="obBack()" aria-label="Back">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
         </button>
       </div>
-
-      <!-- Lock hook -->
-      <div class="ob-lock-hook">
-        <div class="ob-lock-emoji">🎉</div>
-        <h2 class="ob-lock-headline" id="obSignupHeadline">
-          You're in. Let's make it yours.
-        </h2>
-        <p class="ob-lock-sub">Create a free account to unlock every spot, save your favorites, follow friends, and pick up your feed where you left off.</p>
-      </div>
-
-      <!-- Auth options -->
-      <div class="ob-auth-stack">
-        <button class="ob-btn-apple" onclick="obDoApple()">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.51-3.23 0-1.44.64-2.2.45-3.06-.4C3.79 16.17 4.36 9.04 8.86 8.78c1.18.06 2 .7 2.7.73.98-.2 1.92-.77 2.98-.7 1.27.1 2.23.6 2.84 1.53-2.6 1.54-1.98 4.93.38 5.88-.46 1.2-.67 1.73-1.25 2.78-.85 1.5-2.04 3.37-3.46 3.28zM12.15 8.7c-.15-2.23 1.66-4.07 3.74-4.25.29 2.4-2.17 4.2-3.74 4.25z"/></svg>
-          Continue with Apple
-        </button>
-        <button class="ob-btn-google" onclick="obDoGoogle()">
-          <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.0 24.0 0 0 0 0 21.56l7.98-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
-          Continue with Google
-        </button>
-
-        <div class="ob-or-divider"><span>or</span></div>
-
-        <div class="ob-email-row">
-          <input type="email" id="obEmailInput" class="ob-email-field"
-                 placeholder="Enter your email"
-                 autocomplete="email"
-                 onkeydown="if(event.key==='Enter')obDoEmailSignup()">
-          <button class="ob-email-go" id="obEmailBtn" onclick="obDoEmailSignup()" aria-label="Continue">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-          </button>
+      <div class="ob-prime">
+        <div class="ob-prime-icon" aria-hidden="true">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
         </div>
+        <h2 class="ob-screen-title">See what's closest to you</h2>
+        <p class="ob-screen-sub ob-prime-purpose">Your location only sorts spots by distance — it stays on your phone.</p>
+      </div>
+      <div class="ob-prime-actions">
+        <button class="ob-btn-primary" onclick="obLocationAllow()">Allow location</button>
+        <button class="ob-btn-ghost" onclick="obLocationNotNow()">Not now</button>
+      </div>
+    </div>
+  </div>
 
-        <p class="ob-legal-text">
-          By continuing you agree to our
-          <a href="#" onclick="event.preventDefault();event.stopPropagation();openLegalPage('terms')">Terms</a>
-          and <a href="#" onclick="event.preventDefault();event.stopPropagation();openLegalPage('privacy')">Privacy Policy</a>
-        </p>
-
-        <button class="ob-btn-ghost" onclick="obGuestSkip()" style="margin-top:4px">
-          Skip for now — browse as guest
+  <!-- ── Screen 8: Alert preferences, THEN the notification prompt ─── -->
+  <div class="ob-screen ob-screen--next" id="obScreenAlerts">
+    <div class="ob-screen-inner">
+      <div class="ob-nav-row">
+        <button class="ob-back-btn" onclick="obBack()" aria-label="Back">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
         </button>
+      </div>
+      <h2 class="ob-screen-title">Pick your alerts</h2>
+      <p class="ob-screen-sub">Only what you switch on, and never more often than we say. Change it anytime in Settings.</p>
+      <div class="ob-alert-toggles" id="obAlertToggles"></div>
+      <div class="ob-prime-actions ob-prime-actions--sticky">
+        <button class="ob-btn-primary" onclick="obAlertsContinue()">Continue</button>
+        <button class="ob-btn-ghost" onclick="obAlertsNotNow()">Not now</button>
       </div>
     </div>
   </div>

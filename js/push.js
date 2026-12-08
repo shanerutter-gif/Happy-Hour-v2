@@ -139,6 +139,10 @@ async function haptic(style = 'light') {
 //   2. After first check-in, save, or review — re-prompt if they declined at signup
 async function promptPushIfAppropriate(isPostSignup) {
   if (typeof window === 'undefined') return;
+  // Native app only (Phase 6): web push is inert (no working VAPID pair), so
+  // asking a browser for notification permission would promise alerts Spotd
+  // can't deliver.
+  if (!isNative()) return;
 
   // Already have permission — nothing to do
   if (isNative()) {
@@ -172,6 +176,10 @@ async function promptPushIfAppropriate(isPostSignup) {
 }
 
 function showPushPromptBanner() {
+  // Alert-preference toggles with frequency promises come FIRST, then the OS
+  // prompt (openAlertPrefsSheet in js/app.js). The legacy modal below is only
+  // a fallback if app.js hasn't loaded.
+  if (typeof openAlertPrefsSheet === 'function') { openAlertPrefsSheet('app'); return; }
   if (document.getElementById('pushBanner')) return;
 
   // Backdrop overlay

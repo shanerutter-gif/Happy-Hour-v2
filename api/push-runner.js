@@ -147,7 +147,10 @@ async function processCampaigns(ctx) {
     const summary = { id: c.id, title: c.title };
     try {
       const userIds = await resolveAudienceUserIds(ctx, c.audience);
-      const tokens = await fetchTokens(ctx, userIds);
+      // Alert preferences (Phase 6): users who switched off the daily
+      // happy-hour alert never get Spotd broadcast campaigns.
+      const optedOut = await dailyOptOutUserIds(ctx);
+      const tokens = (await fetchTokens(ctx, userIds)).filter(t => !optedOut.has(t.user_id));
 
       // Tag the landing URL so push taps are attributable (utm_source=push).
       // The recurring campaign is the daily blast; one-offs get a generic
@@ -198,6 +201,15 @@ async function processCampaigns(ctx) {
     summaries.push(summary);
   }
   return { due: due.length, processed: summaries };
+}
+
+// Users whose profiles.alert_prefs has daily=false (sql/alert-prefs-20261208.sql).
+// Fails CLOSED: if the preferences can't be read, sbGet throws, the campaign
+// catch below leaves the row scheduled and it retries on the next tick —
+// never a push to someone who switched the alert off.
+async function dailyOptOutUserIds(ctx) {
+  const rows = await sbGet(ctx, 'profiles?select=id&alert_prefs->>daily=eq.false&limit=10000');
+  return new Set((rows || []).map(r => r.id));
 }
 
 // audience: {"type":"all"} | {"type":"user_ids","user_ids":[...]} |
