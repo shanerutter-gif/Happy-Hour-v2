@@ -1,0 +1,159 @@
+// api/venue-stats.js — owner-facing listing stats for the business portal
+// ("Your listing was seen N times"), design overhaul item 10, 2026-12-08.
+//
+// GET /api/venue-stats?venue=<uuid>   Authorization: Bearer <user access token>
+//
+// Every number is a COUNT of real rows in analytics_events — nothing is
+// estimated, rounded or projected:
+//   seen   = venue_impressions rows whose props.ids contains the venue: the
+//            listing card/link was ≥50% on screen for ≥1s in the Spotd app
+//            feed or on a spotd.biz page (js/impressions.js), counted at most
+//            once per page load per placement.
+//   opened = venue_view rows for the venue: the full listing was opened (the
+//            app's venue sheet, or the /spots/<slug> page).
+//   people = distinct visitor-days behind those rows (session_id is the
+//            server's daily-rotating anonymous hash, so one person on three
+//            days counts three times — labelled as such in the portal).
+// Bot / blocked user agents are excluded with the same patterns as the
+// admin-side _ae_bot_bucket() SQL function, so these match the admin
+// Venues report. Window: the last 30 days, clamped to when tracking began.
+//
+// Auth: the caller's Supabase JWT is validated via /auth/v1/user; the caller
+// must hold an APPROVED venue_claims row for the venue, be its venues.owner_id,
+// or pass the is_giveaway_admin() RPC (evaluated with their own token).
+// Reads use the service key server-side only — never sent to the browser.
+
+export const config = { runtime: 'edge' };
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// First venue_impressions / venue_view row ever recorded (js/impressions.js
+// shipped 2026-11-07). Windows never reach back before real data exists.
+export const TRACKING_START = '2026-11-07T17:35:00Z';
+export const WINDOW_DAYS = 30;
+const BOT_RE = /(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|sogou|exabot|oai-searchbot|chatgpt-user|gptbot|perplexitybot|perplexity-user|claudebot|claude-searchbot|claude-user|google-extended|applebot-extended|applebot)/i;
+const BLOCKED_RE = /(python-requests|scrapy|aiohttp|httpx\/|wget|curl|go-http-client|\bjava\/\b|libwww-perl|httpunit|nutch|mj12bot|ahrefsbot|semrushbot|dotbot|petalbot|bytespider|serpstat|dataforseo)/i;
+
+// Mirror of public._ae_bot_bucket(): only 'human' rows count.
+export function isHumanUA(ua) {
+  if (ua == null) return false;
+  if (!String(ua).trim()) return false;
+  if (BOT_RE.test(ua) || BLOCKED_RE.test(ua)) return false;
+  return true;
+}
+
+// Pure aggregation over fetched rows (exported for tests).
+export function summarize(rows, venueId, fromIso, toIso) {
+  const out = { seen: 0, seen_people: 0, seen_app: 0, seen_site: 0, opened: 0, opened_people: 0, daily: [] };
+  const seenP = new Set(), openP = new Set(), days = new Map();
+  const from = new Date(fromIso), to = new Date(toIso);
+  for (let d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate())); d <= to; d = new Date(d.getTime() + 86400000)) {
+    const k = d.toISOString().slice(0, 10);
+    days.set(k, { date: k, seen: 0, opened: 0 });
+  }
+  for (const r of rows || []) {
+    if (!isHumanUA(r.user_agent)) continue;
+    const t = new Date(r.created_at);
+    if (!(t >= from && t < to)) continue;
+    const p = r.props || {};
+    const day = days.get(t.toISOString().slice(0, 10));
+    if (r.event_name === 'venue_impressions') {
+      if (!Array.isArray(p.ids) || !p.ids.includes(venueId)) continue;
+      out.seen++;
+      if (r.session_id) seenP.add(r.session_id);
+      if (String(p.src || '').startsWith('app')) out.seen_app++; else out.seen_site++;
+      if (day) day.seen++;
+    } else if (r.event_name === 'venue_view') {
+      if (p.id !== venueId) continue;
+      out.opened++;
+      if (r.session_id) openP.add(r.session_id);
+      if (day) day.opened++;
+    }
+  }
+  out.seen_people = seenP.size;
+  out.opened_people = openP.size;
+  out.daily = [...days.values()];
+  return out;
+}
+
+export default async function handler(req) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: CORS });
+  if (req.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+
+  const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const SERVICE = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!SUPABASE_URL || !SERVICE) {
+    console.error('[venue-stats] missing SUPABASE_URL / SUPABASE_SERVICE_KEY');
+    return json({ error: 'Missing server configuration' }, 500);
+  }
+
+  const venueId = new URL(req.url).searchParams.get('venue') || '';
+  if (!UUID_RE.test(venueId)) return json({ error: 'venue (uuid) required' }, 400);
+
+  const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!token) return json({ error: 'Unauthorized' }, 401);
+  const asUser = { apikey: SERVICE, Authorization: `Bearer ${token}` };
+  const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: asUser });
+  if (!userRes.ok) return json({ error: 'Unauthorized' }, 401);
+  const user = await userRes.json().catch(() => null);
+  if (!user || !user.id || !UUID_RE.test(user.id)) return json({ error: 'Unauthorized' }, 401);
+
+  const svc = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
+  const vRes = await fetch(`${SUPABASE_URL}/rest/v1/venues?id=eq.${venueId}&select=id,name,owner_id,active,subscription_tier`, { headers: svc });
+  const venue = vRes.ok ? (await vRes.json())[0] : null;
+  if (!venue) return json({ error: 'Venue not found' }, 404);
+
+  let allowed = venue.owner_id === user.id;
+  if (!allowed) {
+    const cRes = await fetch(`${SUPABASE_URL}/rest/v1/venue_claims?venue_id=eq.${venueId}&user_id=eq.${user.id}&status=eq.approved&select=id&limit=1`, { headers: svc });
+    allowed = cRes.ok && (await cRes.json()).length > 0;
+  }
+  if (!allowed) {
+    const aRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/is_giveaway_admin`, { method: 'POST', headers: { ...asUser, 'Content-Type': 'application/json' }, body: '{}' });
+    allowed = aRes.ok && (await aRes.json().catch(() => false)) === true;
+  }
+  if (!allowed) return json({ error: 'Forbidden' }, 403);
+
+  const now = new Date();
+  const windowStart = new Date(now.getTime() - WINDOW_DAYS * 86400000);
+  const from = windowStart < new Date(TRACKING_START) ? new Date(TRACKING_START) : windowStart;
+  const fromIso = from.toISOString(), toIso = now.toISOString();
+
+  // Page through every matching row (Range, 1000/page) — never a capped sample.
+  const filter = `event_name=in.(venue_impressions,venue_view)` +
+    `&created_at=gte.${encodeURIComponent(fromIso)}&created_at=lt.${encodeURIComponent(toIso)}` +
+    `&or=(props->>id.eq.${venueId},props->ids.cs.${encodeURIComponent(`["${venueId}"]`)})`;
+  const rows = [];
+  for (let off = 0; ; off += 1000) {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/analytics_events?select=event_name,user_agent,session_id,created_at,props&${filter}&order=created_at.asc`,
+      { headers: { ...svc, Range: `${off}-${off + 999}`, 'Range-Unit': 'items' } });
+    if (!r.ok) {
+      console.error('[venue-stats] analytics_events read failed', r.status, await r.text().catch(() => ''));
+      return json({ error: 'Stats unavailable' }, 502);
+    }
+    const page = await r.json();
+    rows.push(...page);
+    if (page.length < 1000) break;
+    if (off > 200000) break; // hard safety stop; far above any venue's volume
+  }
+
+  const s = summarize(rows, venueId, fromIso, toIso);
+  return json({
+    venue_id: venueId,
+    venue_active: venue.active !== false,
+    subscription_tier: venue.subscription_tier || 'free',
+    window_days: WINDOW_DAYS,
+    from: fromIso,
+    to: toIso,
+    clamped_to_tracking_start: from.getTime() !== windowStart.getTime(),
+    ...s,
+  }, 200, { 'Cache-Control': 'private, no-store' });
+}
+
+function json(obj, status = 200, extra = {}) {
+  return new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', ...CORS, ...extra } });
+}
