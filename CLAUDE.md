@@ -666,6 +666,28 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Concierge Stage 1 (Phase 5): the header search bar became a floating spyglass bubble that opens a search sheet.**
+  - **Built from:** the summary in the Phase 5 brief. The spec at `~/workspace/goals/grow-and-monetize-spotd/files/spotd-concierge-spec-2026-12-08.md` was not reachable from the cloud session, so reconcile against its Acceptance list.
+  - **Bubble.** `#ccBubble`, bottom-right at `bottom: var(--nav-clear)`, z 490 (under every tab ≥498 and every sheet, so they cover it).
+    - Shown only while Discover/Tonight is on screen: `_ccSync()`, called from `enterCity`/`showHome`/`toggleView`.
+    - Map view: an inline `bottom` measured from `.map-locate-fab` stacks it above that button.
+    - It lifts 100px with the website's app-download banner (`body.has-app-banner`).
+  - **Sheet.** `#ccOverlay` > `.sheet.cc-sheet`, opened by `openConcierge()` / closed by `closeConcierge()` via openOverlay/closeOverlay, so it slides on the #332 tokens. It holds:
+    - A CSS pin character (`.cc-pin`: bob, blink and shadow; transform/opacity only; paused while closed; off under reduced motion).
+    - The prompt "What are you looking for tonight?".
+    - **The one `#searchBox` input**, moved out of the header. `applyFilters`, the chips row, clear-all and city change are untouched, so results are identical to the old search. The sheet lists the top 6 of `state.filtered` (photo rows) plus "Show all N on the feed".
+  - **Quick chips run as filters.**
+    - **Happy hour now** = `toggleHappeningNow`.
+    - **Ending soon** = happening now + new `state.endingSoon`: HH ends within `CC_ENDING_SOON_MIN` = 60 min. Reset with `resetHappeningNow`.
+    - **Rooftop / Live music / Bar crawl** set the search text. A new `crawl` CONCEPT_MAP entry gives bar types, so typing "bar crawl" returns the same list as the chip.
+    - Text chips and HH chips combine.
+  - **Logging.** Every query goes to `analytics_events` as **`concierge_query`** via `captureEvent` (our backend only, never GA), with props `{tag:'concierge', q (raw, ≤200), source typed|chip, chip?, surface tonight|discover|map|discover_desktop, results, city, platform}`. Typed text is logged after a 1.2s pause, on Enter or on close, and deduped. Consent gating is unchanged.
+  - **Header:** with search gone, List|Map and Filters share one row on mobile.
+  - **Tour:** the tooltip tour's first step now points at `#ccBubble` (`tooltips.js?v=20261208a`).
+  - **Liquid Glass tokens are now in `css/tokens.css`:** `--glass-fill`, `--glass-fill-strong`, `--glass-tint` (no-blur glass for repeated items), `--glass-blur`, `--glass-border`, `--glass-highlight`, `--glass-shadow` (light and dark), plus `--live` (the live-HH green).
+    - **The blur is only on the bubble and the sheet.** Chips and result rows use `--glass-tint` + highlight. The test enforces this.
+  - Guard: `tests/concierge.test.mjs` (31 checks). Screenshots are in `docs/pr-assets/2026-12-08-concierge/`. Cache: CSS/app.js → `?v=20261208n`.
+
 - 2026-12-08 · **STANDING VISUAL DIRECTION — Liquid Glass (owner-approved, applies to Phase 5 onward; Phase 4 / #333 had already merged, so it was not retrofitted).**
   - **The material:** frosted, translucent surfaces with a backdrop blur, a subtle top-edge highlight (an inset 1px light line) and soft shadows.
   - **Where:** sheets, the tab bar, floating buttons and chips.

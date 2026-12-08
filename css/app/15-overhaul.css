@@ -717,3 +717,194 @@
 .pp-search .pp-search-input:focus,
 .pp-search .pp-search-input:focus-visible { outline: none; box-shadow: none; }
 .pp-search:has(.pp-search-input:focus-visible) { box-shadow: var(--ring); }
+
+/* ════════════════════════════════════════════════════════════════════════
+   CONCIERGE — Stage 1 (2026-12-08): spyglass bubble + search sheet.
+   Liquid Glass from the tokens (--glass-*). Blur only on the bubble and the
+   sheet (one each on screen); chips and result rows use --glass-tint, no blur.
+   Motion: transform/opacity on the motion tokens; reduced motion respected.
+   ════════════════════════════════════════════════════════════════════════ */
+
+/* ── Floating spyglass bubble (Discover/Tonight only) ── */
+.cc-bubble {
+  position: fixed; z-index: 490;              /* under every tab (498+) and sheet (700) */
+  right: var(--space-4); bottom: var(--nav-clear);
+  width: 56px; height: 56px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  color: var(--coral); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translate3d(0, var(--space-3), 0) scale(.92);
+  transition: opacity var(--motion) var(--ease-in), transform var(--motion) var(--ease-in),
+              visibility 0s linear var(--motion), scale var(--motion-fast) var(--ease-out);
+}
+.cc-bubble--on {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: none;
+  transition: opacity var(--motion-slow) var(--ease-out), transform var(--motion-slow) var(--ease-out),
+              visibility 0s, scale var(--motion-fast) var(--ease-out);
+}
+/* Map view: _ccSync() sets an inline bottom that stacks the bubble above the
+   map's locate-me button; the bubble keeps the same right edge. */
+@supports not ((-webkit-backdrop-filter: none) or (backdrop-filter: none)) {
+  .cc-bubble { background: var(--card); }
+}
+@media (min-width: 1024px) { .cc-bubble { bottom: var(--space-6); right: var(--space-6); } }
+
+/* ── Sheet ── */
+.cc-sheet,
+[data-theme="dark"] .cc-sheet {
+  display: flex; flex-direction: column;
+  max-height: 88vh; max-height: 88dvh;
+  padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border-top: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  overflow: hidden;
+}
+.cc-grab { margin-bottom: var(--space-3); }
+.cc-head { display: flex; align-items: center; gap: var(--space-3); }
+.cc-prompt {
+  flex: 1; min-width: 0;
+  font-family: 'Cabinet Grotesk', sans-serif; font-weight: 800; font-size: 20px;
+  line-height: 1.15; letter-spacing: -.3px; color: var(--ink);
+}
+.cc-close {
+  width: 36px; height: 36px; flex-shrink: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--r-pill); border: 1px solid var(--glass-border);
+  background: var(--glass-tint); color: var(--ink);
+  box-shadow: var(--glass-highlight); cursor: pointer;
+}
+
+/* ── Pin character (CSS-animated; transform/opacity only) ── */
+.cc-pin { position: relative; width: 34px; height: 48px; flex-shrink: 0; }
+.cc-pin-body { position: absolute; left: 0; top: 0; overflow: visible; transform-origin: 50% 100%;
+  animation: ccPinBob 2.6s var(--ease-standard) infinite; }
+.cc-pin-stop1 { stop-color: var(--coral); }
+.cc-pin-stop2 { stop-color: var(--amber); }
+.cc-pin-eye { fill: var(--on-accent); }
+.cc-pin-smile { stroke: var(--on-accent); }
+.cc-pin-pupil { fill: var(--ink); }
+.cc-pin-eyes { transform-box: fill-box; transform-origin: 50% 50%; animation: ccPinBlink 4.2s linear infinite; }
+.cc-pin-shadow {
+  position: absolute; left: 50%; bottom: 0; width: 20px; height: 4px; margin-left: -10px;
+  border-radius: var(--r-pill); background: var(--ink); opacity: .14;
+  animation: ccPinShadow 2.6s var(--ease-standard) infinite;
+}
+@keyframes ccPinBob { 0%, 100% { transform: translate3d(0,0,0) rotate(-3deg); } 50% { transform: translate3d(0,-5px,0) rotate(3deg); } }
+@keyframes ccPinShadow { 0%, 100% { transform: scaleX(1); opacity: .14; } 50% { transform: scaleX(.7); opacity: .08; } }
+@keyframes ccPinBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+/* Only animate while the sheet is open (no idle work behind a closed overlay) */
+.cc-overlay:not(.open) .cc-pin-body,
+.cc-overlay:not(.open) .cc-pin-eyes,
+.cc-overlay:not(.open) .cc-pin-shadow { animation-play-state: paused; }
+
+/* ── Search field ── */
+.cc-search {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin-top: var(--space-4); min-height: var(--tap); padding: 0 var(--space-2) 0 var(--space-4);
+  border-radius: var(--r-pill);
+  background: var(--glass-tint); border: 1.5px solid var(--glass-border);
+  box-shadow: var(--glass-highlight);
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+.cc-search:focus-within { border-color: var(--coral); }
+.cc-search:has(.cc-input:focus-visible) { box-shadow: var(--glass-highlight), var(--ring); }
+.cc-search-ic { color: var(--muted); flex-shrink: 0; }
+.cc-input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+  padding: var(--space-3) 0; font-family: 'DM Sans', sans-serif; font-size: 16px; color: var(--text);
+  -webkit-appearance: none; appearance: none; -webkit-user-select: text; user-select: text;
+}
+.cc-input:focus, .cc-input:focus-visible { outline: none; box-shadow: none; }
+.cc-input::placeholder { color: var(--muted); }
+.cc-input::-webkit-search-cancel-button { display: none; }
+.cc-clear {
+  width: 28px; height: 28px; flex-shrink: 0; padding: 0; border: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--r-pill); background: var(--ink-12); color: var(--ink); cursor: pointer;
+}
+.cc-clear[hidden] { display: none; }
+
+/* ── Quick chips (filters in Stage 1) ── */
+.cc-chips {
+  display: flex; gap: var(--space-2); margin: var(--space-3) calc(-1 * var(--space-4)) 0;
+  padding: 2px var(--space-4) var(--space-1);
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.cc-chips::-webkit-scrollbar { display: none; }
+.cc-chip {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 var(--space-4);
+  border-radius: var(--r-pill); border: 1px solid var(--glass-border);
+  background: var(--glass-tint); box-shadow: var(--glass-highlight);
+  font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600; color: var(--ink);
+  white-space: nowrap; cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out),
+              scale var(--motion-fast) var(--ease-out);
+}
+.cc-chip--on { background: var(--coral); border-color: var(--coral); color: var(--on-accent); }
+.cc-chip-dot { width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--live); flex-shrink: 0; }
+.cc-chip--on .cc-chip-dot { background: var(--on-accent); }
+
+/* ── Results ── */
+.cc-results {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  margin: var(--space-3) calc(-1 * var(--space-4)) 0; padding: 0 var(--space-4);
+}
+.cc-hint { padding: var(--space-5) var(--space-2); text-align: center; font-size: 14px; color: var(--muted); line-height: 1.45; }
+.cc-results-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  padding: var(--space-2) var(--space-1);
+  font-family: 'DM Sans', sans-serif; font-size: var(--fs-meta); font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+}
+.cc-count { letter-spacing: 0; text-transform: none; font-weight: 600; }
+.cc-row {
+  width: 100%; display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-2); margin-bottom: var(--space-1);
+  border: 1px solid transparent; border-radius: var(--r-md);
+  background: transparent; text-align: left; cursor: pointer; color: inherit;
+  transition: background-color var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out);
+}
+.cc-row:active { background: var(--glass-tint); }
+.cc-row .pf-row-thumb { width: 48px; height: 48px; }
+.cc-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cc-row-name { font-size: 15px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-row-meta { display: flex; align-items: center; gap: var(--space-1); font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.cc-live { display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-weight: 600; }
+.cc-showall {
+  flex-shrink: 0; margin-top: var(--space-3); height: 48px; border: 0;
+  border-radius: var(--r-pill); background: var(--coral); color: var(--on-accent);
+  font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 700; cursor: pointer;
+  transition: scale var(--motion-fast) var(--ease-out);
+}
+.cc-showall[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-pin-body, .cc-pin-eyes, .cc-pin-shadow { animation: none; }
+  .cc-bubble, .cc-bubble--on { transition: opacity var(--motion-fast) linear, visibility 0s; transform: none; }
+}
+
+/* Header without the search bar (concierge took it): List|Map and Filters
+   share ONE row on mobile; active-filter chips wrap underneath. */
+@media (max-width: 1023px) {
+  .controls { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
+  .controls > .controls-top { flex: 0 0 auto; margin: 0; padding: var(--space-2) 0 var(--space-2) var(--space-4); }
+  .controls > .controls-actions { flex: 1 1 0; min-width: 0; margin: 0; padding: var(--space-2) var(--space-4) var(--space-2) 0; align-self: stretch; align-items: center; }
+  .controls > .controls-actions .filter-toggle { width: 100%; }
+  .controls > .chips-row { flex: 1 0 100%; }
+  .controls > .chips-row:empty { display: none; }
+}
+/* The website's "Get the app" banner pushes the tab bar up 100px; the bubble follows. */
+body.has-app-banner .cc-bubble { bottom: calc(var(--nav-clear) + 100px); }
+@media (min-width: 1024px) { body.has-app-banner .cc-bubble { bottom: calc(var(--space-6) + 100px); } }

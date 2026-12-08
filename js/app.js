@@ -2824,6 +2824,7 @@ function showHome() {
   resetHappeningNow();
   if (state.map) { state.map.remove(); state.map = null; state.markers = {}; }
   renderNav(currentUser);
+  _ccClose(true); _ccSync();
   setTimeout(initMarketingHome, 0);
 }
 
@@ -2848,6 +2849,8 @@ async function enterCity(slug, name, stateCode) {
   resetHappeningNow();
   state.filtered = [];
   document.getElementById('searchBox').value = '';
+  _ccClose(true);
+  _ccSync();
   _closeFilterSheet(true);
   document.getElementById('filterDot').classList.remove('show');
   document.getElementById('filterToggle').classList.remove('active');
@@ -3245,7 +3248,7 @@ function updateChips() {
     });
   }
   if (state.favFilterOn) addChip(row, '★ Saved', () => { state.favFilterOn = false; document.getElementById('favFilterBtn').classList.remove('active'); applyFilters(); updateChips(); });
-  if (state.happeningNow) addChip(row, '🟢 Happening now', () => toggleHappeningNow());
+  if (state.happeningNow) addChip(row, state.endingSoon ? '🟢 Ending soon' : '🟢 Happening now', () => toggleHappeningNow());
 }
 function addChip(row, label, fn) {
   const c = document.createElement('div'); c.className = 'chip';
@@ -3700,6 +3703,7 @@ function _hhTick() {
 function toggleHappeningNow() {
   if (typeof haptic === 'function') haptic('light');
   state.happeningNow = !state.happeningNow;
+  if (!state.happeningNow) state.endingSoon = false;
   document.getElementById('happeningToggle')?.classList.toggle('active', state.happeningNow);
   // This view forces "ends soonest" ordering no matter which sort pill is
   // selected — disable the pills so the UI can't imply the chosen sort is
@@ -3712,6 +3716,7 @@ function toggleHappeningNow() {
 // Clear the "Happening now" view (used by the city-change / clear-all resets).
 function resetHappeningNow() {
   state.happeningNow = false;
+  state.endingSoon = false;
   stopHHTicker();
   document.getElementById('happeningToggle')?.classList.remove('active');
   document.getElementById('sortFilters')?.classList.remove('sort-disabled');
@@ -4078,6 +4083,7 @@ const CONCEPT_MAP = {
   livemusic: { aliases:['live music','livemusic','band','gig','concert','dj','jazz','acoustic','music venue'], kw:['live music','music'], amen:['has_live_music'] },
   comedy:    { aliases:['comedy','standup','stand up','stand-up','comedian','laugh'], kw:['comedy'], amen:['has_comedy'] },
   bingo:     { aliases:['bingo'], kw:['bingo'], amen:['has_bingo'] },
+  crawl:     { aliases:['bar crawl','pub crawl','crawl','bar hop','barhop','bar hopping'], kw:['dive bar','cocktail bar','sports bar','wine bar','pub','brewery','taproom','tavern','saloon','lounge'], amen:[] },
   dog:       { aliases:['dog','pup','puppy','doggo','dog friendly','dogfriendly','pet','pet friendly','pets'], kw:['dog'], amen:['is_dog_friendly'] },
   rooftop:   { aliases:['rooftop','roof top','roof deck','skyline','view','scenic'], kw:['rooftop','view'], amen:[] },
   patio:     { aliases:['patio','outdoor','outdoors','outside','al fresco','alfresco','garden','terrace','sunny'], kw:['patio','outdoor','outside'], amen:[] },
@@ -4216,7 +4222,11 @@ function applyFilters() {
       }
     }
     if (state.favFilterOn && !isFavorite(v.id)) return false;
-    if (state.happeningNow && !hhActive(v)) return false;
+    if (state.happeningNow) {
+      const live = hhActive(v);
+      if (!live) return false;
+      if (state.endingSoon && live.remaining > CC_ENDING_SOON_MIN) return false;
+    }
     return true;
   });
 
@@ -4299,6 +4309,7 @@ function applyFilters() {
 
   renderCards();
   _fsUpdateCount();
+  if (_cc.open) _ccRenderResults();
   // Keep the map markers in sync whenever the map is on screen — either the
   // toggled map view (mobile) or the always-on desktop two-pane right pane.
   if (state.map && (state.view === 'map' || isTwoPane())) updateMapMarkers();
@@ -4417,6 +4428,208 @@ function setSort(val, btn) {
 // Filters is a slide-up bottom sheet (filters overhaul, 2026-12-08): same
 // overlay/sheet pattern and motion tokens as the venue sheet (.ovl-slide),
 // swipe-down + backdrop tap + Done close it. state.filtersOpen mirrors it.
+// ══════════════════════════════════════════════════════════
+// CONCIERGE — Stage 1 (2026-12-08)
+// The header search bar became a floating spyglass bubble (Discover/Tonight
+// only, above the tab bar) that opens a slide-up search sheet. The sheet holds
+// the SAME #searchBox input the header had, so every search path (applyFilters,
+// chips row, clear-all, city change) is unchanged and results match 1:1.
+// Quick chips run as filters. Every query is logged to analytics_events as
+// `concierge_query` (tag 'concierge': raw text, source surface, results count).
+// ══════════════════════════════════════════════════════════
+const CC_ENDING_SOON_MIN = 60;
+const CC_LOG_IDLE_MS = 1200;
+const CC_RESULTS_SHOWN = 6;
+const CC_CHIPS = [
+  { key: 'hh_now',      label: 'Happy hour now' },
+  { key: 'ending_soon', label: 'Ending soon' },
+  { key: 'rooftop',     label: 'Rooftop',    q: 'rooftop' },
+  { key: 'live_music',  label: 'Live music', q: 'live music' },
+  { key: 'bar_crawl',   label: 'Bar crawl',  q: 'bar crawl' },
+];
+const _cc = { open: false, surface: 'discover', logTimer: null, lastLogged: '' };
+
+function _ccSurface() {
+  if (isTwoPane()) return 'discover_desktop';
+  if (state.view === 'map') return 'map';
+  return _isTonightHomeView() ? 'tonight' : 'discover';
+}
+// Bubble shows only while the Discover/Tonight screen is the one on screen.
+// Other tabs, sub-pages and sheets sit above it (z-index), so they cover it.
+function _ccSync() {
+  const b = document.getElementById('ccBubble');
+  if (!b) return;
+  if (b.parentNode !== document.body) document.body.appendChild(b);
+  const app = document.getElementById('appPage');
+  const on = !!state.city && !!app && app.style.display !== 'none';
+  b.classList.toggle('cc-bubble--on', on);
+  const onMap = on && state.view === 'map' && !isTwoPane();
+  b.classList.toggle('cc-bubble--map', onMap);
+  b.setAttribute('aria-hidden', on ? 'false' : 'true');
+  b.tabIndex = on ? 0 : -1;
+  // Map view: stack directly above the map's locate-me button (measured, so it
+  // never overlaps whatever height the map pane ends up).
+  b.style.bottom = '';
+  if (onMap) {
+    const place = () => {
+      const fab = document.querySelector('#mapView .map-locate-fab');
+      if (!fab || state.view !== 'map') return;
+      const r = fab.getBoundingClientRect();
+      if (r.height) b.style.bottom = `${Math.round(window.innerHeight - r.top + 12)}px`;
+    };
+    requestAnimationFrame(place); setTimeout(place, 400);
+  }
+}
+function openConcierge(from) {
+  if (!state.city) return;
+  if (typeof haptic === 'function') haptic('light');
+  const ov = document.getElementById('ccOverlay');
+  if (!ov) return;
+  if (ov.parentNode !== document.body) document.body.appendChild(ov);
+  _cc.surface = _ccSurface();
+  _cc.open = true;
+  _ccRenderChips();
+  _ccRenderResults();
+  openOverlay('ccOverlay');
+  track('concierge_opened', { surface: _cc.surface, from: from || 'bubble' });
+  setTimeout(() => { if (_cc.open) document.getElementById('searchBox')?.focus({ preventScroll: true }); }, 420);
+}
+function closeConcierge() { _ccClose(false); }
+function _ccClose(silent) {
+  _ccFlushLog();
+  _cc.open = false;
+  const ov = document.getElementById('ccOverlay');
+  if (!ov || !ov.classList.contains('open')) return;
+  if (!silent && typeof haptic === 'function') haptic('light');
+  closeOverlay('ccOverlay');
+}
+function _ccChipOn(c) {
+  if (c.key === 'hh_now') return !!state.happeningNow && !state.endingSoon;
+  if (c.key === 'ending_soon') return !!state.happeningNow && !!state.endingSoon;
+  const q = (document.getElementById('searchBox')?.value || '').trim().toLowerCase();
+  return q === c.q;
+}
+function _ccRenderChips() {
+  const row = document.getElementById('ccChips');
+  if (!row) return;
+  row.innerHTML = CC_CHIPS.map(c => {
+    const on = _ccChipOn(c);
+    return `<button type="button" class="cc-chip${on ? ' cc-chip--on' : ''}" aria-pressed="${on}" onclick="ccChip('${c.key}')">${c.key === 'hh_now' || c.key === 'ending_soon' ? '<span class="cc-chip-dot" aria-hidden="true"></span>' : ''}${esc(c.label)}</button>`;
+  }).join('');
+}
+function ccChip(key) {
+  const c = CC_CHIPS.find(x => x.key === key);
+  if (!c) return;
+  if (typeof haptic === 'function') haptic('light');
+  const wasOn = _ccChipOn(c);
+  if (key === 'hh_now' || key === 'ending_soon') {
+    const wantEnding = key === 'ending_soon';
+    if (wasOn) { resetHappeningNow(); applyFilters(); updateChips(); updateClearBtn(); }
+    else {
+      state.endingSoon = wantEnding;
+      if (!state.happeningNow) toggleHappeningNow();   // sets ticker + applies
+      else { applyFilters(); updateChips(); updateClearBtn(); }
+    }
+  } else {
+    const input = document.getElementById('searchBox');
+    if (input) input.value = wasOn ? '' : c.q;
+    clearTimeout(_searchTimer);
+    applyFilters(); updateChips(); updateDot(); updateClearBtn();
+  }
+  _ccRenderChips();
+  if (!wasOn) _ccLog(c.q || c.label, 'chip', key);
+}
+// Typed queries are logged once the user pauses (not per keystroke).
+function ccOnInput() {
+  debounceSearch();
+  _ccRenderChips();
+  clearTimeout(_cc.logTimer);
+  _cc.logTimer = setTimeout(_ccFlushLog, CC_LOG_IDLE_MS);
+}
+function _ccFlushLog() {
+  clearTimeout(_cc.logTimer); _cc.logTimer = null;
+  const q = (document.getElementById('searchBox')?.value || '').trim();
+  if (q.length < 2 || q === _cc.lastLogged) return;
+  // Make sure the count reflects this exact text, not a still-pending debounce.
+  if ((state.filters.search || '') !== q.toLowerCase()) { clearTimeout(_searchTimer); applyFilters(); updateChips(); updateDot(); }
+  _ccLog(q, 'typed');
+}
+function _ccLog(q, source, chip) {
+  if (source === 'typed' || q === (document.getElementById('searchBox')?.value || '').trim()) _cc.lastLogged = q;
+  const props = {
+    tag: 'concierge',
+    q: String(q || '').slice(0, 200),
+    source,                         // 'typed' | 'chip'
+    surface: _cc.surface,           // tonight | discover | map | discover_desktop
+    results: (state.filtered || []).length,
+    city: state.city?.slug || '',
+    platform: (typeof _trackPlatform === 'function') ? _trackPlatform() : 'web',
+  };
+  if (chip) props.chip = chip;
+  // Raw text goes to our own analytics_events only (never to GA).
+  try { if (typeof captureEvent === 'function') captureEvent('concierge_query', props); } catch (e) {}
+}
+function ccClearQuery() {
+  const input = document.getElementById('searchBox');
+  if (!input) return;
+  input.value = '';
+  clearTimeout(_searchTimer);
+  applyFilters(); updateChips(); updateDot(); updateClearBtn();
+  _ccRenderChips();
+  input.focus({ preventScroll: true });
+}
+function ccOpenResult(id) {
+  _ccClose(true);
+  setTimeout(() => openModal(id, 'venue'), 180);
+}
+function ccShowAll() {
+  _ccClose(false);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  document.getElementById('listView')?.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function _ccRowHTML(v) {
+  const live = hhActive(v);
+  const deal = typeof cardDealText === 'function' ? cardDealText(v) : '';
+  const meta = live
+    ? `<span class="cc-live"><span class="cc-chip-dot" aria-hidden="true"></span>Happy hour · ${esc(fmtHHRemaining(live.remaining))} left</span>`
+    : esc(deal || v.cuisine || '');
+  return `<button type="button" class="cc-row" onclick="ccOpenResult('${v.id}')">
+    ${_pfThumbHTML(v.id, v, _PF_PIN)}
+    <span class="cc-row-text">
+      <span class="cc-row-name">${esc(v.name || '')}</span>
+      <span class="cc-row-meta">${[esc(v.neighborhood || ''), meta].filter(Boolean).join('<span class="cc-sep" aria-hidden="true">·</span>')}</span>
+    </span>
+  </button>`;
+}
+function _ccRenderResults() {
+  const box = document.getElementById('ccResults');
+  const all = document.getElementById('ccShowAll');
+  const clr = document.getElementById('ccClear');
+  if (!box) return;
+  const q = (document.getElementById('searchBox')?.value || '').trim();
+  if (clr) clr.hidden = !q;
+  const active = !!q || !!state.happeningNow;
+  if (!active) {
+    box.innerHTML = `<div class="cc-hint">Type a spot, a neighborhood or a vibe — or tap a quick pick.</div>`;
+    if (all) all.hidden = true;
+    return;
+  }
+  const list = state.filtered || [];
+  const n = list.length;
+  if (!n) {
+    box.innerHTML = `<div class="cc-hint">${state.happeningNow && !q
+      ? (state.endingSoon ? 'No happy hours ending in the next hour.' : 'No happy hours on right now.')
+      : `Nothing matches “${esc(q)}” in ${esc(state.city?.name || 'this city')}. Try another word.`}</div>`;
+    if (all) all.hidden = true;
+    return;
+  }
+  const label = q ? 'Best matches' : (state.endingSoon ? 'Ending within the hour' : 'Happy hour on now');
+  box.innerHTML = `<div class="cc-results-head">${label}<span class="cc-count">${n} spot${n === 1 ? '' : 's'}</span></div>`
+    + list.slice(0, CC_RESULTS_SHOWN).map(_ccRowHTML).join('');
+  _pfHydrateThumbs(box);
+  if (all) { all.hidden = false; all.textContent = n > CC_RESULTS_SHOWN ? `Show all ${n} on the feed` : 'Show on the feed'; }
+}
+
 function toggleFilters() {
   const ov = document.getElementById('filterOverlay');
   if (ov && ov.classList.contains('open')) closeFilters(); else openFilters();
@@ -7918,6 +8131,7 @@ function toggleView() {
   if (vi) vi.textContent = state.view === 'map' ? 'List' : 'Map';
   const vt = document.getElementById('viewToggle');
   vt.classList.toggle('map-active', state.view === 'map');
+  _ccSync();
   // Spring "pop" on the toggle each press.
   vt.classList.remove('vt-pop'); void vt.offsetWidth; vt.classList.add('vt-pop');
   if (state.view === 'map') {
@@ -8307,6 +8521,8 @@ function openOverlay(id)  {
 function _blurActive() { try { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); } catch (e) {} }
 function closeOverlay(id) {
   const el = document.getElementById(id); if (!el) return;
+  // Concierge sheet closed by swipe / backdrop: log the last query, mark closed.
+  if (id === 'ccOverlay' && _cc.open) { _ccFlushLog(); _cc.open = false; }
   _blurActive();
   el.classList.remove('open');
   // Delay body overflow restore until after the animation completes

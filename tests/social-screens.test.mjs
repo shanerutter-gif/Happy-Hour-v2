@@ -11,7 +11,8 @@ const tokens = readFileSync('css/tokens.css', 'utf8');
 const ov = readFileSync('css/app/15-overhaul.css', 'utf8');
 const start = ov.indexOf('SOCIAL SCREENS v2 (2026-12-08)');
 check('social screens block exists', start > 0);
-const block = ov.slice(start).replace(/\/\*[\s\S]*?\*\//g, '');
+const end = ov.indexOf('CONCIERGE — Stage 1', start);
+const block = ov.slice(start, end > 0 ? end : undefined).replace(/\/\*[\s\S]*?\*\//g, '');
 
 // ── Tokens only ──
 check('new tokens live in tokens.css', /--r-xs:4px/.test(tokens) && /--nav-clear:calc\(64px \+ 8px \+ env\(safe-area-inset-bottom/.test(tokens)
