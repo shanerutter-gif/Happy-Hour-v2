@@ -28,7 +28,7 @@ const hash = i < 0 || j < 0 ? '' : createHash('sha256').update(app.slice(i, j)).
 check('openReferralCodeEntry still exists', i >= 0);
 check('manual code-entry modal is byte-identical', hash === '07ea9e0c960a5f06e41059b6c9f9a77e894040778649aeda667186cbbfec6176');
 check('close/submit handlers still exist', app.includes('function closeReferralCodeEntry()') && app.includes('async function submitReferralCodeEntry()'));
-check('the profile tile still opens the manual modal', app.includes('onclick="openReferralCodeEntry()"'));
+check('the manual modal is still reachable by a tap on the profile', /onclick="[^"]*openReferralCodeEntry\(\)"/.test(app));
 
 console.log(`referral-popup-removed: ${passed} passed, ${failed} failed`);
 if (failed) { console.error(failures.map(f => '  ✗ ' + f).join('\n')); process.exit(1); }

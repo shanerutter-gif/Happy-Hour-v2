@@ -653,7 +653,13 @@ async function authVerifyEmailCode(email, code) {
     await db.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token || '' });
     if (data.expires_in) _scheduleTokenRefresh(data.expires_in);
     await loadFavorites();
-    if (isNew) { _persistSignupCity(); try { await applyPendingAttribution(user.id); } catch (e) {} }
+    if (isNew) {
+      _persistSignupCity();
+      // Attribution first: it reads the pending ?ref= code to classify the
+      // source, and applyPendingReferral clears it.
+      try { await applyPendingAttribution(user.id); } catch (e) {}
+      try { await applyPendingReferral(user.id); } catch (e) {}
+    }
     track(isNew ? 'signup_completed' : 'login_completed', { method: 'email_code' });
     if (typeof onAuthChange === 'function') onAuthChange(currentUser);
     _updateLastSeen(true);
@@ -872,9 +878,12 @@ async function handleOAuthCallback() {
 
     // Apply any pending referral code captured before the OAuth redirect.
     // No-op if there's no stashed code or the user was already referred.
-    try { await applyPendingReferral(user.id); } catch(e) {}
-    // Persist any onboarding attribution that was stashed pre-redirect.
+    // Attribution runs first: it reads the pending code to classify the
+    // source, and applyPendingReferral clears it.
     try { await applyPendingAttribution(user.id); } catch(e) {}
+    // Referral credit is for NEW accounts only: an existing user signing in
+    // through someone's link was not brought to Spotd by them.
+    if (_isNew) { try { await applyPendingReferral(user.id); } catch(e) {} }
     // No automatic referral popup (removed 2026-12-08): people who arrive
     // holding a code use the manual openReferralCodeEntry() from the profile.
 
@@ -1397,7 +1406,7 @@ async function isFollowing(followerId, followingId) {
 async function fetchPublicProfile(userId) {
   try {
     const { data, error } = await db.from('profiles')
-      .select('id, display_name, bio, avatar_emoji, avatar_url, header_url, username, digest_enabled, is_public, is_official, is_creator, creator_tier')
+      .select('id, display_name, bio, avatar_emoji, avatar_url, header_url, username, digest_enabled, is_public, is_official, is_creator, creator_tier, spotd_original_at')
       .eq('id', userId)
       .maybeSingle();
     if (error) {
@@ -2749,24 +2758,70 @@ async function fetchTodayCheckInsWithProfiles(citySlug) {
 const PENDING_REFERRAL_KEY = 'spotd_pending_referral';
 
 // Capture ?ref= from the URL on first load and stash it for the signup step.
+// Sign-in is deferred (browse-first onboarding), so the code is kept in
+// localStorage as well as sessionStorage: a visitor who lands on a ?ref=
+// link and signs up in a later session is still credited.
+function _isReferralCode(code) { return /^[A-Z0-9]{6}$/.test(String(code || '')); }
 function captureReferralFromURL() {
   try {
     const params = new URLSearchParams(window.location.search);
-    const code = params.get('ref');
-    if (code) sessionStorage.setItem(PENDING_REFERRAL_KEY, code.toUpperCase());
-    return sessionStorage.getItem(PENDING_REFERRAL_KEY) || null;
+    const code = (params.get('ref') || '').trim().toUpperCase();
+    if (_isReferralCode(code)) {
+      setPendingReferralCode(code);
+      track('referral_link_landing', { code });
+    }
+    return getPendingReferralCode();
   } catch(e) { return null; }
 }
 
 function getPendingReferralCode() {
-  try { return sessionStorage.getItem(PENDING_REFERRAL_KEY) || null; } catch(e) { return null; }
+  try { return sessionStorage.getItem(PENDING_REFERRAL_KEY) || localStorage.getItem(PENDING_REFERRAL_KEY) || null; } catch(e) { return null; }
 }
 
 function setPendingReferralCode(code) {
   try {
-    if (!code) sessionStorage.removeItem(PENDING_REFERRAL_KEY);
-    else       sessionStorage.setItem(PENDING_REFERRAL_KEY, String(code).toUpperCase());
+    if (!code) {
+      sessionStorage.removeItem(PENDING_REFERRAL_KEY);
+      localStorage.removeItem(PENDING_REFERRAL_KEY);
+    } else {
+      sessionStorage.setItem(PENDING_REFERRAL_KEY, String(code).toUpperCase());
+      localStorage.setItem(PENDING_REFERRAL_KEY, String(code).toUpperCase());
+    }
   } catch(e) {}
+}
+
+// Client that carries the signed-in user's JWT, so RLS (auth.uid()) and the
+// referral RPCs see the user even if the shared client's session is late.
+function _referralClient() {
+  const session = getSession();
+  return session?.access_token
+    ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        global: { headers: { Authorization: `Bearer ${session.access_token}` } }
+      })
+    : db;
+}
+
+// Program state for the profile card: { code, shares, shares_month, signups,
+// signups_month, has_referrer, spotd_original_at, period, raffle_entered,
+// badge_at, raffle_at }. Counts come from the DB (referral_shares, referrals);
+// awards (Spotd Original, monthly raffle) are made server-side. null on failure.
+async function fetchReferralProgramState() {
+  if (!currentUser) return null;
+  try {
+    const { data, error } = await _referralClient().rpc('referral_program_state');
+    if (error) { console.warn('referral_program_state', error); return null; }
+    return data || null;
+  } catch(e) { return null; }
+}
+
+// Count one completed share server-side. Returns the new program state.
+async function recordReferralShare(method, code) {
+  if (!currentUser) return null;
+  try {
+    const { data, error } = await _referralClient().rpc('record_referral_share', { p_method: method, p_code: code || null });
+    if (error) { console.warn('record_referral_share', error); return null; }
+    return data || null;
+  } catch(e) { return null; }
 }
 
 // Apply a stashed referral code to the freshly-signed-up user.
@@ -2774,27 +2829,27 @@ function setPendingReferralCode(code) {
 // profiles.referred_by. Idempotent: safe to call multiple times.
 async function applyPendingReferral(newUserId) {
   if (!newUserId) return null;
-  let code = null;
-  try { code = sessionStorage.getItem(PENDING_REFERRAL_KEY); } catch(e) {}
+  const code = getPendingReferralCode();
   if (!code) return null;
+  const client = _referralClient();
 
   try {
-    const { data: codeRow, error: codeErr } = await db
+    const { data: codeRow, error: codeErr } = await client
       .from('referral_codes')
       .select('user_id')
       .eq('code', code.toUpperCase())
       .maybeSingle();
 
     if (codeErr || !codeRow) {
-      sessionStorage.removeItem(PENDING_REFERRAL_KEY);
+      setPendingReferralCode(null);
       return null;
     }
     if (codeRow.user_id === newUserId) {
-      sessionStorage.removeItem(PENDING_REFERRAL_KEY);
+      setPendingReferralCode(null);
       return null;
     }
 
-    const { error: refErr } = await db.from('referrals').insert({
+    const { error: refErr } = await client.from('referrals').insert({
       referrer_id:        codeRow.user_id,
       referee_id:         newUserId,
       referral_code_used: code.toUpperCase(),
@@ -2807,14 +2862,14 @@ async function applyPendingReferral(newUserId) {
 
     if (!refErr || refErr.code === '23505') {
       try {
-        await db.from('profiles')
+        await client.from('profiles')
           .update({ referred_by: codeRow.user_id })
           .eq('id', newUserId);
       } catch(e) {}
-      if (!refErr) track('referral_applied', { source: 'pending_code' });
+      if (!refErr) track('referral_applied', { source: 'pending_code', code: code.toUpperCase() });
     }
 
-    sessionStorage.removeItem(PENDING_REFERRAL_KEY);
+    setPendingReferralCode(null);
     return codeRow.user_id;
   } catch(e) {
     console.warn('applyPendingReferral error', e);
@@ -2836,7 +2891,7 @@ async function getMyReferralCode() {
 async function getMyReferralStats() {
   if (!currentUser) return { totalReferred: 0 };
   try {
-    const { count: totalReferred } = await db.from('referrals')
+    const { count: totalReferred } = await _referralClient().from('referrals')
       .select('*', { count: 'exact', head: true })
       .eq('referrer_id', currentUser.id);
     return { totalReferred: totalReferred ?? 0 };
@@ -2967,7 +3022,7 @@ async function applyPendingAttribution(newUserId) {
 async function userHasReferrer(userId) {
   if (!userId) return false;
   try {
-    const { data } = await db.from('referrals')
+    const { data } = await _referralClient().from('referrals')
       .select('referee_id')
       .eq('referee_id', userId)
       .maybeSingle();
@@ -2978,20 +3033,21 @@ async function userHasReferrer(userId) {
 // Apply a referral code typed in by the user post-signup (from the
 // "Did someone refer you?" modal or the profile-tile fallback).
 // Returns { ok, error, referrerId }.
-async function applyReferralCodeManually(code) {
+async function applyReferralCodeManually(code, source) {
   if (!currentUser) return { ok: false, error: 'Not signed in' };
   const clean = String(code || '').trim().toUpperCase();
   if (!/^[A-Z0-9]{6}$/.test(clean)) return { ok: false, error: 'Code should be 6 letters/numbers' };
+  const client = _referralClient();
 
   try {
-    const { data: codeRow } = await db.from('referral_codes')
+    const { data: codeRow } = await client.from('referral_codes')
       .select('user_id')
       .eq('code', clean)
       .maybeSingle();
     if (!codeRow) return { ok: false, error: "We couldn't find that code" };
     if (codeRow.user_id === currentUser.id) return { ok: false, error: "Can't use your own code" };
 
-    const { error: refErr } = await db.from('referrals').insert({
+    const { error: refErr } = await client.from('referrals').insert({
       referrer_id:        codeRow.user_id,
       referee_id:         currentUser.id,
       referral_code_used: clean,
@@ -3005,12 +3061,13 @@ async function applyReferralCodeManually(code) {
 
     // Mirror onto profiles.referred_by for fast lookup
     try {
-      await db.from('profiles')
+      await client.from('profiles')
         .update({ referred_by: codeRow.user_id })
         .eq('id', currentUser.id);
     } catch(e) {}
+    setPendingReferralCode(null);
 
-    track('referral_applied', { source: 'manual_modal' });
+    track('referral_applied', { source: source || 'manual_modal', code: clean });
     return { ok: true, referrerId: codeRow.user_id };
   } catch(e) {
     return { ok: false, error: e.message || 'Unexpected error' };

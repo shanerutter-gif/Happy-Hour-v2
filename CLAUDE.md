@@ -370,6 +370,9 @@ Project ref: `opcskuzbdfrlnyhraysk` (hardcoded in `js/db.js`, `admin/board.html`
 - `giveaway_entries` — **history only, no longer written** (entry-granting triggers dropped 2026-09-29). user_id, week_start, entry_type, source_referee_id.
 - `giveaway_winners` — **history only.** week_start UNIQUE, winner_user_id, prize_status.
 - `signup_attributions` — user_id PK, source, source_other.
+- `referral_shares` (`sql/referral-program-20261208.sql`) — user_id, method, code, created_at. One row per completed referral share, written only by the `record_referral_share` RPC.
+- `referral_raffle_entries` (same file) — user_id, period (`YYYY-MM`, Pacific), qualified_by (`shares`/`signups`), counts at entry; unique per user + period. Admin list: `admin_referral_raffle_entries(period)`.
+- `profiles.spotd_original_at` — the Spotd Original badge (3 shares). Trigger-guarded: clients can't set it.
 - Helpers: `current_week_start_pt()`, `generate_referral_code()` (fired by `trg_create_referral_code` on profile insert — still live), `is_giveaway_admin()` (**the admin gate for every admin RLS policy + admin login — never drop it despite the name**). `grant_giveaway_entries()` + the 3 `trg_*_giveaway` triggers were DROPPED 2026-09-29.
 
 **B2B / CRM** (`sql/crm-tables.sql`)
@@ -666,6 +669,37 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Referral program (Phase 8), on the profile only, with no automatic popups.**
+  - **Card:** the "Invite friends" card (`#refTile .rp`, `_referralCardHTML()` / `renderReferralTile()` / `_rpPaint()` in the "REFERRAL PROGRAM — Phase 8" block of `js/app.js`) shows:
+    - the code and a one-tap Share button;
+    - live counts of shares and friends who joined;
+    - progress toward **Spotd Original** (3 shares) and the **monthly raffle** (5 shares or 5 referred signups in the current Pacific month; prize: a $100 gift card to a Spotd venue).
+    - Every number comes from the `referral_program_state()` RPC. If that fails, the card shows an error line and no numbers.
+  - **Spotd Original badge = the app's orange verified check** (the same rosette path as `officialBadge`), rendered next to the name on own and public profiles by `spotdOriginalBadge(profile)`. It never doubles up with `is_official`.
+  - **DB (`sql/referral-program-20261208.sql`, applied via MCP):**
+    - New column `profiles.spotd_original_at`. Clients can't set it: the `trg_guard_spotd_original` trigger allows changes only from the award function, the service role or an admin.
+    - New table `referral_shares`, written only by the `record_referral_share(p_method, p_code)` RPC. A second share within 20s isn't counted.
+    - New table `referral_raffle_entries`, unique per `(user_id, period 'YYYY-MM')`.
+    - `_referral_evaluate(uid)` makes the awards. It runs after every share, every new `referrals` row (for the referrer, via `trg_referral_evaluate`) and every state read.
+    - **Admin raffle list:** `select * from admin_referral_raffle_entries('2026-12')` (admin-gated; includes email). There's no admin tab yet.
+    - The 4 historic `referral_shared` analytics events were backfilled into `referral_shares`.
+  - **Share:**
+    - The text carries both the code and the link: "Use my code X when you sign up: https://www.spotd.biz/?ref=X".
+    - Share goes through the Capacitor Share plugin when native, else `navigator.share`, else clipboard.
+    - Only a completed share counts. A cancelled sheet counts nothing.
+    - `track('referral_shared', {method, code})`.
+  - **Attribution:**
+    - The `?ref=` code is now also kept in **localStorage**, because sign-in is deferred. Landing on a referral link tracks `referral_link_landing {code}`.
+    - Email-code (OTP) signups now credit the referral too. OAuth credits **new accounts only**.
+    - Attribution runs before the referral, because the referral step clears the pending code.
+    - Referral inserts now use the user-JWT client (`_referralClient()`).
+  - **Profile code entry:**
+    - A "Were you referred?" field in the card (`applyReferralCodeManually(code, 'profile_field')`).
+    - A one-line dismissible nudge above the card, "Someone sent you? Add their code here", that focuses that field. It's dismissed per user in localStorage (`spotd-ref-nudge-dismissed:<uid>`).
+    - The manual modal `openReferralCodeEntry` is unchanged and now opens from the profile ☰ menu ("Enter a referral code").
+  - The old `.ref-tile` CSS was deleted.
+  - Guards: `tests/referral-program.test.mjs` (45 checks). A live e2e (3 throwaway accounts, 24 checks) passed before merge.
+  - Cache: CSS/app/db → `?v=20261208t`.
 - 2026-12-08 · **Automatic post-signup referral popup REMOVED.** `maybeShowPostSignupReferralModal` (`js/app.js`) and its two triggers (email signup in `doAuth`, OAuth callback in `js/db.js`) are deleted, so nothing opens a referral prompt on its own any more (it used to queue behind the welcome tour). The manual modal `openReferralCodeEntry` is unchanged, byte for byte, and still opens from the profile tile. **Rule: no automatic referral popups anywhere.** Guard: `tests/referral-popup-removed.test.mjs` (hashes `openReferralCodeEntry`). Cache: `app.js`/`db.js` → `?v=20261208s`.
 
 - 2026-12-08 · **Map functional upgrades (Phase 7).**

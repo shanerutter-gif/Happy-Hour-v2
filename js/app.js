@@ -6115,13 +6115,15 @@ async function doAuth(mode) {
           sms_consent_at: smsConsent ? new Date().toISOString() : null,
         });
       }
+      // Persist the attribution selected during onboarding. Runs before the
+      // referral: it reads the pending ?ref= code to classify the source,
+      // and applyPendingReferral clears it.
+      if (typeof applyPendingAttribution === 'function') {
+        try { await applyPendingAttribution(currentUser.id); } catch(e) {}
+      }
       // Apply pending referral code (from URL ?ref= or form input)
       if (typeof applyPendingReferral === 'function') {
         try { await applyPendingReferral(currentUser.id); } catch(e) {}
-      }
-      // Persist the attribution selected during onboarding
-      if (typeof applyPendingAttribution === 'function') {
-        try { await applyPendingAttribution(currentUser.id); } catch(e) {}
       }
     }
     closeOverlay('authOverlay');
@@ -6446,7 +6448,7 @@ function _pfHeaderHTML(o) {
           ${avatar}
           ${own ? `<span class="pf2-avatar-cam">${icn('camera',11)}</span>` : ''}
         </div>
-        <h2 class="pf2-name">${esc(o.displayName)}${officialBadge(p)}${typeof creatorBadge === 'function' ? creatorBadge(p) : ''}</h2>
+        <h2 class="pf2-name">${esc(o.displayName)}${officialBadge(p)}${typeof spotdOriginalBadge === 'function' ? spotdOriginalBadge(p) : ''}${typeof creatorBadge === 'function' ? creatorBadge(p) : ''}</h2>
         ${p.username ? `<div class="pf2-handle">@${esc(p.username)}</div>` : ''}
         ${o.streakId ? `<span id="${o.streakId}" class="pf2-streak" style="display:none"></span>` : ''}
         ${p.bio
@@ -6556,6 +6558,10 @@ async function renderProfile(user, seq) {
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
               <span>Share Spotd</span>
             </button>
+            <button class="pf-dropdown-item" onclick="closeProfileMenu();openReferralCodeEntry()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/></svg>
+              <span>Enter a referral code</span>
+            </button>
             <div class="pf-dropdown-sep"></div>
             <button class="pf-dropdown-item" onclick="pickProfilePhoto();closeProfileMenu()">
               ${icn('camera',16)}
@@ -6587,27 +6593,12 @@ async function renderProfile(user, seq) {
       <input type="file" id="profilePhotoInput" accept="image/*" onchange="handleProfilePhoto(this)">
     </div>
 
-    <!-- Invite friends (referral) tile -->
-    <section class="ref-tile" id="refTile">
-      <div class="ref-tile__header">
-        <span class="ref-tile__badge">Invite friends</span>
-      </div>
-      <div class="ref-tile__progress">
-        <div class="ref-tile__row">
-          <span>Your code</span>
-          <strong id="refTileCode" class="ref-tile__code">—</strong>
-        </div>
-        <div class="ref-tile__row">
-          <span>Friends invited</span>
-          <strong id="refTileCount">0</strong>
-        </div>
-      </div>
-      <p class="ref-tile__hint">Share your code so friends can find the best happy hours with you.</p>
-      <button class="ref-tile__cta" onclick="openReferralShareSheet()">Share my code</button>
-      <button class="ref-tile__addcode" id="refTileAddCode" onclick="openReferralCodeEntry()" style="display:none">
-        Got referred? Add a code →
-      </button>
-    </section>
+    <!-- Referral program (Phase 8): rendered by renderReferralTile() -->
+    <div class="rp-nudge" id="rpNudge" hidden>
+      <button type="button" class="rp-nudge-link" onclick="rpFocusReferred()">Someone sent you? Add their code here</button>
+      <button type="button" class="rp-nudge-x" onclick="rpDismissNudge()" aria-label="Dismiss">&times;</button>
+    </div>
+    ${_referralCardHTML()}
 
     <!-- Friends leaderboard (last 30d) -->
     <section class="pf-lb-section">
@@ -6763,27 +6754,222 @@ async function renderFriendLeaderboard(metric) {
     </div>`).join('');
 }
 
+// ════════════════════════════════════════════════════════
+// REFERRAL PROGRAM — Phase 8 (2026-12-08)
+// Profile-only. No automatic popups anywhere: the card, the nudge line and
+// the "Were you referred?" field render inside the profile page.
+//   Spotd Original — 3 shares → the orange verified check next to your name
+//   Monthly raffle — 5 shares OR 5 friends joining this month → one entry
+//                    for a $100 gift card to a Spotd venue
+// Counts and awards live server-side (referral_program_state /
+// record_referral_share RPCs, sql/referral-program-20261208.sql).
+// ════════════════════════════════════════════════════════
+const RP_BADGE_AT = 3, RP_RAFFLE_AT = 5;
+const RP_NUDGE_KEY = 'spotd-ref-nudge-dismissed';
+let _rpState = null;
+
+function _rpCheckSVG(size) {
+  return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" focusable="false" aria-hidden="true">' +
+    '<path fill="#FF6B4A" fill-rule="evenodd" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/>' +
+    '</svg>';
+}
+
+// The Spotd Original badge IS the app's orange verified check, shown next to
+// the name. Editorial accounts already carry that check (officialBadge), so it
+// is never doubled up.
+function spotdOriginalBadge(profile) {
+  if (!profile || !profile.spotd_original_at || profile.is_official) return '';
+  return ' <span class="official-badge spotd-original-badge" title="Spotd Original" aria-label="Spotd Original" role="img">' +
+    _rpCheckSVG(16) + '</span>';
+}
+
+function _referralCardHTML() {
+  return `
+    <section class="rp" id="refTile" aria-labelledby="rpTitle">
+      <div class="rp-head">
+        <h3 class="rp-title" id="rpTitle">Invite friends</h3>
+        <span class="rp-status" id="rpStatus" hidden>${_rpCheckSVG(14)} Spotd Original</span>
+      </div>
+      <p class="rp-sub">Share your code. Shares and friends who join count toward the perks below.</p>
+      <div class="rp-code-row">
+        <div class="rp-code"><span class="rp-label">Your code</span><strong id="refTileCode">—</strong></div>
+        <button type="button" class="rp-share" id="rpShareBtn" onclick="openReferralShareSheet()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          Share
+        </button>
+      </div>
+      <div class="rp-stats">
+        <div class="rp-stat"><b id="rpShares">–</b><span>shares</span></div>
+        <div class="rp-stat"><b id="refTileCount">–</b><span>friends joined</span></div>
+      </div>
+      <div class="rp-tier" id="rpTierBadge">
+        <span class="rp-tier-ic">${_rpCheckSVG(22)}</span>
+        <div class="rp-tier-body">
+          <div class="rp-tier-name">Spotd Original</div>
+          <div class="rp-tier-desc" id="rpBadgeDesc">Share ${RP_BADGE_AT} times to get the orange check next to your name.</div>
+          <div class="rp-bar" aria-hidden="true"><i id="rpBadgeBar"></i></div>
+        </div>
+        <span class="rp-tier-count" id="rpBadgeCount">–</span>
+      </div>
+      <div class="rp-tier" id="rpTierRaffle">
+        <span class="rp-tier-ic rp-tier-ic--gift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg></span>
+        <div class="rp-tier-body">
+          <div class="rp-tier-name">Monthly raffle</div>
+          <div class="rp-tier-desc" id="rpRaffleDesc">Win a $100 gift card to a Spotd venue: share ${RP_RAFFLE_AT} times or get ${RP_RAFFLE_AT} friends to join this month.</div>
+          <div class="rp-bar" aria-hidden="true"><i id="rpRaffleBar"></i></div>
+        </div>
+        <span class="rp-tier-count" id="rpRaffleCount">–</span>
+      </div>
+      <div class="rp-error" id="rpError" hidden>Couldn't load your progress. Pull to refresh or try again later.</div>
+      <div class="rp-referred" id="rpReferred" hidden>
+        <label class="rp-label" for="rpRefInput">Were you referred?</label>
+        <div class="rp-ref-row">
+          <input id="rpRefInput" class="rp-ref-input" type="text" maxlength="6" placeholder="Their 6-character code"
+                 autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off"
+                 onkeydown="if(event.key==='Enter')submitProfileReferralCode()">
+          <button type="button" class="rp-ref-apply" id="rpRefApply" onclick="submitProfileReferralCode()">Apply</button>
+        </div>
+        <div class="rp-ref-msg" id="rpRefMsg" role="status"></div>
+      </div>
+    </section>`;
+}
+
+function _rpMonthName(period) {
+  const m = /^(\d{4})-(\d{2})$/.exec(period || '');
+  if (!m) return 'this month';
+  return new Date(Date.UTC(+m[1], +m[2] - 1, 15)).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' });
+}
+
+function _rpNudgeDismissed() {
+  try { return !!(currentUser && localStorage.getItem(RP_NUDGE_KEY + ':' + currentUser.id)); } catch (e) { return false; }
+}
+
+// Paint the card from server state. Never shows a number the DB didn't give.
+function _rpPaint(st) {
+  const $ = id => document.getElementById(id);
+  if (!$('refTile')) return;
+  if (!st) { const e = $('rpError'); if (e) e.hidden = false; return; }
+  $('rpError').hidden = true;
+  const shares = Number(st.shares) || 0, signups = Number(st.signups) || 0;
+  const sharesM = Number(st.shares_month) || 0, signupsM = Number(st.signups_month) || 0;
+  const badgeAt = Number(st.badge_at) || RP_BADGE_AT, raffleAt = Number(st.raffle_at) || RP_RAFFLE_AT;
+  const month = _rpMonthName(st.period);
+  if (st.code) $('refTileCode').textContent = st.code;
+  $('rpShares').textContent = String(shares);
+  $('refTileCount').textContent = String(signups);
+
+  const original = !!st.spotd_original_at;
+  $('rpStatus').hidden = !original;
+  $('rpTierBadge').classList.toggle('is-done', original);
+  $('rpBadgeBar').style.transform = `scaleX(${original ? 1 : Math.min(shares, badgeAt) / badgeAt})`;
+  $('rpBadgeCount').textContent = original ? 'Earned' : `${Math.min(shares, badgeAt)}/${badgeAt}`;
+  const left = Math.max(badgeAt - shares, 0);
+  $('rpBadgeDesc').textContent = original
+    ? "You're a Spotd Original. The orange check shows next to your name."
+    : `Share ${left} more time${left === 1 ? '' : 's'} to get the orange check next to your name.`;
+
+  const entered = !!st.raffle_entered;
+  const best = Math.max(sharesM, signupsM);
+  $('rpTierRaffle').classList.toggle('is-done', entered);
+  $('rpRaffleBar').style.transform = `scaleX(${entered ? 1 : Math.min(best, raffleAt) / raffleAt})`;
+  $('rpRaffleCount').textContent = entered ? 'Entered' : `${Math.min(best, raffleAt)}/${raffleAt}`;
+  $('rpRaffleDesc').textContent = entered
+    ? `You're in the ${month} raffle for a $100 gift card to a Spotd venue.`
+    : `Win a $100 gift card to a Spotd venue: share ${raffleAt} times or get ${raffleAt} friends to join in ${month}. So far: ${sharesM} share${sharesM === 1 ? '' : 's'}, ${signupsM} friend${signupsM === 1 ? '' : 's'}.`;
+
+  const referred = !!st.has_referrer;
+  $('rpReferred').hidden = referred;
+  const nudge = $('rpNudge');
+  if (nudge) nudge.hidden = referred || _rpNudgeDismissed();
+}
+
 async function renderReferralTile() {
   const tile = document.getElementById('refTile');
   if (!tile) return;
   if (!currentUser) { tile.style.display = 'none'; return; }
-
   try {
-    const [code, stats, referred] = await Promise.all([
-      getMyReferralCode(),
-      getMyReferralStats(),
-      typeof userHasReferrer === 'function' ? userHasReferrer(currentUser.id) : Promise.resolve(false),
-    ]);
-    const codeEl = document.getElementById('refTileCode');
-    if (codeEl) codeEl.textContent = code || '—';
-    const countEl = document.getElementById('refTileCount');
-    if (countEl) countEl.textContent = String(stats.totalReferred);
-    // Fallback link: only show if the user wasn't referred (i.e. didn't use a code)
-    const addCodeEl = document.getElementById('refTileAddCode');
-    if (addCodeEl) addCodeEl.style.display = referred ? 'none' : 'block';
-  } catch(e) {
+    const st = typeof fetchReferralProgramState === 'function' ? await fetchReferralProgramState() : null;
+    if (!st) {
+      // Still show the code so sharing works; progress stays hidden behind
+      // the error line instead of showing invented zeros.
+      const code = await getMyReferralCode();
+      if (code) document.getElementById('refTileCode').textContent = code;
+    } else {
+      _rpState = st;
+    }
+    _rpPaint(st);
+  } catch (e) {
     console.warn('renderReferralTile error', e);
+    _rpPaint(null);
   }
+}
+
+// Called after a counted share: repaint and, the first time the badge is
+// earned, put the orange check next to the name in the open profile.
+function _rpApplyState(st) {
+  if (!st) return;
+  const wasOriginal = !!(_rpState && _rpState.spotd_original_at);
+  const wasEntered = !!(_rpState && _rpState.raffle_entered);
+  _rpState = st;
+  _rpPaint(st);
+  if (st.spotd_original_at && !wasOriginal) {
+    if (window._myProfile) window._myProfile.spotd_original_at = st.spotd_original_at;
+    const name = document.querySelector('#profileContent .pf2-name');
+    if (name && !name.querySelector('.official-badge')) {
+      name.insertAdjacentHTML('beforeend', spotdOriginalBadge({ spotd_original_at: st.spotd_original_at }));
+      name.querySelector('.spotd-original-badge')?.classList.add('spotd-original-badge--new');
+    }
+    track('spotd_original_earned', { shares: Number(st.shares) || 0 });
+    showToast("You're a Spotd Original");
+  }
+  if (st.raffle_entered && !wasEntered) {
+    track('referral_raffle_entered', { period: st.period });
+    showToast(`You're in the ${_rpMonthName(st.period)} raffle`);
+  }
+}
+
+function rpFocusReferred() {
+  const box = document.getElementById('rpReferred');
+  const input = document.getElementById('rpRefInput');
+  if (!box || !input) return;
+  box.hidden = false;
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => input.focus(), 350);
+  track('referral_nudge_tapped');
+}
+
+function rpDismissNudge() {
+  try { if (currentUser) localStorage.setItem(RP_NUDGE_KEY + ':' + currentUser.id, '1'); } catch (e) {}
+  const n = document.getElementById('rpNudge');
+  if (n) n.hidden = true;
+  track('referral_nudge_dismissed');
+}
+
+async function submitProfileReferralCode() {
+  const input = document.getElementById('rpRefInput');
+  const msg = document.getElementById('rpRefMsg');
+  const btn = document.getElementById('rpRefApply');
+  if (!input || !msg || !btn) return;
+  const code = (input.value || '').trim().toUpperCase();
+  msg.className = 'rp-ref-msg';
+  msg.textContent = '';
+  if (!/^[A-Z0-9]{6}$/.test(code)) {
+    msg.classList.add('rp-ref-msg--err');
+    msg.textContent = 'Codes are 6 letters or numbers';
+    return;
+  }
+  btn.disabled = true; btn.textContent = 'Applying…';
+  const result = await applyReferralCodeManually(code, 'profile_field');
+  btn.disabled = false; btn.textContent = 'Apply';
+  if (!result.ok) {
+    msg.classList.add('rp-ref-msg--err');
+    msg.textContent = result.error || 'Could not apply that code';
+    return;
+  }
+  msg.classList.add('rp-ref-msg--ok');
+  msg.textContent = 'Done. Your friend gets the credit.';
+  showToast('Referral applied');
+  setTimeout(renderReferralTile, 900);
 }
 
 // ── REFERRAL CODE ENTRY (manual only) ───────────────
@@ -7625,27 +7811,52 @@ async function submitComposer() {
   }
 }
 
+// One-tap share of the referral code. The message carries BOTH the link
+// (?ref=CODE, captured on landing and credited at signup) and the code in the
+// text, for people who type it in. Only a completed share is counted: a
+// cancelled share sheet counts nothing and copies nothing.
+function referralShareText(code) {
+  const link = `https://www.spotd.biz/?ref=${encodeURIComponent(code)}`;
+  return {
+    link,
+    text: `I use Spotd to find happy hours and what's on tonight. Use my code ${code} when you sign up: ${link}`,
+  };
+}
+
 async function openReferralShareSheet() {
   if (!currentUser) { openAuth('signin', 'referral'); return; }
-  const code = await getMyReferralCode();
+  const code = (_rpState && _rpState.code) || await getMyReferralCode();
   if (!code) { showToast('Referral code not ready yet — try again in a moment'); return; }
-  const link = `https://www.spotd.biz/?ref=${encodeURIComponent(code)}`;
-  const text = `Find the best happy hours in San Diego with Spotd. Use my code ${code} or sign up here: ${link}`;
+  const { link, text } = referralShareText(code);
+  let method = null;
+  const capShare = _isCapacitorNative() && window.Capacitor?.Plugins?.Share;
   try {
-    if (navigator.share) {
-      await navigator.share({ title: 'Join me on Spotd', text, url: link });
-      track('referral_shared', { method: 'web_share' });
+    if (capShare && typeof capShare.share === 'function') {
+      await capShare.share({ title: 'Join me on Spotd', text, dialogTitle: 'Share your Spotd code' });
+      method = 'native_share';
+    } else if (navigator.share) {
+      await navigator.share({ title: 'Join me on Spotd', text });
+      method = 'web_share';
+    }
+  } catch (e) {
+    // Cancelled (AbortError / "Share canceled"): not a share.
+    track('referral_share_cancelled', { code });
+    return;
+  }
+  if (!method) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Invite copied: paste it to a friend');
+      method = 'clipboard';
+    } catch (e) {
+      showToast(`Your code: ${code} · ${link}`);
+      track('referral_share_failed', { code });
       return;
     }
-  } catch(e) { /* user cancelled */ }
-  try {
-    await navigator.clipboard.writeText(link);
-    showToast('Referral link copied');
-    track('referral_shared', { method: 'clipboard' });
-  } catch(e) {
-    showToast(`Your code: ${code}`);
-    track('referral_shared', { method: 'fallback_toast' });
   }
+  track('referral_shared', { method, code });
+  const st = typeof recordReferralShare === 'function' ? await recordReferralShare(method, code) : null;
+  _rpApplyState(st);
 }
 
 function switchMyTab(tab, btn) {
