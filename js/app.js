@@ -2860,8 +2860,9 @@ async function enterCity(slug, name, stateCode) {
     if (el) el.classList.toggle('active', id === 'showAll');
   });
 
-  // Show loading — skeleton shimmer shaped like the feed (see css/uplevel.css)
-  document.getElementById('cardsGrid').innerHTML = `<div class="skel-wrap" aria-hidden="true"><div class="skel skel-hero"></div><div class="skel-row"><div class="skel skel-compact"></div><div class="skel skel-compact"></div></div><div class="skel skel-std"></div><div class="skel skel-std"></div></div>`;
+  // Show loading — branded Spotd loader (pin + ripple, see "BRANDED LOADER"
+  // at the end of css/style.css). Replaced the feed-shaped skeleton blocks.
+  document.getElementById('cardsGrid').innerHTML = spotdLoaderHTML(state.city && state.city.name);
 
   // Load data — venues AND events together
   const [venues, events] = await Promise.all([fetchVenues(slug), fetchEvents(slug)]);
@@ -4912,19 +4913,25 @@ function standardCardHTML(v, delay, first = false) {
 
 
 // ═══════════════════════════════════════
-// SKELETON LOADING
+// BRANDED LOADER — first-load state for the venue feed (fix A, 2026-12-08).
+// A coral→amber Spotd pin that drops in and bobs over a soft ripple, with
+// "Finding tonight's spots in {city}". Motion is transform/opacity only and
+// uses the motion tokens; reduced-motion users get a static pin + a slow fade.
 // ═══════════════════════════════════════
-function renderFeedSkeleton() {
-  return `
-    <div class="feed-label" style="opacity:0.3">Loading…</div>
-    <div class="skel skel-hero"></div>
-    <div class="skel-compact-row">
-      <div class="skel skel-compact"></div>
-      <div class="skel skel-compact"></div>
+function spotdLoaderHTML(cityName, label) {
+  const msg = label || (cityName ? `Finding tonight's spots in ${esc(cityName)}` : "Finding tonight's spots");
+  return `<div class="spotd-loader" role="status" aria-live="polite">
+    <div class="spotd-loader-mark" aria-hidden="true">
+      <span class="spotd-loader-ring"></span><span class="spotd-loader-ring spotd-loader-ring--2"></span>
+      <span class="spotd-loader-shadow"></span>
+      <svg class="spotd-loader-pin" viewBox="0 0 48 60" width="48" height="60">
+        <defs><linearGradient id="spotdLoaderGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF6B4A"/><stop offset="1" stop-color="#F59E0B"/></linearGradient></defs>
+        <path d="M24 2C12.4 2 3 11.2 3 22.6 3 37.8 24 58 24 58s21-20.2 21-35.4C45 11.2 35.6 2 24 2z" fill="url(#spotdLoaderGrad)"/>
+        <circle cx="24" cy="22.5" r="7.5" fill="#fff"/>
+      </svg>
     </div>
-    <div class="skel skel-std"></div>
-    <div class="skel skel-std"></div>
-    <div class="skel skel-std"></div>`;
+    <div class="spotd-loader-label">${msg}</div>
+  </div>`;
 }
 
 
@@ -5124,6 +5131,28 @@ function _dealsBlockHTML(v) {
   return html;
 }
 
+// Venue-sheet hero photo persistence (fix B, 2026-12-08). On iOS WKWebView the
+// hero <img> could come back blank after scrolling down the sheet and back up
+// (WebKit drops the offscreen image layer and the async re-decode left it
+// unpainted), so the "no photo" pin placeholder BEHIND it showed through.
+// Once the photo has really loaded: (1) paint the same, already-cached URL as
+// the slide's/wrap's own background-image, so a repaint gap shows the photo,
+// never the placeholder; (2) mark the wrap .has-photo, which removes the
+// placeholder entirely — it is only for photos that genuinely failed.
+function _heroImgLoaded(img, primary) {
+  img.classList.add('is-loaded');
+  const wrap = img.closest('.modal-hero-wrap');
+  if (!wrap) return;
+  wrap.classList.add('img-ready');
+  const url = img.currentSrc || img.src;
+  if (url) {
+    const host = img.closest('.modal-hero-slide') || wrap;
+    host.style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`;
+    host.classList.add('hero-bg');
+  }
+  if (primary) wrap.classList.add('has-photo');
+}
+
 function renderModal(v, type, reviews) {
   const faved   = isFavorite(v.id);
   const isVenue = type === 'venue';
@@ -5147,9 +5176,9 @@ function renderModal(v, type, reviews) {
       <div class="modal-hero-empty">${icn('pin', 44)}${v.neighborhood ? `<div class="modal-hero-hood">${esc(v.neighborhood)}</div>` : ''}</div>
       ${photos.length > 1
         ? `<div class="modal-hero-track" onscroll="_syncModalDots(this)">
-            ${photos.map((p, i) => `<div class="modal-hero-slide" onclick="openPhotoLightbox('${_jsq(p)}','${_jsq(v.name)}')"><img src="${esc(optImg(p, 1080))}" data-raw="${esc(p)}" alt="${esc(v.name)}" ${i === 0 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" onload="this.classList.add('is-loaded');var w=this.closest('.modal-hero-wrap');if(w)w.classList.add('img-ready')" onerror="${IMG_FALLBACK}this.style.display='none';var w=this.closest('.modal-hero-wrap');if(w)w.classList.add('img-ready')"></div>`).join('')}
+            ${photos.map((p, i) => `<div class="modal-hero-slide" onclick="openPhotoLightbox('${_jsq(p)}','${_jsq(v.name)}')"><img src="${esc(optImg(p, 1080))}" data-raw="${esc(p)}" alt="${esc(v.name)}" ${i === 0 ? 'loading="eager" fetchpriority="high" decoding="sync"' : 'loading="lazy" decoding="async"'} onload="_heroImgLoaded(this,${i === 0})" onerror="${IMG_FALLBACK}this.style.display='none';var w=this.closest('.modal-hero-wrap');if(w)w.classList.add('img-ready')"></div>`).join('')}
           </div>`
-        : `<img src="${esc(optImg(photo, 1080))}" data-raw="${esc(photo)}" alt="${esc(v.name)}" loading="eager" fetchpriority="high" decoding="async" onload="this.classList.add('is-loaded');var w=this.closest('.modal-hero-wrap');if(w)w.classList.add('img-ready')" onerror="${IMG_FALLBACK}var w=this.closest('.modal-hero-wrap');if(w){w.style.background='linear-gradient(135deg,#2A1F14,#1A1208)';w.classList.add('img-ready')}this.remove()">`}
+        : `<img src="${esc(optImg(photo, 1080))}" data-raw="${esc(photo)}" alt="${esc(v.name)}" loading="eager" fetchpriority="high" decoding="sync" onload="_heroImgLoaded(this,true)" onerror="${IMG_FALLBACK}var w=this.closest('.modal-hero-wrap');if(w){w.style.background='linear-gradient(135deg,#2A1F14,#1A1208)';w.classList.add('img-ready')}this.remove()">`}
       <div class="modal-hero-grad"></div>
       ${!isVenue ? `<div class="modal-hero-tag">${esc(v.event_type || 'Event')}</div>` : ''}
       <div class="modal-hero-name">${esc(v.name)}${v.owner_verified ? ' ✓' : ''}</div>
