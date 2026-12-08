@@ -1,0 +1,586 @@
+/* Spotd app styles — 14-polish.css
+   iOS audit, smoothness pass, bottom nav v2, welcome tour, post-check-in page v2.
+   Loaded in numeric order after css/tokens.css (see css/style.css). Order matters:
+   later files override earlier ones, so append new rules to the area they belong to
+   only if that keeps the cascade the same; otherwise add them to the last file. */
+
+/* ── #6 / #27 / D3 hero card legibility + hierarchy ── */
+.card-hero-overlay {
+  background: linear-gradient(180deg, rgba(20,15,8,0) 0%, rgba(20,15,8,.35) 40%, rgba(20,15,8,.85) 100%);
+}
+.card-hero-name { text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+.card-hero-meta { color: rgba(255,255,255,.92); text-shadow: 0 1px 6px rgba(0,0,0,.6); flex-wrap: wrap; row-gap: 2px; }
+.card-hero-meta .dot { background: rgba(255,255,255,.55); }
+.card-hero-deal { opacity: .6; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* D12: deal text never truncates mid-word without an ellipsis */
+.np-stop-deal,
+.modal-deal-item { overflow: hidden; text-overflow: ellipsis; }
+
+/* ── #26 sheets scroll, they don't select ── */
+.sheet { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sheet input, .sheet textarea, .sheet [contenteditable="true"], .sheet .review-item, .sheet .modal-deal-item, .sheet .dm-bubble {
+  -webkit-user-select: text; user-select: text;
+}
+
+/* ── D1 one dismissal model: handle + ✕ on every sheet ── */
+.sheet-title { font-family: 'Cabinet Grotesk', 'DM Sans', sans-serif; font-weight: 800; font-size: 17px; margin: 0 40px 16px 0; color: var(--text); }
+.sheet-close--auto {
+  position: absolute; top: 14px; right: 14px; float: none; margin: 0;
+  width: 32px; height: 32px; z-index: 40; font-size: 13px; font-weight: 700;
+  background: var(--cp-glass, var(--bg2)); border: 1px solid var(--cp-glass-brd, transparent);
+  color: var(--muted); box-shadow: none; line-height: 1;
+}
+.sheet-close--auto:active { transform: scale(.9); }
+/* Venue sheet: ✕ floats over the hero photo (top-right); the ★ shifts left. */
+#venueSheet .sheet-close--auto { background: rgba(255,255,255,.9); color: #2A1F14; border: none; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+#venueSheet .modal-hero-fav { right: 60px; }
+[data-theme="dark"] .sheet-close--auto { color: var(--text); }
+
+/* ── D2 venue sheet action row: Directions is the primary, rest outlined glass ── */
+.modal-action-icon,
+.modal-action-icon:not(.modal-action.primary .modal-action-icon):not(.modal-action.share .modal-action-icon) {
+  width: 44px; height: 44px;
+  background: var(--cp-glass, var(--bg2)); color: var(--text);
+  border: 1px solid var(--cp-glass-brd, var(--border2)); box-shadow: none;
+}
+.modal-action.primary .modal-action-icon {
+  background: linear-gradient(135deg, var(--coral), var(--amber)); color: #fff; border: none;
+  box-shadow: 0 4px 12px var(--coral-glow);
+}
+.modal-action-label { color: var(--text); font-size: 10.5px; }
+.modal-action { padding: 12px 4px; }
+
+/* ── #11 / D8 reviews block ── */
+.modal-ext-rating { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+.modal-sub-label { font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700; color: var(--text); margin: 4px 0 8px; }
+
+/* ── D4 one section-label style app-wide (Settings, planner, request form) ── */
+.p-section-title, .np-label, .field-label {
+  font-family: 'DM Mono', monospace; font-size: 10px; font-weight: 500;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px;
+}
+.np-label .np-hint, .p-section-hint { font-family: 'DM Sans', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); opacity: .85; }
+.np-late { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--coral); }
+.np-chip--more { display: none; }
+.np-chips--all .np-chip--more { display: inline-flex; }
+.np-chip--showall { color: var(--coral); border-style: dashed; }
+
+/* ── #18 Send-to sheet ── */
+.dm-group-pill { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .02em; color: var(--muted); background: var(--bg2); vertical-align: middle; }
+
+
+/* Feed dividers ("Most liked this month", "From around San Diego") — D9 */
+.sf-feed-divider { padding: 12px 16px 6px; font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+/* ── #19 / D11 picker groups ── */
+.cp-pick-group { padding: 10px 14px 4px; font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+/* ── #21 lightbox caption ── */
+.lightbox-cap { position: absolute; left: 16px; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); text-align: center; color: rgba(255,255,255,.9); font-size: 13px; line-height: 1.4; text-shadow: 0 1px 6px rgba(0,0,0,.7); pointer-events: none; }
+
+/* ── D6 / D7 Discover header: List|Map seg + slimmer chrome + feed footer ── */
+.view-seg {
+  display: inline-flex; flex: 0 0 auto; padding: 3px; border-radius: 14px; gap: 2px;
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.vs-btn {
+  display: inline-flex; align-items: center; gap: 5px; border: none; background: none; cursor: pointer;
+  min-height: 44px; /* List/Map toggle measured 30px tall live (2026-10-15) — below the 44px HIG floor */
+  padding: 7px 11px; border-radius: 11px; font-family: 'DM Sans', sans-serif; font-weight: 700; font-size: 12.5px; color: var(--muted);
+  transition: background .15s, color .15s, transform .15s var(--ease-bounce);
+}
+.vs-btn:active { transform: scale(.95); }
+.view-seg:not(.map-active) .vs-list, .view-seg.map-active .vs-map { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgba(42,31,20,.12); }
+.view-seg.map-active .vs-map { color: #FF6B4A; }
+.view-seg.vt-pop { animation: none; }
+@media (max-width: 1023px) { .controls-actions .filter-toggle { flex: 1; } }
+.results-bar { padding: 10px 20px 4px; }
+.results-sort { text-transform: none; letter-spacing: 0; font-weight: 500; }
+/* "Happening now" forces ends-soonest ordering — the sort pills are ignored in
+   that view, so dim and disable them rather than imply the selected sort applies. */
+#sortFilters.sort-disabled { opacity: .45; pointer-events: none; }
+.feed-more-btn { grid-column: 1 / -1; display: block; width: calc(100% - 40px); margin: 18px auto 8px; min-height: 44px; padding: 12px 20px; border: 1.5px solid var(--border2); border-radius: 999px; background: var(--card); color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; }
+.feed-more-btn:active { transform: scale(.98); }
+.feed-footer { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 16px 34px; }
+.feed-footer-txt { font-size: 13px; color: var(--muted); }
+
+
+/* ── D10 map: locate-me FAB instead of +/- zoom furniture ── */
+.map-view { position: relative; }
+.map-locate-fab {
+  position: absolute; right: 14px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 650;
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--cp-glass-brd);
+  background: var(--card); color: var(--ink); box-shadow: 0 6px 18px rgba(42,31,20,.18);
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: transform .16s var(--ease-bounce);
+}
+.map-locate-fab:active { transform: scale(.92); }
+.map-locate-fab.locating svg { animation: spin 1s linear infinite; } /* keyframes defined earlier in this file */
+@media (min-width: 1200px) { .map-locate-fab { bottom: 24px; } }
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   SMOOTHNESS PASS — 2026-09-16 (headless audit follow-up). Appended last.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── Backdrop blur only where it is actually visible: the floating bottom
+   nav. Everything per-card and the flush-stacked Discover chrome becomes a
+   plain fill — over the page background blur is indistinguishable, and each
+   surface was a separate backdrop root resampled on every scroll frame. ── */
+.card-hero-fav,
+.card-hero-deal,
+.card-hero-going,
+.card-hero .hh-badge,
+.s-photo-hint,
+.map-pin-label,
+.imv-rail-btn,
+.imv-info-venue,
+.city-bar,
+.controls,
+.city-pill,
+.search-box,
+.view-seg,
+.filter-toggle,
+.clear-all-btn,
+.dm-header {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+.card-hero-fav { background: rgba(20,15,8,.45); color: rgba(255,255,255,.85); }
+.card-hero-deal { background: rgba(20,15,8,.5); border-color: rgba(255,255,255,.18); opacity: .85; }
+.card-hero-going { background: rgba(20,15,8,.42); }
+.imv-rail-btn { background: rgba(0,0,0,.42); }
+.imv-info-venue { background: rgba(0,0,0,.42); }
+.city-bar, .controls { background: var(--bg); }
+.overlay { -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); will-change: auto; }
+.sheet { will-change: auto; overscroll-behavior: contain; }
+.news-feed, .social-feed-content, .dm-screen--scroll, .cp-scroll { overscroll-behavior-y: contain; }
+
+/* ── Off-screen hero/compact cards skip layout, paint and image decode
+   (the standard cards already did this). ── */
+.card-hero { content-visibility: auto; contain-intrinsic-size: auto 520px; min-height: 240px; background: linear-gradient(135deg,#2A1F14,#1A1208); }
+/* A card whose photo 404s keeps its box instead of collapsing to a 0px sliver. */
+
+/* ── Deal text: ellipsis works on a block, not on a flex container ── */
+.card-std-deal-txt { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ── Meta line may take two lines so distance/hours aren't chopped ── */
+.card-std-meta { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+
+/* ── Venue sheet location: two clean lines, no dangling separator ── */
+.modal-loc-row { flex-direction: column; align-items: flex-start; gap: 5px; }
+.modal-sep { display: none; }
+
+/* ── Night planner stop photo as a real <img> (lazy + optimizable) ── */
+img.np-stop-photo { object-fit: cover; display: block; }
+
+/* ── Tap targets: keep the visual size, grow the hit area to ≥44px ── */
+.card-hero-fav,
+.card-std-fav,
+.sheet-close,
+.sf-hero-avatar,
+.pf-banner-edit { position: relative; }
+.card-hero-fav::before,
+.card-std-fav::before,
+.sheet-close::before,
+.modal-hero-fav::before,
+.sf-hero-avatar::before,
+.pf-banner-edit::before {
+  content: ''; position: absolute; inset: -8px; border-radius: inherit;
+}
+.card-hero-fav { position: absolute; }
+.sheet-close--auto { position: absolute; }
+
+/* ── Type tokens: one "meta" size ── */
+.card-std-meta,
+.sf-hero-meta,
+.news-card-meta { font-size: var(--fs-meta); }
+.btn-primary, .btn-submit { padding: 13px 18px; border-radius: 12px; font-size: 15px; }
+
+/* ── Add-to-list rows inside the shared sheet ── */
+#addToListOverlay .sheet { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+
+/* ── BOTTOM NAV v2 (2026-09-23) — iOS 26 tab-bar look ──
+   Slim capsule bar, evenly spaced icon + sentence-case label tabs, a
+   near-full-height pill behind the active tab (slid by _moveNavPill), and the
+   active icon tinted coral. The + is an in-bar "Post" tab, not a floating FAB.
+   Appended last so it overrides the REDESIGNED BOTTOM NAV block above. */
+.bottom-nav {
+  height: 64px;
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  left: 14px; right: 14px;
+  padding: 4px;
+  border-radius: 999px;
+  align-items: stretch;
+  background: rgba(255,255,255,0.72);
+  border: 1px solid rgba(42,31,20,0.08);
+  box-shadow: 0 8px 28px rgba(42,31,20,0.14), inset 0 1px 0 rgba(255,255,255,0.7);
+}
+[data-theme="dark"] .bottom-nav {
+  background: rgba(30,26,22,0.72);
+  border: 1px solid rgba(255,255,255,0.10);
+  box-shadow: 0 8px 28px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06);
+}
+.bn-pill {
+  border-radius: 999px;
+  background: rgba(42,31,20,0.08);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.55);
+}
+[data-theme="dark"] .bn-pill {
+  background: rgba(255,255,255,0.14);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10);
+}
+.bottom-nav-btn,
+.bottom-nav-post {
+  flex: 1 1 0; min-width: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3px;
+  margin: 0; padding: 4px 2px;
+  border-radius: 999px;
+  background: none; border: none; box-shadow: none;
+  width: auto; height: auto; align-self: stretch;
+  color: var(--ink);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 11px; font-weight: 600;
+  text-transform: none; letter-spacing: 0;
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+.bottom-nav-btn span, .bottom-nav-post > span:last-child {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.bottom-nav-btn svg { width: 24px; height: 24px; stroke-width: 2; }
+.bottom-nav-btn.active { color: var(--ink); font-weight: 700; }
+.bottom-nav-btn.active svg { color: var(--coral); transform: none; }
+.bottom-nav-btn:active { opacity: 1; }
+.bn-avatar { width: 24px; height: 24px; font-size: 10px; }
+.bottom-nav-btn.active .bn-avatar { box-shadow: 0 0 0 2px var(--coral); }
+/* In-bar Post tab: coral gradient disc in the icon slot. */
+.bottom-nav-post:hover { filter: none; }
+.bottom-nav-post:active { transform: scale(0.92); box-shadow: none; }
+.bn-post-ic {
+  width: 24px; height: 24px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(255,107,74,0.38);
+}
+/* ── iOS HIG 44pt minimum touch targets (Sofia 2026-09-29) ──
+   The --tap:44px design token existed but was unused on these controls.
+   Measured sizes: .day-pill ~22px, .review-act ~24px, .request-venue-btn
+   ~26px, .chip ~28px, .amenity-card ~28px, .hood-follow-pill 30px,
+   .sheet-close 32px, .city-pill ~34px, .nav-btn/.type-tab 34-36px.
+   WCAG 2.2 AA floor is 24x24 — day-pill and review-act were AT or BELOW it.
+   Raising to Apple's 44pt floor. VISUAL CHANGE: pills/buttons get taller —
+   verify filter rows, the venue-sheet day picker, and hood pills still read
+   clean before shipping. */
+.chip{min-height:44px}
+.day-pill{min-height:44px;padding-top:6px;padding-bottom:6px}
+.review-act{min-height:44px;padding-top:6px;padding-bottom:6px}
+.sheet-close{width:44px;height:44px}
+.city-pill{min-height:44px}
+.nav-btn,.type-tab{min-height:44px}
+.hood-follow-pill{min-height:44px}
+
+/* ═══ WELCOME TOUR (js/welcome-tour.js) — post-signup walkthrough ═══
+   Full-screen, swipeable 4-step story. Every animation is transform/opacity
+   (one small finger dot uses left/top) and runs ONLY on the visible slide
+   (.wt-slide--on). No backdrop-filter. */
+.wt{position:fixed;inset:0;z-index:10020;background:var(--bg);display:flex;flex-direction:column;
+  padding:calc(env(safe-area-inset-top) + 10px) 0 calc(env(safe-area-inset-bottom) + 14px);
+  opacity:0;transform:translateY(24px);transition:opacity .35s ease,transform .45s cubic-bezier(.16,1,.3,1)}
+.wt--in{opacity:1;transform:none}
+.wt-top{display:flex;align-items:center;justify-content:space-between;padding:6px 20px 0}
+.wt-hello{font-family:'Cabinet Grotesk',sans-serif;font-weight:800;font-size:15px;color:var(--coral)}
+.wt-skip{min-height:44px;padding:0 14px;border:0;background:none;color:var(--muted);font:600 14px 'DM Sans',sans-serif;cursor:pointer}
+.wt-track{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain}
+.wt-track::-webkit-scrollbar{display:none}
+.wt-slide{flex:0 0 100%;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:8px 24px;overflow-y:auto}
+.wt-mock{position:relative;width:min(320px,86vw);display:flex;justify-content:center}
+.wt-copy{text-align:center;max-width:340px}
+.wt-copy--top{margin-bottom:4px}
+.wt-eyebrow{font:500 10px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--coral);margin-bottom:6px}
+.wt-title{font-family:'Cabinet Grotesk',sans-serif;font-weight:900;font-size:26px;line-height:1.1;color:var(--ink);margin:0 0 8px}
+.wt-text{font-size:15px;line-height:1.45;color:var(--muted);margin:0}
+.wt-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 20px 0}
+.wt-dots{display:flex;gap:6px}
+.wt-dot{width:7px;height:7px;border-radius:99px;background:var(--border2,rgba(42,31,20,.15));transition:width .3s,background .3s}
+.wt-dot.on{width:22px;background:var(--coral)}
+.wt-next{min-height:48px;padding:0 26px;border:0;border-radius:var(--r-pill,999px);background:linear-gradient(135deg,var(--coral),var(--amber));color:#fff;font:700 15px 'DM Sans',sans-serif;cursor:pointer;box-shadow:0 8px 22px rgba(255,107,74,.3)}
+.wt-next:active{transform:scale(.96)}
+.wt-example{position:absolute;top:-10px;left:12px;z-index:3;font:500 10px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase;background:var(--ink);color:var(--bg);padding:3px 8px;border-radius:99px}
+
+/* slide 1: real venue card */
+.wt-card{position:relative;width:100%;background:var(--card);border-radius:var(--r-card,20px);overflow:hidden;box-shadow:0 14px 40px rgba(26,18,8,.14)}
+.wt-card-img{position:relative;height:170px;background:linear-gradient(135deg,var(--coral),var(--amber)) center/cover no-repeat}
+.wt-card-fav{position:absolute;top:10px;right:10px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:var(--coral);display:grid;place-items:center;pointer-events:none}
+.wt-card-fav>span{grid-area:1/1;display:flex}
+.wt-heart-f{opacity:0;transform:scale(.4)}
+.wt-card-body{padding:12px 14px 14px}
+.wt-card-name{font-family:'Cabinet Grotesk',sans-serif;font-weight:800;font-size:18px;color:var(--ink)}
+.wt-card-meta{font-size:12px;color:var(--muted);margin:2px 0 8px}
+.wt-card-deal{display:flex;gap:6px;align-items:flex-start;font-size:13px;color:var(--text);margin-top:4px;color:var(--text)}
+.wt-card-deal svg{flex-shrink:0;color:var(--coral);margin-top:2px}
+.wt-card-deal span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
+.wt-card-actions{display:flex;gap:8px;margin-top:12px}
+.wt-act{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:99px;background:var(--bg2);font-size:12px;font-weight:600;color:var(--text)}
+.wt-toast{position:absolute;left:50%;top:126px;transform:translate(-50%,8px);opacity:0;background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;padding:7px 12px;border-radius:99px;white-space:nowrap}
+.wt-finger{position:absolute;width:30px;height:30px;border-radius:50%;background:rgba(255,107,74,.28);border:2px solid rgba(255,255,255,.95);box-shadow:0 4px 14px rgba(0,0,0,.2);opacity:0;pointer-events:none;z-index:4}
+.wt-slide--on .wt-finger-a{animation:wtFingerA 5s ease-in-out infinite}
+.wt-slide--on .wt-heart-f{animation:wtHeart 5s ease-in-out infinite}
+.wt-slide--on .wt-heart-o{animation:wtHeartO 5s ease-in-out infinite}
+.wt-slide--on .wt-toast{animation:wtToast 5s ease-in-out infinite}
+.wt-slide--on .wt-act-share{animation:wtShare 5s ease-in-out infinite}
+@keyframes wtFingerA{0%{left:50%;top:60%;opacity:0}12%{opacity:1}24%{left:calc(100% - 44px);top:14px;transform:scale(1)}28%{transform:scale(.8)}32%{transform:scale(1)}58%{left:calc(100% - 44px);top:14px}72%{left:96px;top:calc(100% - 40px);transform:scale(1)}76%{transform:scale(.8)}80%{transform:scale(1);opacity:1}92%,100%{left:96px;top:calc(100% - 40px);opacity:0}}
+@keyframes wtHeart{0%,26%{opacity:0;transform:scale(.4)}32%{opacity:1;transform:scale(1.25)}38%,90%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.4)}}
+@keyframes wtHeartO{0%,26%{opacity:1}30%,90%{opacity:0}100%{opacity:1}}
+@keyframes wtToast{0%,30%{opacity:0;transform:translate(-50%,8px)}36%,54%{opacity:1;transform:translate(-50%,0)}60%,100%{opacity:0;transform:translate(-50%,-6px)}}
+@keyframes wtShare{0%,74%{background:var(--bg2);color:var(--text)}78%,92%{background:var(--coral);color:#fff}100%{background:var(--bg2);color:var(--text)}}
+
+/* slide 2: feed preview */
+.wt-feed{position:relative;width:100%;display:flex;flex-direction:column;gap:10px;padding-top:6px}
+.wt-post{display:flex;gap:10px;align-items:flex-start;background:var(--card);border-radius:16px;padding:10px;box-shadow:0 8px 24px rgba(26,18,8,.1);opacity:0;transform:translateY(14px)}
+.wt-slide--on .wt-post{animation:wtPostIn .5s cubic-bezier(.16,1,.3,1) forwards;animation-delay:calc(var(--i) * 180ms + 150ms)}
+.wt-post-av{width:34px;height:34px;border-radius:50%;flex-shrink:0;background:linear-gradient(135deg,var(--coral),var(--amber));color:#fff;display:grid;place-items:center}
+.wt-post-main{flex:1;min-width:0}
+.wt-post-line{font-size:13px;line-height:1.35;color:var(--text)}
+.wt-post-line b{color:var(--ink)}
+.wt-post-img{height:64px;border-radius:10px;margin-top:6px;background:var(--bg2) center/cover no-repeat}
+.wt-post-heart{color:var(--coral);opacity:0;transform:scale(.4)}
+.wt-slide--on .wt-post-heart{animation:wtPop 2.4s ease-in-out infinite;animation-delay:calc(var(--i) * 500ms + 900ms)}
+@keyframes wtPostIn{to{opacity:1;transform:none}}
+@keyframes wtPop{0%{opacity:0;transform:scale(.4)}15%{opacity:1;transform:scale(1.3)}25%,70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+
+/* slide 3: composer preview */
+.wt-comp{position:relative;width:100%;background:var(--card);border-radius:var(--r-card,20px);padding:18px 14px 14px;box-shadow:0 14px 40px rgba(26,18,8,.12);display:flex;flex-direction:column;gap:10px}
+.wt-comp-photo{height:110px;border-radius:14px;border:2px dashed var(--border2,rgba(42,31,20,.15));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:13px;font-weight:600}
+.wt-comp-photo svg{color:var(--coral)}
+.wt-comp-row{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--bg2);font-size:13px;font-weight:600;color:var(--text)}
+.wt-comp-row svg{color:var(--coral);flex-shrink:0}
+.wt-type{white-space:nowrap;overflow:hidden;clip-path:inset(0 100% 0 0)}
+.wt-slide--on .wt-type{animation:wtType 5s steps(18) infinite}
+@keyframes wtType{0%,8%{clip-path:inset(0 100% 0 0)}40%,100%{clip-path:inset(0 0 0 0)}}
+.wt-comp-post{align-self:flex-end;padding:9px 22px;border-radius:99px;background:linear-gradient(135deg,var(--coral),var(--amber));color:#fff;font-weight:700;font-size:14px}
+.wt-slide--on .wt-comp-post{animation:wtPostBtn 5s ease-in-out infinite}
+.wt-slide--on .wt-finger-b{animation:wtFingerB 5s ease-in-out infinite}
+@keyframes wtPostBtn{0%,62%,72%,100%{transform:none}66%{transform:scale(.9)}}
+@keyframes wtFingerB{0%,40%{right:40%;bottom:40%;opacity:0}50%{opacity:1}62%{right:30px;bottom:14px;transform:scale(1)}66%{transform:scale(.8)}70%{transform:scale(1);opacity:1}84%,100%{right:30px;bottom:14px;opacity:0}}
+
+/* slide 4: profile (interactive) */
+.wt-slide--profile{justify-content:flex-start;padding-top:24px}
+.wt-avatar{position:relative;width:104px;height:104px;border-radius:50%;padding:3px;border:0;cursor:pointer;
+  background:linear-gradient(var(--bg),var(--bg)) content-box,linear-gradient(135deg,var(--coral),var(--amber)) border-box}
+.wt-avatar img,.wt-avatar-ic{width:100%;height:100%;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--bg2);color:var(--coral)}
+.wt-avatar-plus{position:absolute;right:2px;bottom:2px;width:30px;height:30px;border-radius:50%;background:var(--coral);color:#fff;display:grid;place-items:center;border:3px solid var(--bg)}
+.wt-avatar--busy{opacity:.55;pointer-events:none}
+.wt-bio-label{align-self:stretch;max-width:420px;width:100%;margin:6px auto -14px;font:500 10px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.wt-bio{width:100%;max-width:420px;padding:12px 14px;border-radius:14px;border:1px solid var(--border2,rgba(42,31,20,.12));background:var(--card);color:var(--text);font:15px/1.4 'DM Sans',sans-serif;resize:none}
+.wt-bio:focus{outline:2px solid var(--coral);outline-offset:1px}
+.wt-friends{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:99px;border:1px solid var(--border2,rgba(42,31,20,.15));background:var(--card);color:var(--text);font:600 14px 'DM Sans',sans-serif;cursor:pointer}
+.wt-friends svg{color:var(--coral)}
+
+@media (prefers-reduced-motion:reduce){
+  .wt,.wt-dot{transition:none}
+  .wt-slide--on .wt-finger,.wt-slide--on .wt-toast,.wt-slide--on .wt-heart-o,.wt-slide--on .wt-act-share,.wt-slide--on .wt-type,.wt-slide--on .wt-comp-post,.wt-slide--on .wt-post-heart{animation:none}
+  .wt-heart-f{opacity:1;transform:none}.wt-heart-o{opacity:0}
+  .wt-type{clip-path:none}
+  .wt-post{opacity:1;transform:none;animation:none!important}
+}
+@media (min-width:1024px){ .wt-slide{gap:28px} .wt-mock{width:340px} }
+
+/* ═══════════════════════════════════════════════════════════════
+   POST-CHECK-IN PAGE v2 (2026-11-07) — full-screen, composer-style.
+   Replaces the .checkin-sheet bottom sheet (its sticky footer floated
+   over the friend list once the iOS keyboard shrank the viewport).
+   Post lives in the header so the keyboard can never cover it.
+   No per-item backdrop-filter (the friend strip can be 60 avatars).
+   ═══════════════════════════════════════════════════════════════ */
+.ck-head { grid-template-columns: 44px 1fr auto; }
+/* Touch targets (Sofia 2026-11-12): the #315 page shipped its primary
+   controls under Apple's 44px HIG floor — Post/Done at 36px tall, the
+   header ✕ at 36px (shared .cp-iconbtn), the photo Change/✕ at 32px.
+   Scope the bumps to this page so the composer keeps its own sizing. */
+.ck-head .cp-iconbtn { width: 44px; height: 44px; }
+.ck-post {
+  border: none; cursor: pointer; min-width: 72px; height: 44px; padding: 0 16px;
+  border-radius: 999px; font-family: 'Cabinet Grotesk', sans-serif;
+  font-weight: 800; font-size: 15px; letter-spacing: .1px;
+  background: var(--bg2); color: var(--ink);
+  transition: transform .18s var(--ease-bounce), background .2s ease, color .2s ease, box-shadow .2s ease;
+  position: relative; overflow: hidden; -webkit-tap-highlight-color: transparent;
+}
+.ck-post--ready {
+  background: linear-gradient(135deg, var(--coral), var(--amber)); color: #fff;
+  box-shadow: 0 4px 14px rgba(255,107,74,0.35), inset 0 1px 0 rgba(255,255,255,0.25);
+}
+.ck-post:not(:disabled):active { transform: scale(.94); }
+.ck-post:disabled { opacity: .7; }
+
+.ck-scroll { padding: 16px 16px max(40px, calc(env(safe-area-inset-bottom, 0px) + 32px)); }
+
+/* Venue confirmation */
+.ck-venue {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px 10px 10px; margin: 0 0 14px;
+  border-radius: 20px; background: var(--card);
+  border: 1px solid var(--cp-glass-brd);
+  box-shadow: 0 6px 20px rgba(42,31,20,0.06);
+  animation: ckRise .42s var(--ease-bounce) both;
+}
+.ck-venue-img {
+  width: 52px; height: 52px; border-radius: 14px; overflow: hidden; flex: 0 0 auto;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  display: flex; align-items: center; justify-content: center;
+}
+.ck-venue-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ck-venue-ph { color: #fff; display: flex; }
+.ck-venue-main { min-width: 0; flex: 1; }
+.ck-venue-name {
+  font-family: 'Cabinet Grotesk', sans-serif; font-weight: 800; font-size: 17px;
+  color: var(--ink); letter-spacing: -0.2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ck-venue-sub {
+  display: flex; align-items: center; gap: 6px; margin-top: 3px;
+  font-size: 12.5px; font-weight: 600; color: #10965A;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ck-tick {
+  width: 16px; height: 16px; border-radius: 50%; flex: 0 0 auto; background: #10965A;
+  display: inline-flex; align-items: center; justify-content: center;
+  animation: ckPop .5s .15s var(--ease-bounce) both;
+}
+.ck-tick::after {
+  content: ''; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-0.5px, -1px);
+}
+[data-theme="dark"] .ck-venue { background: var(--bg2); box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
+[data-theme="dark"] .ck-venue-sub { color: #4ADE97; }
+
+/* Write card: avatar + caption, photo inside the same card */
+.ck-write { padding: 14px; animation: ckRise .42s .05s var(--ease-bounce) both; }
+.ck-write-row { display: flex; gap: 10px; align-items: flex-start; }
+.ck-me { width: 36px; height: 36px; border-radius: 50%; overflow: hidden; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.ck-me img { width: 100%; height: 100%; object-fit: cover; }
+.ck-caption {
+  flex: 1; min-width: 0; min-height: 40px; max-height: 220px; resize: none;
+  background: transparent; border: none; outline: none; padding: 8px 2px;
+  font-family: 'DM Sans', sans-serif; font-size: 16px; line-height: 1.4; color: var(--text);
+}
+.ck-caption::placeholder { color: var(--muted); }
+
+.ck-photo-pick {
+  display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px;
+  border-radius: 16px; border: 1.5px dashed var(--cp-glass-brd); cursor: pointer;
+  position: relative; overflow: hidden;
+  transition: transform .18s var(--ease-bounce), background .15s ease, border-color .15s ease;
+}
+.ck-photo-pick:active { transform: scale(.985); background: rgba(255,107,74,.06); border-color: rgba(255,107,74,.4); }
+.ck-photo-pick[hidden], .ck-preview[hidden] { display: none; }
+.ck-photo-ic {
+  width: 42px; height: 42px; border-radius: 13px; flex: 0 0 auto; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  box-shadow: 0 4px 12px rgba(255,107,74,0.3), inset 0 1px 0 rgba(255,255,255,0.3);
+}
+.ck-photo-txt { display: flex; flex-direction: column; min-width: 0; }
+.ck-photo-title { font-weight: 700; font-size: 15px; color: var(--ink); }
+.ck-photo-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+/* Photo preview — the WHOLE photo (contain on a dark mat), never a crop */
+.ck-preview {
+  position: relative; margin-top: 10px; border-radius: 16px; overflow: hidden;
+  background: #14100C; animation: ckRise .3s var(--ease-bounce) both;
+}
+.ck-preview img { display: block; width: 100%; max-height: 42vh; object-fit: contain; }
+.ck-preview-actions { position: absolute; top: 10px; right: 10px; display: flex; gap: 8px; }
+.ck-preview-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px;
+  border: none; border-radius: 999px; cursor: pointer;
+  background: rgba(20,15,8,0.6); color: #fff; font-size: 13px; font-weight: 700;
+}
+.ck-preview-btn--x { width: 44px; padding: 0; justify-content: center; }
+.ck-preview-btn:active { transform: scale(.92); }
+
+/* Who's with you — horizontal avatar strip */
+.ck-label {
+  display: flex; align-items: baseline; justify-content: space-between;
+  margin: 20px 2px 10px;
+  font-family: 'Cabinet Grotesk', sans-serif; font-weight: 800; font-size: 16px; color: var(--ink);
+}
+.ck-label-count { font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700; color: var(--coral); }
+.ck-friends {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -16px; padding: 4px 16px 6px; scroll-padding-left: 16px;
+  -webkit-overflow-scrolling: touch;
+}
+.ck-friends::-webkit-scrollbar { display: none; }
+.ck-friend {
+  flex: 0 0 auto; width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: none; border: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.ck-friend-av {
+  position: relative; width: 60px; height: 60px; border-radius: 50%;
+  padding: 3px; border: 2px solid transparent; background: var(--bg2);
+  display: flex; align-items: center; justify-content: center; font-size: 26px;
+  transition: transform .22s var(--ease-bounce), border-color .15s ease;
+}
+.ck-friend-av > img, .ck-friend-av > span:not(.ck-friend-check), .ck-friend-av > div {
+  width: 100%; height: 100%; border-radius: 50%; overflow: hidden; object-fit: cover;
+}
+.ck-friend-av > span.initials-avatar { display: flex; align-items: center; justify-content: center; font-size: 28px; }
+.ck-me > span.initials-avatar { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: 18px; }
+.ck-friend:active .ck-friend-av { transform: scale(.92); }
+.ck-friend.on .ck-friend-av {
+  background:
+    linear-gradient(var(--bg), var(--bg)) padding-box,
+    linear-gradient(135deg, var(--coral), var(--amber)) border-box;
+}
+.ck-friend-check {
+  position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--coral), var(--amber)); border: 2px solid var(--bg);
+  display: flex; align-items: center; justify-content: center;
+  transform: scale(0); transition: transform .22s var(--ease-bounce);
+}
+.ck-friend-check::after {
+  content: ''; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-0.5px, -1px);
+}
+.ck-friend.on .ck-friend-check { transform: scale(1); }
+.ck-friend-name {
+  max-width: 100%; font-size: 12px; font-weight: 600; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ck-friend.on .ck-friend-name { color: var(--ink); font-weight: 700; }
+.ck-friend--skel { pointer-events: none; }
+.ck-friend--skel .ck-friend-av, .ck-friend--skel .ck-friend-name {
+  background: var(--bg2); border-radius: 999px; animation: ckSkel 1.2s ease-in-out infinite alternate;
+}
+.ck-friend--skel .ck-friend-av { border-radius: 50%; }
+.ck-friend--skel .ck-friend-name { width: 44px; height: 10px; }
+.ck-friends-empty {
+  width: 100%; padding: 16px; border-radius: 16px; text-align: center;
+  font-size: 13px; color: var(--muted); background: var(--bg2);
+}
+
+.ck-skip {
+  display: block; margin: 26px auto 0; padding: 13px 22px; border: none; background: none;
+  font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer;
+}
+
+@keyframes ckRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes ckPop  { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes ckSkel { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ck-venue, .ck-write, .ck-preview, .ck-tick, .ck-friend--skel .ck-friend-av,
+  .ck-friend--skel .ck-friend-name { animation: none; }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   iOS INPUT AUTO-ZOOM GUARD (2026-11-07)
+   iOS Safari / WKWebView zooms the whole page when a text field with a
+   font-size under 16px gets focus (comments box was 14px, filter selects
+   13px) and often leaves the page zoomed/shrunk after the keyboard closes.
+   Every text-entry control is 16px on iOS touch devices. Keep it that way:
+   never style an input/textarea/select below 16px on mobile.
+   ═══════════════════════════════════════════════════════════════ */

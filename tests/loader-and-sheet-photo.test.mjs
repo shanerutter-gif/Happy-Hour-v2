@@ -1,9 +1,10 @@
 // Fix A (branded first-load loader) + fix B (venue-sheet hero photo persists
 // across scrolling; Check-in CTA matches Directions), 2026-12-08.
 import { readFileSync } from 'node:fs';
+import { appCss } from './_app-css.mjs';
 
 const js = readFileSync('js/app.js', 'utf8');
-const css = readFileSync('css/style.css', 'utf8');
+const css = appCss();
 const html = readFileSync('index.html', 'utf8');
 
 let pass = 0, fail = 0; const failures = [];
@@ -40,7 +41,7 @@ check('check-in CTA icon matches Directions icon size', /\.vs-ctas \.modal-check
 
 // ── Cache ──
 const ver = f => (html.match(new RegExp(f.replace('.', '\\.') + '\\?v=(\\d{8}[a-z])')) || [])[1] || '';
-check('style.css cache bumped', ver('style.css') >= '20261208h');
+check('style.css cache bumped', ver('tokens.css') >= '20261208h');
 check('app.js cache bumped', ver('app.js') >= '20261208h');
 
 console.log(`loader-and-sheet-photo: ${pass} passed, ${fail} failed`);

@@ -3,9 +3,10 @@
 // header and a real-count apply button. Guards that every existing filter
 // control and behaviour survived the rebuild.
 import { readFileSync } from 'node:fs';
+import { appCss } from './_app-css.mjs';
 
 const js = readFileSync('js/app.js', 'utf8');
-const css = readFileSync('css/style.css', 'utf8');
+const css = appCss();
 const html = readFileSync('index.html', 'utf8');
 const ob = readFileSync('js/onboarding.js', 'utf8');
 

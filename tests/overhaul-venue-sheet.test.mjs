@@ -3,10 +3,11 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { appCss } from './_app-css.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const app = readFileSync(join(ROOT, 'js/app.js'), 'utf8');
-const css = readFileSync(join(ROOT, 'css/style.css'), 'utf8');
+const css = appCss();
 let passed = 0, failed = 0; const failures = [];
 function check(n, c) { if (c) passed++; else { failed++; failures.push(n); } }
 function fnText(name) {

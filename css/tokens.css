@@ -1,0 +1,131 @@
+/* Spotd design tokens — the ONE place colors, radii, spacing, type and motion live.
+   Loaded first (before css/app/*.css). Light values on :root / [data-theme="light"],
+   dark overrides on [data-theme="dark"]. Blocks are kept in their original cascade
+   order: a later block overrides an earlier one for the same variable.
+
+   Radii:   --r-sm 10px · --r-md 14px · --r-lg 20px (= --r-card) · --r-pill 999px
+   Spacing: --space-1..8 = 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40px
+   Motion:  --motion-fast 150ms · --motion 220ms · --motion-slow 320ms (+ --ease-*)
+            Sheets: --dur-sheet / --dur-exit with --ease-out / --ease-in.
+            Rule: animate transform + opacity only; exits faster than entrances. */
+
+:root,[data-theme="light"]{
+  --bg:#F7F1EA; --bg2:#EEE6DA; --card:#FFFFFF; --card2:#FAF5EE;
+  --teal:#FF6B4A; --teal-dk:#E5543A; --teal-lt:#FF8566;
+  --coral:#FF6B4A;
+  --ink:#1A1208; --text:#2A1F14; --muted:rgba(42,31,20,0.62);
+  --border:rgba(255,107,74,0.18); --border2:rgba(42,31,20,0.03);
+  --tap:44px; --r:14px; --r-sm:10px; --r-lg:20px;
+  /* Locked radius/type tokens (2026-09-16 audit) — use these, don't invent new values */
+  --r-pill:999px;--r-card:20px;--fs-meta:11px;
+  --ring:0 0 0 3px rgba(255,107,74,0.18);
+  --glass:rgba(247,241,234,0.85);
+  --nav-bg:rgba(247,241,234,0.95);
+  /* ── Clay shadow system (directional light from top-left) ── */
+  --clay-highlight:-4px -4px 10px rgba(255,255,255,0.75);
+  --clay-depth:6px 6px 14px rgba(42,31,20,0.10);
+  --clay-inset:inset 0 2px 0 rgba(255,255,255,0.55);
+  --clay-sm:3px 3px 8px rgba(42,31,20,0.07), -2px -2px 6px rgba(255,255,255,0.65), inset 0 1px 0 rgba(255,255,255,0.5);
+  --clay-md:5px 5px 14px rgba(42,31,20,0.10), -4px -4px 10px rgba(255,255,255,0.7), inset 0 2px 0 rgba(255,255,255,0.55);
+  --clay-lg:8px 8px 20px rgba(42,31,20,0.12), -6px -6px 16px rgba(255,255,255,0.75), inset 0 2px 0 rgba(255,255,255,0.6);
+  --clay-pressed:inset 3px 3px 8px rgba(42,31,20,0.10), inset -2px -2px 6px rgba(255,255,255,0.5);
+  --clay-input:inset 2px 2px 6px rgba(42,31,20,0.06), inset -1px -1px 4px rgba(255,255,255,0.5);
+  --shadow:var(--clay-sm);
+  --shadow-md:var(--clay-md);
+  --shadow-lg:var(--clay-lg);
+  --coral-dim:rgba(255,107,74,0.10);
+  --coral-glow:rgba(255,107,74,0.22);
+  --amber:#E8943A;
+  --card-shadow:var(--clay-md);
+  --card-shadow-hover:var(--clay-lg);
+  --transition-fast:.15s cubic-bezier(.4,0,.2,1);
+  --transition:.2s cubic-bezier(.4,0,.2,1);
+}
+
+[data-theme="dark"]{
+  --bg:#0E0B09; --bg2:#161210; --card:#1C1710; --card2:#24200F;
+  --teal:#FF6B4A; --teal-dk:#E5543A; --teal-lt:#FF8566;
+  --coral:#FF6B4A;
+  --ink:#F5EFE6; --text:#EDE5D8; --muted:rgba(245,239,230,0.62);
+  --border:rgba(255,107,74,0.18); --border2:rgba(255,255,255,0.05);
+  --tap:44px; --r:14px;
+  --glass:rgba(255,255,255,0.04);
+  --nav-bg:rgba(14,11,9,0.95);
+  /* ── Clay shadows — dark mode uses warm amber highlights ── */
+  --clay-highlight:-3px -3px 8px rgba(255,200,150,0.04);
+  --clay-depth:5px 5px 14px rgba(0,0,0,0.35);
+  --clay-inset:inset 0 1px 0 rgba(255,200,150,0.06);
+  --clay-sm:3px 3px 8px rgba(0,0,0,0.25), -2px -2px 6px rgba(255,200,150,0.03), inset 0 1px 0 rgba(255,200,150,0.05);
+  --clay-md:5px 5px 14px rgba(0,0,0,0.30), -3px -3px 10px rgba(255,200,150,0.04), inset 0 1px 0 rgba(255,200,150,0.06);
+  --clay-lg:8px 8px 20px rgba(0,0,0,0.40), -4px -4px 14px rgba(255,200,150,0.05), inset 0 2px 0 rgba(255,200,150,0.07);
+  --clay-pressed:inset 3px 3px 8px rgba(0,0,0,0.30), inset -2px -2px 6px rgba(255,200,150,0.03);
+  --clay-input:inset 2px 2px 6px rgba(0,0,0,0.2), inset -1px -1px 4px rgba(255,200,150,0.03);
+  --shadow:var(--clay-sm);
+  --shadow-lg:var(--clay-lg);
+  --coral-dim:rgba(255,107,74,0.12);
+  --coral-glow:rgba(255,107,74,0.25);
+  --amber:#F59E0B;
+  --card-shadow:var(--clay-md);
+  --card-shadow-hover:var(--clay-lg);
+  --ring:0 0 0 3px rgba(255,107,74,0.25);
+  --r-sm:10px; --r-lg:20px;
+  --transition-fast:.15s cubic-bezier(.4,0,.2,1);
+  --transition:.2s cubic-bezier(.4,0,.2,1);
+}
+
+:root { --tabbar-clearance: calc(96px + env(safe-area-inset-bottom, 0px)); }
+
+:root, [data-theme="light"] {
+  /* Neutral ink scale — for everything that ISN'T the primary action.
+     Used to pull coral back to where it belongs. */
+  --ink-95: #2A1F14;            /* primary text */
+  --ink-80: rgba(42,31,20,.78);
+  --ink-65: rgba(42,31,20,.62);
+  --ink-45: rgba(42,31,20,.45); /* muted */
+  --ink-25: rgba(42,31,20,.22);
+  --ink-12: rgba(42,31,20,.10); /* hairline borders */
+  --ink-06: rgba(42,31,20,.05); /* subtle bg */
+  /* Motion easing */
+  --ease-spring: cubic-bezier(.32, .72, 0, 1);
+  --ease-snap:   cubic-bezier(.18, .89, .32, 1.28);
+  --ease-bounce: cubic-bezier(.34, 1.46, .5, 1);   /* overshoot/settle */
+  --ease-soft:   cubic-bezier(.4, 0, .2, 1);
+  --motion-fast: 150ms;
+  --motion:      220ms;
+  --motion-slow: 320ms;
+  /* Composer / liquid-glass surfaces */
+  --cp-glass:     rgba(247,241,234,0.72);
+  --cp-glass-brd: rgba(42,31,20,0.08);
+}
+
+[data-theme="dark"] {
+  --cp-glass:     rgba(18,14,10,0.64);
+  --cp-glass-brd: rgba(255,255,255,0.10);
+  --ink-95: #EDE5D8;
+  --ink-80: rgba(237,229,216,.78);
+  --ink-65: rgba(237,229,216,.62);
+  --ink-45: rgba(237,229,216,.45);
+  --ink-25: rgba(237,229,216,.22);
+  --ink-12: rgba(237,229,216,.10);
+  --ink-06: rgba(237,229,216,.05);
+}
+
+[data-theme="dark"] { --sf-hairline: rgba(255,255,255,0.08); }
+
+:root{
+  --dur-fast:160ms;      /* taps, chips, small state flips */
+  --dur-base:240ms;      /* hovers, fades, snap-backs */
+  --dur-sheet:420ms;     /* bottom-sheet entrance */
+  --dur-exit:260ms;      /* sheet/modal exit — exits are quicker than entrances */
+  --ease-out:cubic-bezier(.22,1,.36,1);     /* entrances: fast start, soft settle */
+  --ease-in:cubic-bezier(.4,0,1,1);         /* exits: accelerate away */
+  --ease-standard:cubic-bezier(.4,0,.2,1);  /* fades / scrims */
+  --scrim:rgba(10,6,2,.48);
+}
+
+/* Radius + spacing scale (2026-12-08 design-system pass). */
+:root{
+  --r-sm:10px; --r-md:14px; --r-lg:20px;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-5:20px; --space-6:24px; --space-7:32px; --space-8:40px;
+}

@@ -1,0 +1,405 @@
+/* Spotd app styles — 05-social-feed.css
+   Messages/Share tab scaffolding, modular social feed, comments, video.
+   Loaded in numeric order after css/tokens.css (see css/style.css). Order matters:
+   later files override earlier ones, so append new rules to the area they belong to
+   only if that keeps the cascade the same; otherwise add them to the last file. */
+
+/* The tab sits in normal flow, shown/hidden like feed/profile.
+   position:fixed + inset:0 gives it full viewport.
+   overscroll-behavior:contain stops scroll bleeding to feed below. */
+/* ══════════════════════════════════════════════
+   SOCIAL TAB
+   ══════════════════════════════════════════════ */
+
+.social-tab {
+  position: fixed;
+  inset: 0;
+  z-index: 499;
+  background: var(--bg);
+  display: none;
+  flex-direction: column;
+  overscroll-behavior: contain;
+  pointer-events: none;
+}
+.social-tab.tab-open {
+  display: flex;
+  pointer-events: auto;
+  animation: socialTabIn .2s var(--ease-soft, cubic-bezier(.4,0,.2,1)) both;
+}
+@keyframes socialTabIn { from { opacity: 0; } to { opacity: 1; } }
+.social-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  padding-top: calc(14px + env(safe-area-inset-top, 0px));
+  border-bottom: none;
+  flex-shrink: 0;
+  background: var(--bg);
+}
+.social-header-title { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 22px; letter-spacing: -0.5px; }
+.header-logo-img { height: 26px; width: auto; display: block; object-fit: contain; }
+.pf-logo-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 20px 10px;
+  padding-top: calc(14px + env(safe-area-inset-top, 0px));
+  background: var(--bg);
+  flex-shrink: 0;
+}
+.social-refresh-btn  { background: none; border: none; cursor: pointer; padding: 6px; color: var(--muted); display: flex; align-items: center; border-radius: 8px; }
+.social-refresh-btn:active { background: var(--bg2); }
+
+/* ── Social sub-tabs (Following / Public) ── */
+.social-sub-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 20px 12px;
+  flex-shrink: 0;
+  background: var(--bg);
+}
+.social-sub-tabs-inner {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--border2);
+  border-radius: 20px;
+  box-shadow: 0 2px 12px rgba(42,31,20,0.06), 0 1px 3px rgba(42,31,20,0.04);
+  backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
+}
+.social-sub-tab {
+  flex: 1;
+  padding: 9px 0;
+  font-family: 'Cabinet Grotesk', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-radius: 16px;
+  cursor: pointer;
+  transition: color .2s var(--ease-soft, ease),
+              background .2s var(--ease-soft, ease),
+              transform .16s var(--ease-spring, cubic-bezier(.32,.72,0,1));
+  text-align: center;
+  letter-spacing: 0.01em;
+  -webkit-tap-highlight-color: transparent;
+}
+.social-sub-tab.active {
+  color: var(--ink);
+  /* highlight is the sliding .seg-pill */
+  font-weight: 800;
+}
+.social-sub-tab:active { transform: scale(.95); }
+
+/* ── Share CTA in social empty ── */
+.social-share-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 14px 28px;
+  background: var(--coral);
+  color: #fff;
+  border: none;
+  border-radius: 14px;
+  font-family: 'Cabinet Grotesk', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  box-shadow: 0 4px 16px var(--coral-glow);
+  transition: transform .12s ease;
+}
+.social-share-cta:active { transform: scale(.95); }
+
+.feed-tooltip{background:var(--card);border:none;border-radius:18px;padding:20px;margin:12px 12px 0;position:relative;box-shadow:var(--clay-md)}
+.feed-tooltip-close{position:absolute;top:12px;right:12px;background:none;border:none;font-size:20px;color:var(--muted);cursor:pointer;padding:4px 8px;line-height:1}
+.feed-tooltip-title{font-family:'Cabinet Grotesk',sans-serif;font-weight:800;font-size:17px;margin-bottom:6px}
+.feed-tooltip-desc{font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:14px}
+.feed-tooltip-ways{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.feed-tooltip-way{font-size:13px;display:flex;align-items:center;gap:8px}
+.feed-tooltip-way strong{font-weight:600}
+.feed-tooltip-footer{font-size:12px;color:var(--muted);font-style:italic;margin:0}
+
+.social-feed-content {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  /* Edge-to-edge feed (Instagram-style): no side padding so photo + text
+     posts span the full width. Individual cards add their own breathing room. */
+  padding: 0 0 calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Loading */
+.social-loading  { display: flex; align-items: center; justify-content: center; padding: 60px 0; }
+.social-spinner  { width: 28px; height: 28px; border: 3px solid var(--bg2); border-top-color: var(--coral); border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin  { to { transform: rotate(360deg); } }
+@keyframes fadeInOverlay { from { opacity: 0; } to { opacity: 1; } }
+@keyframes scaleInModal  { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
+
+/* Empty state */
+.social-empty      { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 64px 24px; text-align: center; }
+.social-empty-icon { font-size: 40px; }
+.social-empty-title { font-family: 'Cabinet Grotesk', sans-serif; font-size: 18px; font-weight: 800; }
+.social-empty-sub  { font-size: 14px; color: var(--muted); line-height: 1.5; }
+
+/* ═══ MODULAR SOCIAL FEED ═══ */
+@keyframes sfFadeIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+/* Feed entrance — one cohesive fade for the whole list on each render
+   (tab switch / refresh) instead of every card replaying its own staggered
+   pop, which read as glitchy. JS re-triggers it via _feedEnter() by toggling
+   .sf-feed-enter with a reflow. */
+@keyframes sfFeedEnter {
+  from { opacity: 0; transform: translateY(7px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.social-feed-content.sf-feed-enter {
+  animation: sfFeedEnter .26s var(--ease-soft, cubic-bezier(.4,0,.2,1)) both;
+}
+
+/* ── Shared action buttons (orange gradient pills) ── */
+.sf-actions {
+  display: flex; gap: 6px; padding: 10px 14px 14px;
+  align-items: center;
+  background: var(--card);
+}
+.sf-action-btn {
+  background: linear-gradient(135deg, rgba(255,107,74,0.1), rgba(255,180,55,0.08));
+  border: 1.5px solid rgba(255,107,74,0.2);
+  color: var(--coral); font-size: 12px; font-weight: 700;
+  padding: 7px 14px; border-radius: var(--r-pill); cursor: pointer;
+  font-family: 'DM Sans', sans-serif;
+  display: inline-flex; align-items: center; gap: 5px;
+  transition: transform .16s var(--ease-spring, cubic-bezier(.32,.72,0,1)),
+              background .18s ease, border-color .18s ease, color .18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.sf-action-btn:active { transform: scale(.92); }
+.sf-action-btn.sf-liked {
+  background: linear-gradient(135deg, rgba(255,59,48,0.15), rgba(255,107,74,0.1));
+  border-color: rgba(255,59,48,0.3);
+  color: #FF3B30;
+}
+.sf-action-btn.sf-more {
+  margin-left: auto;
+  background: none; border: none;
+  font-size: 16px; letter-spacing: 2px; padding: 4px 8px;
+  color: var(--muted);
+}
+.sf-action-btn svg { width: 15px; height: 15px; }
+.sf-stars { font-size: 13px; color: var(--coral); letter-spacing: 1px; }
+.sf-dot {
+  width: 3px; height: 3px; border-radius: 50%;
+  background: rgba(255,255,255,0.35);
+  display: inline-block;
+}
+
+/* ── Hero card (full-bleed photo/video, Instagram-style) ── */
+.sf-hero {
+  border-radius: 0;
+  overflow: hidden;
+  position: relative;
+  margin: 0 0 6px;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+  /* Skip layout/paint AND image decode for off-screen feed posts. The full-bleed
+     redesign made every feed photo full-width, so without this all ~60 posts'
+     large images decode at once and the cumulative bitmap memory (on top of the
+     other tabs that stay resident) was crashing the iOS WKWebView content process
+     when scrolling/navigating into the Share feed. `auto <h>` remembers the real
+     height after first render so the scrollbar doesn't jump. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 460px;
+}
+.sf-hero .sf-actions { position: relative; z-index: 3; }
+.sf-hero-media {
+  position: relative; width: 100%; aspect-ratio: 4 / 5;
+  overflow: hidden; background: linear-gradient(135deg, #2A1F14, #1A1208);
+}
+.sf-hero-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sf-hero-media video.social-video { width: 100%; height: 100%; object-fit: cover; }
+.sf-hero-grad {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(20,15,8,0.0) 0%, rgba(20,15,8,0.0) 30%, rgba(20,15,8,0.85) 100%);
+  pointer-events: none;
+}
+.sf-hero-info {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  padding: 20px 16px 14px; z-index: 2; pointer-events: none;
+}
+.sf-hero-info > * { pointer-events: auto; }
+.sf-hero-user { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.sf-hero-avatar {
+  width: 28px; height: 28px; border-radius: 50%;
+  overflow: hidden; flex-shrink: 0; border: 2px solid rgba(255,255,255,0.3);
+}
+.sf-hero-avatar .initials-avatar { width: 28px !important; height: 28px !important; font-size: 11px !important; }
+.sf-hero-name { font-weight: 700; font-size: 13px; color: rgba(255,255,255,0.85); text-shadow: 0 1px 8px rgba(0,0,0,0.4); }
+.sf-hero-venue {
+  font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 20px;
+  color: #fff; line-height: 1.15; letter-spacing: -0.03em; margin-bottom: 4px;
+  text-shadow: 0 2px 12px rgba(0,0,0,0.3); cursor: pointer;
+}
+.sf-hero-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: rgba(255,255,255,0.6); margin-bottom: 6px; }
+.sf-hero-caption {
+  font-size: 13px; color: rgba(255,255,255,0.8); line-height: 1.45; margin-bottom: 4px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sf-hero-rating { margin-top: 2px; }
+
+
+/* ── Wide card (full-width text) ── */
+/* Full-width "long & slim" text post — edge-to-edge, no card chrome, just a
+   hairline divider between posts. Header is a compact row (small avatar + name)
+   on the card surface, not a chunky coral bar. */
+.sf-wide {
+  background: var(--card); border-radius: 0; overflow: hidden;
+  margin: 0;
+  box-shadow: none;
+  border-bottom: 1px solid var(--sf-hairline, rgba(42,31,20,0.08));
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s ease;
+  /* Off-screen text posts skip layout/paint too (see .sf-hero note). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+.sf-wide:active { background: var(--bg2); }
+.sf-wide-header {
+  display: flex; align-items: center; gap: 9px;
+  padding: 11px 16px 4px;
+  cursor: pointer;
+}
+.sf-wide-avatar {
+  width: 30px; height: 30px; border-radius: 50%;
+  overflow: hidden; flex-shrink: 0;
+  border: 2px solid rgba(255,107,74,0.25);
+}
+.sf-wide-avatar .initials-avatar { width: 30px !important; height: 30px !important; font-size: 12px !important; }
+.sf-wide-hname {
+  font-weight: 700; font-size: 14px; color: var(--text);
+}
+.sf-wide-body { padding: 2px 16px 4px; cursor: pointer; }
+.sf-wide-headline { font-size: 14px; color: var(--text); line-height: 1.45; }
+.sf-wide-name { font-weight: 700; }
+.sf-wide-verb { color: var(--muted); }
+.sf-wide-venue { color: var(--coral); font-weight: 700; }
+.sf-wide-rating { margin-top: 4px; }
+.sf-wide-caption {
+  font-size: 13px; color: var(--muted); margin-top: 4px; font-style: italic; line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sf-wide-meta { font-size: 11px; color: var(--muted); margin-top: 5px; opacity: .6; }
+.sf-wide .sf-actions { padding: 2px 12px 10px; }
+
+/* ── Comments bottom sheet ── */
+.sf-comments-list { max-height: 50vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.sf-comment-row {
+  padding: 12px 0; border-bottom: 1px solid var(--border);
+}
+.sf-comment-row:last-child { border-bottom: none; }
+.sf-comment-author { font-weight: 700; font-size: 14px; color: var(--text); display: block; margin-bottom: 2px; }
+.sf-comment-text { font-size: 14px; color: var(--text); line-height: 1.5; display: block; }
+.sf-comment-time { font-size: 11px; color: var(--muted); display: block; margin-top: 4px; }
+.sf-comment-compose {
+  display: flex; gap: 8px; align-items: center;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+}
+.sf-comment-send-btn {
+  width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  color: #fff; border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 12px rgba(255,107,74,0.25);
+  transition: transform .1s;
+}
+.sf-comment-send-btn:active { transform: scale(.9); }
+
+/* Keep legacy social-avatar for backwards compat */
+.social-avatar {
+  width: 44px; height: 44px; border-radius: 50%;
+  background: var(--coral-dim);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; flex-shrink: 0;
+  box-shadow: 0 0 0 2.5px var(--coral-glow);
+}
+
+/* ── Video in feed ── */
+.social-video-wrap {
+  position: relative; width: 100%; overflow: hidden; background: #000;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  aspect-ratio: 4/5; /* prevents CLS — reserves space before video loads */
+}
+.social-video {
+  width: 100%; height: 100%; display: block; object-fit: contain;
+}
+.social-video-play-overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.25); transition: opacity .2s ease; pointer-events: none;
+}
+.social-video-play-overlay .icn,
+.social-video-play-overlay svg {
+  width: 48px; height: 48px; color: #fff; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.4));
+}
+.social-video-mute-btn {
+  position: absolute; bottom: 12px; right: 12px;
+  background: rgba(0,0,0,0.5); color: #fff; border: none; border-radius: 50%;
+  width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  transition: background .15s ease;
+}
+.social-video-mute-btn:active { background: rgba(0,0,0,0.7); }
+.social-video-mute-btn .icn,
+.social-video-mute-btn svg { width: 16px; height: 16px; }
+
+/* ── Cover frame picker (filmstrip) ── */
+.cover-filmstrip {
+  display: flex; gap: 4px; overflow-x: auto; padding: 4px 0;
+  scrollbar-width: none; -ms-overflow-style: none;
+}
+.cover-filmstrip::-webkit-scrollbar { display: none; }
+.cover-frame {
+  width: 56px; height: 42px; object-fit: cover; border-radius: 6px;
+  border: 2px solid transparent; cursor: pointer; flex-shrink: 0;
+  opacity: 0.7; transition: opacity .15s ease, border-color .15s ease;
+}
+.cover-frame:hover { opacity: 1; }
+.cover-frame--active {
+  border-color: var(--coral); opacity: 1;
+}
+
+/* ── Comments (shared across all feed card types) ── */
+.social-comments-section { padding: 0 14px 14px; }
+.social-comments-list { padding: 8px 0; }
+.social-comment {
+  font-size: 13px; line-height: 1.5; padding: 4px 0;
+}
+.social-comment-name {
+  font-weight: 700; color: var(--text); margin-right: 6px;
+}
+.social-comment-text { color: var(--text); }
+.social-comment-compose {
+  display: flex; gap: 8px; align-items: center; padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.social-comment-input {
+  flex: 1; border: 1.5px solid var(--border); border-radius: 12px;
+  padding: 10px 14px; font-size: 13px; font-family: 'DM Sans', sans-serif;
+  background: var(--bg); color: var(--text); outline: none;
+  transition: border-color .15s;
+}
+.social-comment-input:focus { border-color: var(--coral); }
+.social-comment-send {
+  background: linear-gradient(135deg, var(--coral), var(--amber)); color: #fff; border: none;
+  width: 34px; height: 34px; border-radius: 50%;
+  font-size: 14px; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .1s;
+  box-shadow: 0 4px 12px rgba(255,107,74,0.25);
+}
+.social-comment-send:active { transform: scale(.9); }

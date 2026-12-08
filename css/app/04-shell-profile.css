@@ -1,0 +1,316 @@
+/* Spotd app styles — 04-shell-profile.css
+   Bottom nav + layout, modal actions, profile header/page, sub-page panels.
+   Loaded in numeric order after css/tokens.css (see css/style.css). Order matters:
+   later files override earlier ones, so append new rules to the area they belong to
+   only if that keeps the cascade the same; otherwise add them to the last file. */
+
+/* ══════════════════════════════════════════════
+   BOTTOM NAV + LAYOUT ADJUSTMENTS
+   ══════════════════════════════════════════════ */
+
+/* bottom-nav styles moved to redesigned section below */
+
+/* Tab-bar clearance: the floating bar is 72px tall, lifted 12px above the
+   home indicator. Scroll views need at least this much bottom padding plus
+   a breath of room, or the last card hides behind the bar. */
+
+
+.app-page { padding-bottom: var(--tabbar-clearance); overflow-x: clip; }
+/* App-download banner: position:fixed, bottom:0, z-index 9999, ~95px tall,
+   shown 3s after every load (web only). Nothing reserved space for it, so it
+   covers the feed's bottom card / Check-In CTA and, for signed-in users, the
+   floating bottom nav (verified live 2026-10-15, Sofia feed audit). While it
+   is visible, reserve its height in the page padding and lift the nav. */
+body.has-app-banner .app-page { padding-bottom: calc(var(--tabbar-clearance) + 100px); }
+body.has-app-banner .bottom-nav { bottom: calc(12px + env(safe-area-inset-bottom, 0px) + 100px); }
+.app-page .top-nav { display: none; }
+.city-bar { position: sticky; top: 0; z-index: 450; }
+
+.card-top {
+  display: flex; align-items: flex-start;
+  justify-content: space-between; gap: 8px;
+}
+
+/* ══════════════════════════════════════════════
+   MODAL ACTION BUTTONS
+   ══════════════════════════════════════════════ */
+
+.s-going-wrap { margin: 16px 0 4px; }
+.going-btn--lg {
+  width: 100%; padding: 14px 20px;
+  border-radius: var(--r-pill); font-size: 15px; font-weight: 700;
+  background: var(--teal); color: #fff; border: none;
+  cursor: pointer; font-family: 'DM Sans', sans-serif;
+  transition: opacity .15s ease, transform .18s cubic-bezier(.4,0,.2,1), background .2s ease, box-shadow .15s;
+  letter-spacing: .1px;
+  box-shadow: var(--clay-md);
+}
+.going-btn--lg:active { opacity: .88; transform: scale(.97); box-shadow: var(--clay-pressed); }
+.going-btn--lg.going-active {
+  background: rgba(255,140,0,0.12);
+  border: 2px solid rgba(255,140,0,0.35);
+  color: #C87000;
+}
+
+.s-secondary-actions {
+  display: flex; gap: 8px; margin: 12px 0 4px;
+}
+.s-act-btn {
+  flex: 1; padding: 12px 4px;
+  border-radius: var(--r-pill);
+  background: var(--card); border: 1.5px solid var(--border2);
+  color: var(--charcoal); font-family: 'DM Sans', sans-serif;
+  font-size: 20px; font-weight: 600;
+  cursor: pointer; text-align: center; text-decoration: none;
+  display: flex; align-items: center; justify-content: center;
+  transition: border-color .15s ease, background .15s ease, transform .18s cubic-bezier(.4,0,.2,1);
+  white-space: nowrap; min-width: 0;
+}
+.s-act-btn .s-btn-icon { font-size: 20px; line-height: 1; }
+.s-act-btn:active { background: rgba(42,31,20,.06); border-color: var(--coral); transform: scale(0.95); }
+.s-act-primary {
+  background: var(--coral); color: #fff; border: 1.5px solid var(--coral);
+  font-size: 20px;
+}
+.s-act-primary:hover, .s-act-primary:active { opacity: .88; background: var(--coral); }
+
+/* ══════════════════════════════════════════════
+   PROFILE — tab strip + social row
+   ══════════════════════════════════════════════ */
+
+.pub-tabs {
+  display: flex; overflow-x: auto; border-bottom: 1.5px solid var(--border2);
+  margin: 16px 0 0; gap: 0;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.pub-tabs::-webkit-scrollbar { display: none; }
+.pub-tab {
+  background: transparent; border: none;
+  padding: 10px 14px; font-size: 13px; font-weight: 600;
+  color: var(--muted); cursor: pointer; white-space: nowrap;
+  border-bottom: 2.5px solid transparent; margin-bottom: -1.5px;
+  font-family: 'DM Sans', sans-serif; transition: color .15s;
+  flex-shrink: 0;
+}
+.pub-tab.active { color: var(--coral); border-bottom-color: var(--coral); }
+.pub-tab:active { color: var(--coral); }
+
+.going-btn {
+  width: 100%; padding: 11px 16px; border-radius: var(--r-pill);
+  background: rgba(255,107,74,0.06); border: 1.5px solid rgba(255,107,74,0.18);
+  color: var(--teal); font-family: 'DM Sans', sans-serif;
+  font-size: 13px; font-weight: 700; cursor: pointer;
+  transition: background .15s, border-color .15s;
+  letter-spacing: .1px;
+}
+.going-btn.going-active {
+  background: rgba(255,140,0,0.1); border-color: rgba(255,140,0,0.3); color: #C87000;
+}
+
+.s-act-btn.following {
+  background: rgba(0,194,168,0.08);
+  border-color: rgba(0,194,168,0.3);
+  color: var(--teal);
+}
+
+/* ══════════════════════════════════════════════
+   PROFILE HEADER
+   ══════════════════════════════════════════════ */
+
+.my-profile-banner {
+  height: 130px;
+  background: linear-gradient(135deg, #FF6B4A 0%, #FF8566 35%, #FFB347 70%, #FF6B4A 100%);
+  background-size: 200% 200%;
+  position: relative;
+  margin: -20px -20px 0;
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,0.08);
+}
+.my-profile-banner-actions {
+  position: absolute; top: 16px; right: 16px;
+  display: flex; gap: 8px;
+}
+.profile-banner-btn {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: rgba(255,255,255,0.2); border: none;
+  color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(4px); transition: background .15s;
+}
+.profile-banner-btn:active { background: rgba(255,255,255,0.35); }
+.banner-avatar-wrap {
+  position: absolute !important;
+  bottom: -36px;
+  left: 20px;
+}
+.my-profile-body {
+  padding: 44px 0 16px;
+  border-bottom: 1px solid var(--border2);
+}
+.my-avatar-wrap { position: relative; }
+.my-avatar {
+  width: 80px; height: 80px; border-radius: 50%;
+  background: var(--card);
+  border: 4px solid var(--card);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 38px; cursor: pointer;
+  box-shadow: 0 4px 16px rgba(42,31,20,0.18);
+  transition: transform .15s; user-select: none;
+}
+.my-avatar:hover { transform: scale(1.05); }
+.my-name {
+  font-family: 'Cabinet Grotesk', sans-serif;
+  font-weight: 800; font-size: 22px; line-height: 1.2;
+  margin-bottom: 4px;
+}
+.my-bio {
+  font-size: 13px; color: var(--muted); line-height: 1.5;
+  margin-bottom: 4px;
+}
+.my-bio--empty {
+  font-size: 12px; color: var(--teal); opacity: .6;
+  cursor: pointer; display: inline-block;
+}
+.my-bio--empty:active { opacity: 1; }
+.profile-email {
+  font-size: 12px; color: var(--muted); margin-bottom: 10px;
+}
+.my-stats {
+  display: flex; gap: 0;
+  width: 100%; justify-content: space-around;
+  padding: 12px 4px 4px; flex-wrap: nowrap;
+  margin-top: 14px;
+  border-top: 1px solid var(--border2);
+}
+.my-stat {
+  display: flex; flex-direction: column;
+  align-items: center; flex: 1;
+  font-size: 10px; color: var(--muted); font-weight: 600;
+  padding-bottom: 2px; gap: 3px;
+}
+.my-stat span {
+  display: block;
+  font-family: 'Cabinet Grotesk', sans-serif;
+  font-weight: 800; font-size: 20px;
+  color: var(--text); line-height: 1;
+}
+.profile-tabs {
+  display: flex; gap: 0; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  border-bottom: 1px solid var(--border2);
+  margin: 0 -20px; padding: 0 20px;
+  scrollbar-width: none;
+}
+.profile-tabs::-webkit-scrollbar { display: none; }
+.profile-tab {
+  background: none; border: none; border-bottom: 2.5px solid transparent;
+  padding: 12px 14px; font-family: 'DM Sans', sans-serif;
+  font-size: 13px; font-weight: 600; color: var(--muted);
+  cursor: pointer; white-space: nowrap; transition: color .15s, border-color .15s;
+  margin-bottom: -1px;
+}
+.profile-tab.active { color: var(--teal); border-bottom-color: var(--teal); }
+.profile-tab:active { color: var(--text); }
+
+/* ══════════════════════════════════════════════
+   PROFILE PAGE
+   ══════════════════════════════════════════════ */
+
+.profile-page {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 498;
+  background: var(--bg);
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: env(safe-area-inset-top, 0px) 0 var(--tabbar-clearance);
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s ease, visibility 0s .15s;
+}
+.profile-page--open {
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 499;
+  opacity: 1;
+  transition: opacity .15s ease, visibility 0s 0s;
+}
+
+/* ══════════════════════════════════════════════
+   SUB-PAGE PANELS
+   ══════════════════════════════════════════════ */
+
+.sub-page {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 600;
+  background: var(--bg);
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 0 0 100px;
+  transform: translateX(100%);
+  transition: transform .28s cubic-bezier(.32,.72,.0,1);
+  will-change: transform;
+}
+.sub-page--open {
+  transform: translateX(0);
+}
+
+.sub-page-header {
+  position: sticky;
+  top: 0; left: 0; right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: env(safe-area-inset-top, 12px) 16px 12px;
+  /* Opaque (not the 0.95-alpha --nav-bg): during the slide-in transition a
+     translucent blurred header lets the outgoing page's title bleed through,
+     which reads as two titles colliding. */
+  background: var(--bg);
+  border-bottom: 1px solid var(--border2);
+}
+.sub-page-back {
+  display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: none; border: none;
+  color: var(--charcoal); cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .12s;
+}
+.sub-page-back:active { background: var(--border2); }
+.sub-page-title {
+  font-family: 'Cabinet Grotesk', sans-serif;
+  font-weight: 800; font-size: 20px;
+  color: var(--charcoal); line-height: 1;
+  /* Guard against title collisions: long names truncate instead of wrapping
+     into neighboring header elements during transitions. */
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  min-width: 0; flex: 1;
+}
+
+#findPeopleContent,
+#feedContent,
+#leaderboardContent {
+  padding: 20px 20px 0;
+}
+
+/* ── HOME LOGO ── */
+.home-logo-wrap { margin-bottom: 14px; }
+.home-logo-img { height: 36px; width: auto; display: block; object-fit: contain; }
+.home-logo-fallback { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 28px; color: var(--teal); letter-spacing: -1px; }
+
+/* ── HOME CTA BUTTONS ── */
+.home-cta-row { display: flex; flex-direction: column; gap: 10px; max-width: 400px; }
+.home-cta-btn { display: flex; align-items: center; justify-content: center; width: 100%; padding: 16px 24px; border-radius: 18px; font-family: 'Cabinet Grotesk', sans-serif; font-weight: 800; font-size: 16px; cursor: pointer; text-decoration: none; transition: transform .18s, box-shadow .18s, opacity .18s; border: none; min-height: 54px; }
+.home-cta-primary { background: var(--teal); color: #fff; box-shadow: var(--clay-lg); }
+.home-cta-primary:active { opacity: .88; transform: scale(.98); box-shadow: var(--clay-pressed); }
+.home-cta-sec { background: var(--card); color: var(--text); box-shadow: var(--clay-sm); }
+.home-cta-sec:active { color: var(--teal); box-shadow: var(--clay-pressed); }
+
+/* ══════════════════════════════════════════════
+   MESSAGES TAB  — clean tab architecture, no overlay hacks
+   ══════════════════════════════════════════════ */

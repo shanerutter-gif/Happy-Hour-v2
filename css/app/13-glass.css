@@ -1,0 +1,1315 @@
+/* Spotd app styles — 13-glass.css
+   Liquid-glass rounds: composer, pickers, check-in, Discover header, profile, messages, cards, happening now, comments, night planner, composer v2.
+   Loaded in numeric order after css/tokens.css (see css/style.css). Order matters:
+   later files override earlier ones, so append new rules to the area they belong to
+   only if that keeps the cascade the same; otherwise add them to the last file. */
+
+/* Panel: theme-aware surface + spring slide-up entrance (exit is quicker
+   so it stays in sync with the .overlay scrim fade). */
+.overlay--full .cp--full {
+  background: var(--bg);
+  color: var(--text);
+  transform: translateY(100%);
+  opacity: 0;
+  transition: transform .32s var(--ease-soft), opacity .26s ease;
+  will-change: transform, opacity;
+}
+.overlay--full.open .cp--full {
+  transform: translateY(0);
+  opacity: 1;
+  transition: transform .48s var(--ease-bounce), opacity .3s ease;
+}
+
+/* Frosted glass header */
+.cp-header--full {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+  border-bottom: 1px solid var(--cp-glass-brd);
+}
+.cp-iconbtn {
+  background: var(--cp-glass-brd);
+  color: var(--ink);
+  transition: transform .2s var(--ease-bounce), background .15s ease;
+}
+.cp-iconbtn:active { transform: scale(.86); background: rgba(255,107,74,.16); }
+.cp-edit-title { color: var(--ink); }
+
+/* Posting-as + body text → theme-aware, borderless body */
+.cp-postingas-name { color: var(--ink); }
+.cp-postingas-sub  { color: var(--muted); }
+.cp-body {
+  background: transparent; border: none; color: var(--text);
+  resize: none;
+}
+.cp-body::placeholder { color: var(--muted); }
+.cp-body:focus { border: none; box-shadow: none; }
+
+/* Idea chips — glass pills, bouncy */
+.cp-idea {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border: 1px solid var(--cp-glass-brd);
+  color: var(--ink);
+  transition: transform .22s var(--ease-bounce), background .15s ease, border-color .15s ease;
+}
+.cp-idea:active { transform: scale(.91); }
+
+/* Media tile — inviting glass card */
+.cp-photo-pick {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border: 1.5px dashed var(--cp-glass-brd);
+  border-radius: 18px;
+  color: var(--ink);
+  transition: transform .22s var(--ease-bounce), background .15s ease, border-color .15s ease;
+}
+.cp-photo-pick:hover { background: rgba(255,107,74,.08); border-color: rgba(255,107,74,.4); }
+.cp-photo-pick:active { transform: scale(.97); }
+.cp-photo-pick-title { color: var(--ink); }
+.cp-photo-pick-sub { color: var(--muted); }
+
+
+.cp-opt--set {
+  background: rgba(255,107,74,.12); color: #FF6B4A;
+  border-color: rgba(255,107,74,.4);
+}
+
+/* Bottom bar — liquid glass instead of a flat white gradient */
+.cp-post-bar {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+  border-top: 1px solid var(--cp-glass-brd);
+}
+.cp-post-cta {
+  transition: transform .18s var(--ease-bounce), filter .12s ease, box-shadow .15s ease;
+}
+.cp-post-cta:active { transform: scale(.96); }
+
+/* Misc text + per-photo caption fields → theme-aware */
+.cp-hint { color: var(--muted); }
+.cp-section-label { color: var(--muted); }
+.cp-percap-row input {
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--cp-glass-brd);
+}
+
+/* Staggered intro of inner sections — one-shot, .cp--intro added in JS only
+   on the initial open so internal re-renders (adding a photo) never replay. */
+@keyframes cpRise {
+  from { opacity: 0; transform: translateY(16px) scale(.985); }
+  to   { opacity: 1; transform: none; }
+}
+.cp--intro .cp-scroll > * { animation: cpRise .5s var(--ease-bounce) both; }
+.cp--intro .cp-scroll > *:nth-child(1) { animation-delay: .12s; }
+.cp--intro .cp-scroll > *:nth-child(2) { animation-delay: .18s; }
+.cp--intro .cp-scroll > *:nth-child(3) { animation-delay: .24s; }
+.cp--intro .cp-scroll > *:nth-child(4) { animation-delay: .30s; }
+.cp--intro .cp-scroll > *:nth-child(5) { animation-delay: .36s; }
+.cp--intro .cp-scroll > *:nth-child(n+6) { animation-delay: .42s; }
+.cp--intro .cp-post-bar { animation: cpRise .5s var(--ease-bounce) both .32s; }
+
+/* ── Tap ripple (applied to composer surfaces + the nav + button) ── */
+.cp-post-cta,
+.cp-idea,
+.cp-photo-pick,
+.cp-iconbtn,
+.bottom-nav-post {
+  position: relative; overflow: hidden;
+}
+.ripple-ink {
+  position: absolute; border-radius: 50%;
+  transform: scale(0); pointer-events: none;
+  background: rgba(255,107,74,0.28);
+  animation: rippleOut .6s ease-out forwards;
+}
+.cp-post-cta .ripple-ink, .bottom-nav-post .ripple-ink { background: rgba(255,255,255,0.45); }
+@keyframes rippleOut { to { transform: scale(2.4); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay--full .cp--full,
+  .overlay--full.open .cp--full { transition: opacity .2s ease; transform: none; }
+  .cp--intro .cp-scroll > *, .cp--intro .cp-post-bar { animation: none; }
+  .ripple-ink { animation: none; display: none; }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   COMPOSER PICKER SHEETS (tag friends / tag a venue) — glass, sleek,
+   theme-aware. Replaces the old bare/hardcoded-white pickers. The
+   sheets ride the shared .sheet slide (springy since round 1).
+   ════════════════════════════════════════════════════════════════ */
+.cp-pick { display: flex; flex-direction: column; padding-left: 0; padding-right: 0; }
+.cp-pick .sheet-handle { margin-bottom: 12px; }
+.cp-pick-head { padding: 0 20px 8px; flex-shrink: 0; }
+.cp-pick-title {
+  font-family: 'Cabinet Grotesk', sans-serif; font-size: 21px; font-weight: 800;
+  color: var(--ink); letter-spacing: -0.01em;
+}
+.cp-pick-sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.cp-pick-search {
+  display: flex; align-items: center; gap: 9px; margin-top: 14px;
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  border-radius: 14px; padding: 12px 14px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: border-color .15s ease;
+}
+.cp-pick-search:focus-within { border-color: rgba(255,107,74,.45); }
+.cp-pick-search-icon { opacity: .5; font-size: 15px; line-height: 1; }
+.cp-pick-search-input {
+  flex: 1; border: none; background: transparent; outline: none;
+  font-family: 'DM Sans', sans-serif; font-size: 15px; color: var(--text);
+}
+.cp-pick-search-input::placeholder { color: var(--muted); }
+.cp-pick-list {
+  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 6px 12px 8px; min-height: 0;
+}
+.cp-pick-empty { color: var(--muted); font-size: 13px; padding: 18px 12px; text-align: center; }
+
+/* Venue rows */
+.cp-pick-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  background: transparent; border: none; cursor: pointer;
+  padding: 11px 12px; border-radius: 14px;
+  transition: transform .18s var(--ease-bounce), background .15s ease;
+  -webkit-tap-highlight-color: transparent; position: relative; overflow: hidden;
+}
+.cp-pick-row:active { transform: scale(.985); background: var(--ink-06, rgba(42,31,20,.05)); }
+.cp-pick-row-icon {
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; font-size: 18px;
+  background: rgba(255,107,74,.12);
+}
+.cp-pick-row-text { display: flex; flex-direction: column; min-width: 0; }
+.cp-pick-row-name {
+  font-family: 'Cabinet Grotesk', sans-serif; font-weight: 700; font-size: 15px;
+  color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cp-pick-row-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+/* Tag-friend rows — avatar + name + check circle */
+.cp-tag-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  background: transparent; border: none; cursor: pointer;
+  padding: 8px 12px; border-radius: 14px;
+  transition: transform .18s var(--ease-bounce), background .15s ease;
+  -webkit-tap-highlight-color: transparent; position: relative; overflow: hidden;
+}
+.cp-tag-row:active { transform: scale(.985); }
+.cp-tag-row.on { background: rgba(255,107,74,.07); }
+.cp-tag-row-avatar {
+  width: 44px; height: 44px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 20px;
+}
+.cp-tag-row-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.cp-tag-row-name {
+  flex: 1; min-width: 0; font-family: 'DM Sans', sans-serif; font-weight: 600;
+  font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cp-tag-row-check {
+  width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+  border: 2px solid var(--cp-glass-brd); background: transparent;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .15s ease, border-color .15s ease, transform .22s var(--ease-bounce);
+}
+.cp-tag-row.on .cp-tag-row-check { background: var(--coral); border-color: var(--coral); transform: scale(1.1); }
+.cp-tag-row.on .cp-tag-row-check::after {
+  content: ''; width: 6px; height: 11px;
+  border: solid #fff; border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg) translateY(-1px);
+}
+.cp-pick-foot {
+  padding: 10px 20px max(16px, env(safe-area-inset-bottom, 16px));
+  flex-shrink: 0;
+}
+
+/* Section label above the options row (composer sleekness) */
+.cp-section-label--top { margin: 18px 2px 8px; font-weight: 700; letter-spacing: .02em; }
+
+/* ── Round-2 motion extend: gentle press-bounce on feed cards ── */
+.card:active { transform: scale(.985); }
+
+/* Sleeker hero text field */
+.cp-body--big { min-height: 116px; font-size: 17px; line-height: 1.45; }
+
+/* ════════════════════════════════════════════════════════════════
+   POST-CHECK-IN SHEET REDESIGN (round 3) + ripple on feed-modal /
+   check-in buttons. Class-scoped; the .checkin-sheet rides the shared
+   springy .sheet slide.
+   ════════════════════════════════════════════════════════════════ */
+
+
+@keyframes checkinBadgePop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+
+
+.photo-upload-textwrap { text-align: left; }
+.photo-upload-hint { font-weight: 700; font-size: 14px; color: var(--ink); }
+.photo-upload-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+
+
+/* Friend list — the loved cp-tag-row design, capped + scrollable here.
+   Block (not flex): a flex column let the rows shrink under max-height so the
+   44px avatars overflowed and overlapped into a strip. */
+.cp-tag-list { display: block; }
+
+
+/* ── Ripple clipping + ink colour for the feed-modal / check-in buttons ── */
+.modal-action,
+.modal-checkin-cta,
+.card-hero-going-btn,
+.card-std-checkin {
+  position: relative; overflow: hidden;
+}
+/* White ink on the coral/solid CTAs, coral ink on the neutral surfaces */
+.modal-checkin-cta .ripple-ink,
+.card-hero-going-btn .ripple-ink,
+.card-std-checkin .ripple-ink { background: rgba(255,255,255,0.45); }
+
+/* ── Round-4 motion: noticeable card press + sheet pop entrance ──
+   The previous scale(.985) was imperceptible. Stronger, snappier spring so
+   tapping a card visibly reacts before the modal slides up. */
+.card,
+.card-hero,
+.card-std,
+.sf-hero,
+.sf-editorial,
+.pf-row,
+.pf-lb-row,
+.stry-tile {
+  transition: transform .16s var(--ease-bounce, cubic-bezier(.34,1.46,.5,1)),
+              box-shadow .2s var(--ease-soft, ease);
+}
+.card:active,
+.card-hero:active,
+.card-std:active,
+.sf-hero:active,
+.sf-editorial:active,
+.pf-row:active,
+.pf-lb-row:active,
+.stry-tile:active {
+  transform: scale(.955);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   DISCOVER HEADER — LIQUID GLASS REDESIGN (round 5)
+   Frosted city bar + search/filter/map controls + filter panel, and a
+   springier map toggle. Class-scoped overrides of the earlier clay/
+   neumorphic header styles. The Suggested row was removed from markup.
+   ════════════════════════════════════════════════════════════════ */
+
+/* Frosted bars — translucent + blur so the feed frosts as it scrolls under. */
+.city-bar {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+  border-bottom: none;
+  box-shadow: none;
+  flex-wrap: nowrap;
+  padding: 10px 16px 8px;
+}
+.controls {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+  border-bottom: 1px solid var(--cp-glass-brd);
+  box-shadow: 0 8px 24px -12px rgba(42,31,20,0.18);
+}
+[data-theme="dark"] .controls { box-shadow: 0 8px 24px -12px rgba(0,0,0,0.6); }
+
+/* City pill → glass */
+.city-pill {
+  background: var(--cp-glass);
+  border: 1px solid var(--cp-glass-brd);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: transform .18s var(--ease-bounce), background .15s ease;
+}
+.city-pill:active { transform: scale(.95); box-shadow: none; }
+.city-pill.open { background: rgba(255,107,74,.12); }
+
+/* Search → glass pill with an inset magnifier icon */
+.controls-top { padding: 8px 16px 6px; gap: 8px; }
+.search-wrap { position: relative; flex: 1; display: flex; align-items: center; min-width: 0; }
+.search-ic { position: absolute; left: 15px; color: var(--muted); pointer-events: none; }
+.search-box {
+  flex: 1; width: 100%;
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  border-radius: 16px; padding: 12px 16px 12px 42px;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: border-color .15s ease, background .2s ease;
+}
+.search-box:focus { background: var(--card); border-color: rgba(255,107,74,.45); box-shadow: none; }
+
+/* Filters + Map → glass action pills on one row */
+.controls-actions { display: flex; gap: 8px; padding: 2px 16px 10px; }
+.filter-toggle { flex: 1; }
+.filter-toggle, .view-toggle {
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  color: var(--ink); border-radius: 16px; padding: 11px 14px;
+  font-weight: 700; font-size: 13.5px; gap: 7px;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: transform .18s var(--ease-bounce), background .15s ease, color .15s ease, border-color .15s ease;
+}
+.filter-toggle:active, .view-toggle:active { transform: scale(.95); box-shadow: none; }
+.filter-toggle .ft-ic, .view-toggle .vt-ic { transition: transform .3s var(--ease-bounce); }
+.filter-toggle.active {
+  background: rgba(255,107,74,.12); color: #FF6B4A; border-color: rgba(255,107,74,.4);
+}
+.filter-toggle.active .ft-ic { transform: rotate(90deg); }
+.view-toggle.map-active {
+  background: rgba(255,107,74,.12); color: #FF6B4A; border-color: rgba(255,107,74,.4);
+}
+.filter-dot { background: #FF6B4A; }
+
+/* Map toggle: spring pop on each press + the icon flips */
+@keyframes vtPop { 0% { transform: scale(1); } 35% { transform: scale(.86); } 100% { transform: scale(1); } }
+.view-toggle.vt-pop { animation: vtPop .32s var(--ease-bounce); }
+.view-toggle.map-active .vt-ic { transform: rotateY(180deg); }
+
+/* List/map crossfade — opacity ONLY. A transform/scale here animates the
+   entire list view (hundreds of cards), forcing a full-layer repaint each
+   frame and defeating the cards' content-visibility optimization → janky/slow
+   return to the list. Opacity is compositor-only and cheap. */
+@keyframes viewFadeIn { from { opacity: 0; } to { opacity: 1; } }
+.list-view, .map-view { animation: viewFadeIn .18s ease both; }
+
+
+.pill, .amenity-card {
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  color: var(--ink); box-shadow: none;
+  transition: transform .16s var(--ease-bounce), background .15s ease, color .15s ease, border-color .15s ease;
+}
+.pill:active, .amenity-card:active { transform: scale(.93); }
+.pill.active {
+  background: linear-gradient(135deg, var(--coral), var(--amber)); color: #fff;
+  border-color: transparent; box-shadow: 0 3px 10px rgba(255,107,74,.28);
+}
+.amenity-card.active {
+  background: linear-gradient(135deg, var(--coral), var(--amber)); color: #fff;
+  border-color: transparent; box-shadow: 0 3px 10px rgba(255,107,74,.28);
+}
+
+/* Request-a-venue → glass */
+.request-venue-btn {
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  box-shadow: none; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  transition: transform .16s var(--ease-bounce), color .15s ease;
+}
+.request-venue-btn:active { transform: scale(.94); box-shadow: none; }
+
+/* ════════════════════════════════════════════════════════════════
+   PROFILE — LIQUID GLASS REDESIGN (round 6)
+   Converts the clay/neumorphic profile surfaces to frosted glass with
+   bouncy interactions, consistent with the rest of the app. Frosted
+   *white/dark* (not bg-tinted) so cards stay distinct over the page bg.
+   Class-scoped overrides at end of file → win over the earlier rules.
+   ════════════════════════════════════════════════════════════════ */
+
+/* Frosted card surfaces */
+.pf-card, .pf-stat, .pf-idea-banner, .pf-lb-section, .pf-row {
+  background: rgba(255,255,255,0.60);
+  border: 1px solid var(--cp-glass-brd);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  box-shadow: 0 8px 22px -12px rgba(42,31,20,0.22), inset 0 1px 0 rgba(255,255,255,0.55);
+}
+[data-theme="dark"] .pf-card,
+[data-theme="dark"] .pf-stat,
+[data-theme="dark"] .pf-idea-banner,
+[data-theme="dark"] .pf-lb-section,
+[data-theme="dark"] .pf-row {
+  background: rgba(40,34,28,0.55);
+  box-shadow: 0 8px 22px -12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);
+}
+
+/* Bouncy presses */
+.pf-stat, .pf-row, .pf-lb-row, .pf-badge, .pf-header-btn {
+  transition: transform .16s var(--ease-bounce), background .15s ease, box-shadow .2s ease, color .15s ease;
+}
+.pf-stat:active { transform: scale(.95); box-shadow: 0 4px 12px -8px rgba(42,31,20,0.3); }
+.pf-row:active  { transform: scale(.975); }
+.pf-lb-row:active { transform: scale(.985); }
+.pf-badge:active { transform: scale(.93); }
+
+/* Header buttons + dropdown → glass */
+.pf-header-btn {
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  color: var(--ink); box-shadow: none;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.pf-header-btn:active { transform: scale(.86); }
+.pf-dropdown {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
+  backdrop-filter: blur(26px) saturate(1.8);
+  border: 1px solid var(--cp-glass-brd);
+  box-shadow: 0 18px 40px -14px rgba(42,31,20,0.4);
+}
+[data-theme="dark"] .pf-dropdown { box-shadow: 0 18px 40px -14px rgba(0,0,0,0.75); }
+
+/* Avatar → coral→amber gradient ring */
+.pf-avatar {
+  background: var(--cp-glass);
+  border: none;
+  box-shadow: 0 0 0 2.5px transparent, 0 6px 18px -6px rgba(255,107,74,0.4);
+  background-image: linear-gradient(var(--card), var(--card)), linear-gradient(135deg, var(--coral), var(--amber));
+  background-origin: border-box; background-clip: content-box, border-box;
+  padding: 2.5px;
+  transition: transform .16s var(--ease-bounce);
+}
+.pf-avatar:active { transform: scale(.93); }
+
+/* Stat numbers → gradient accent */
+.pf-snum {
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+
+/* Badges → glass coral */
+.pf-badge {
+  background: rgba(255,107,74,0.10); border: 1px solid rgba(255,107,74,0.28);
+  color: #FF6B4A;
+}
+
+/* Row icon → glass coral tile */
+.pf-row-icon {
+  background: rgba(255,107,74,0.12); border: 1px solid rgba(255,107,74,0.18);
+}
+
+/* Leaderboard rows: softer divider on glass */
+.pf-lb-row { border-radius: 12px; padding: 8px 8px; border-bottom: none; }
+
+/* Idea banner → glass, theme-aware text */
+.pf-idea-text { color: var(--ink); }
+
+/* Invite tile: keep the coral gradient (brand) but add a glassy inner sheen */
+.ref-tile {
+  box-shadow: 0 10px 26px -10px rgba(255,107,74,0.5), inset 0 1px 0 rgba(255,255,255,0.25);
+}
+.ref-tile__cta {
+  transition: transform .16s var(--ease-bounce);
+}
+.ref-tile__cta:active { transform: scale(.95); }
+
+/* ════════════════════════════════════════════════════════════════
+   SOCIAL SUB-PAGES + MESSAGES — LIQUID GLASS (round 7)
+   Find People, Followers, Activity, and the DM inbox + conversation.
+   Class-scoped overrides at end of file. Frosted-white/dark cards so
+   they stay distinct over the page bg (matches the profile pass).
+   ════════════════════════════════════════════════════════════════ */
+
+/* Frosted sub-page header + glass back button */
+.sub-page-header {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+  border-bottom: 1px solid var(--cp-glass-brd);
+}
+.sub-page-back {
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  color: var(--ink);
+  transition: transform .16s var(--ease-bounce), background .15s ease;
+}
+.sub-page-back:active { transform: scale(.86); background: rgba(255,107,74,.14); }
+.sub-page-title { color: var(--ink); }
+
+/* Search field inside sub-pages → glass */
+.sub-page .field {
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  border-radius: 14px; color: var(--text);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: none;
+}
+.sub-page .field:focus { border-color: rgba(255,107,74,.45); box-shadow: none; }
+.sub-page .field::placeholder { color: var(--muted); }
+
+/* People rows (Find People + Followers) → glass cards, bouncy */
+.people-row {
+  background: rgba(255,255,255,0.60);
+  border: 1px solid var(--cp-glass-brd);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-radius: 16px;
+  padding: 11px 14px;
+  margin-bottom: 8px;
+  box-shadow: 0 6px 18px -12px rgba(42,31,20,0.22);
+  transition: transform .16s var(--ease-bounce), background .15s ease;
+}
+[data-theme="dark"] .people-row { background: rgba(40,34,28,0.55); box-shadow: 0 6px 18px -12px rgba(0,0,0,0.6); }
+.people-row:last-child { border-bottom: 1px solid var(--cp-glass-brd); }
+.people-row:active { transform: scale(.985); }
+.people-name { color: var(--ink); }
+.people-follow-btn {
+  background: linear-gradient(135deg, var(--coral), var(--amber)); color: #fff;
+  box-shadow: 0 3px 10px rgba(255,107,74,.28); border: none;
+  transition: transform .16s var(--ease-bounce);
+}
+.people-follow-btn:active { transform: scale(.92); }
+.people-follow-btn.following {
+  background: var(--cp-glass); color: var(--ink);
+  border: 1px solid var(--cp-glass-brd); box-shadow: none;
+}
+
+/* Activity feed → glass cards + glass segmented tabs */
+.feed-row {
+  background: rgba(255,255,255,0.60);
+  border: 1px solid var(--cp-glass-brd);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 6px 18px -12px rgba(42,31,20,0.22);
+}
+[data-theme="dark"] .feed-row { background: rgba(40,34,28,0.55); box-shadow: 0 6px 18px -12px rgba(0,0,0,0.6); }
+#feedContent .feed-header {
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  border-radius: 16px; padding: 4px; gap: 4px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.feed-tab-btn {
+  flex: 1; background: transparent; border: none; color: var(--muted);
+  border-radius: 13px; padding: 9px 0;
+  transition: transform .16s var(--ease-bounce), color .15s ease, background .15s ease;
+}
+.feed-tab-btn:active { transform: scale(.96); }
+.feed-tab-btn.active {
+  background: linear-gradient(135deg, var(--coral), var(--amber)); color: #fff;
+  border-color: transparent;
+}
+
+/* ── Messages: glass header / compose / input / bubbles ── */
+.dm-header {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+  border-bottom: 1px solid var(--cp-glass-brd);
+}
+.dm-title { color: var(--ink); }
+.dm-back-btn, .dm-new-btn {
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  color: var(--ink); box-shadow: none;
+  transition: transform .16s var(--ease-bounce), background .15s ease;
+}
+.dm-back-btn:active, .dm-new-btn:active { transform: scale(.86); }
+.dm-thread-main {
+  transition: transform .16s var(--ease-bounce), background-color .15s;
+}
+.dm-thread-main:active { transform: scale(.99); background: var(--cp-glass); }
+.dm-compose {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+  border-top: 1px solid var(--cp-glass-brd);
+  box-shadow: none;
+}
+.dm-input {
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  color: var(--text); box-shadow: none;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.dm-input:focus { border-color: rgba(255,107,74,.45); box-shadow: none; }
+.dm-msg--theirs .dm-bubble {
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.dm-send-btn { box-shadow: 0 4px 14px rgba(255,107,74,.32); }
+
+/* ── Round 7b: motion parity for the social sub-pages + Messages ── */
+
+/* Activity Following/My-Activity → sliding gradient pill (like every other
+   segmented control). The pill provides the highlight, so drop the static
+   active background. */
+#feedContent .feed-header > .seg-pill {
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  border-radius: 13px;
+  box-shadow: 0 3px 10px rgba(255,107,74,.28);
+}
+.feed-tab-btn.active { background: transparent; color: #fff; }
+
+/* Tap ripple: clip the ink on these surfaces */
+.people-row, .feed-row, .dm-thread-main,
+.people-follow-btn, .sub-page-back, .dm-back-btn, .dm-new-btn, .dm-send-btn {
+  position: relative; overflow: hidden;
+}
+/* White ink on the coral/solid buttons, coral ink on the neutral cards */
+.people-follow-btn:not(.following) .ripple-ink,
+.dm-send-btn .ripple-ink { background: rgba(255,255,255,0.5); }
+
+/* (No per-row entrance animation — these lists re-render on search/tab
+   switch, so a keyframe would replay and jank. The sub-page slide-in +
+   ripple + bouncy press are the motion treatment.) */
+
+/* ════════════════════════════════════════════════════════════════
+   DISCOVER + SHARE CARDS — LIQUID GLASS (round 8)
+   Two tiers, deliberately:
+   • REAL backdrop blur only on the small overlays sitting ON photos
+     (deal pills, fav buttons, badges) — that's where blur is visible
+     (it frosts the photo behind it) and only a handful are on-screen.
+   • Frosted-white TRANSLUCENCY (no blur) on the big white list cards
+     (.card-std / .sf-compact / .sf-wide) — over the flat page bg,
+     blur is invisible anyway, and backdrop-filter on hundreds of
+     scrolling cards is exactly the jank we just fixed. Never add it.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── Hero card: amped glass deal pills + fav ── */
+.card-hero-deal {
+  background: rgba(255,255,255,0.22);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  backdrop-filter: blur(20px) saturate(1.8);
+  border: 1px solid rgba(255,255,255,0.32);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35);
+  padding: 6px 12px;
+}
+.card-hero-fav {
+  background: rgba(255,255,255,0.26);
+  -webkit-backdrop-filter: blur(16px) saturate(1.7);
+  backdrop-filter: blur(16px) saturate(1.7);
+  border: 1px solid rgba(255,255,255,0.32);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.3);
+}
+
+
+/* ── Photo badges (🔥 here / 📺 sports) → frosted instead of solid white ── */
+.badge-fire, .badge-sports {
+  background: rgba(255,255,255,0.5);
+  -webkit-backdrop-filter: blur(12px) saturate(1.7);
+  backdrop-filter: blur(12px) saturate(1.7);
+  border: 1px solid rgba(255,255,255,0.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.5);
+}
+
+/* ── Standard cards (the long list) → frosted-white look, NO blur ── */
+.card-std {
+  background: rgba(255,255,255,0.62);
+  border: 1px solid var(--cp-glass-brd);
+  box-shadow: 0 8px 22px -14px rgba(42,31,20,0.25), inset 0 1px 0 rgba(255,255,255,0.55);
+}
+[data-theme="dark"] .card-std {
+  background: rgba(40,34,28,0.55);
+  box-shadow: 0 8px 22px -14px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);
+}
+
+
+[data-theme="dark"] .sf-wide { background: var(--card); }
+
+.sf-wide .sf-actions { background: transparent; }
+
+/* Glassier action chips on the share cards */
+.sf-action-btn:not(.sf-liked):not(.sf-more) {
+  background: var(--cp-glass);
+  border: 1px solid var(--cp-glass-brd);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   LIQUID-GLASS MOTION (round 9) — watery ripple + glass sheen sweep
+   on press. All transform/opacity, one-shot per tap → no scroll cost.
+   ════════════════════════════════════════════════════════════════ */
+
+/* Water droplet: a soft radial bulge instead of a flat ink circle */
+.ripple-ink {
+  background: radial-gradient(circle, rgba(255,255,255,0.55) 0%, rgba(255,107,74,0.30) 38%, rgba(255,107,74,0) 70%) !important;
+  z-index: 4;
+  animation: rippleOut .72s cubic-bezier(.22,.61,.36,1) forwards !important;
+}
+@keyframes rippleOut {
+  0%   { transform: scale(0);   opacity: .95; }
+  100% { transform: scale(3.1); opacity: 0; }
+}
+/* Expanding wave ring (the "ripple") */
+.ripple-wave {
+  position: absolute; border-radius: 50%; pointer-events: none; z-index: 4;
+  transform: scale(.18);
+  border: 2px solid rgba(255,255,255,0.5);
+  box-shadow: 0 0 12px rgba(255,255,255,0.25), inset 0 0 8px rgba(255,255,255,0.2);
+  animation: rippleWave .72s cubic-bezier(.22,.61,.36,1) .05s forwards;
+}
+@keyframes rippleWave {
+  0%   { transform: scale(.18); opacity: .8; }
+  100% { transform: scale(2.7); opacity: 0; }
+}
+
+/* Glass sheen: a diagonal light streak sweeps across the surface */
+.glass-sheen {
+  position: absolute; inset: 0; pointer-events: none; z-index: 5;
+  border-radius: inherit; overflow: hidden;
+}
+.glass-sheen::after {
+  content: ''; position: absolute; top: -30%; bottom: -30%; left: 0; width: 38%;
+  background: linear-gradient(100deg, transparent 0%, rgba(255,255,255,0.18) 35%, rgba(255,255,255,0.6) 50%, rgba(255,255,255,0.18) 65%, transparent 100%);
+  transform: translateX(-180%) skewX(-14deg);
+  animation: sheenSweep .62s cubic-bezier(.4,0,.2,1) forwards;
+}
+@keyframes sheenSweep { to { transform: translateX(360%) skewX(-14deg); } }
+
+/* The cards now host ripple/sheen spans — make sure they clip + position. */
+.card-hero,
+.card-std,
+.sf-hero,
+.sf-wide {
+  position: relative; overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ripple-wave, .glass-sheen { animation: none; display: none; }
+}
+
+
+/* ── Share tab (Following/Public/Trending) → glassier control (round 11) ── */
+.social-sub-tabs-inner {
+  background: var(--cp-glass);
+  border: 1px solid var(--cp-glass-brd);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+  box-shadow: 0 4px 16px -8px rgba(42,31,20,0.18), inset 0 1px 0 rgba(255,255,255,0.4);
+}
+[data-theme="dark"] .social-sub-tabs-inner {
+  box-shadow: 0 4px 16px -8px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+}
+/* The sliding active-tab capsule → frosted liquid glass with a top glint */
+.social-sub-tabs-inner > .seg-pill {
+  background: rgba(255,255,255,0.62);
+  border: 1px solid rgba(255,255,255,0.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 3px 10px rgba(42,31,20,0.12);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5);
+  backdrop-filter: blur(10px) saturate(1.5);
+}
+[data-theme="dark"] .social-sub-tabs-inner > .seg-pill {
+  background: rgba(255,255,255,0.13);
+  border-color: rgba(255,255,255,0.16);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 3px 10px rgba(0,0,0,0.3);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   SOCIAL FEED round 13 — no card press-down (keep ripple/sheen glimmer),
+   double-tap-to-like surface, and glassy/smooth action icons.
+   Appended last so these override the earlier clay press + flat pills.
+   ════════════════════════════════════════════════════════════════ */
+
+/* (1) Cards no longer "press down" — the reward is the slow modal slide
+   + the ripple/sheen glimmer (JS-spawned spans, untouched). Scale removed
+   for the social feed surfaces only; Discover cards keep their press. */
+.sf-hero:active, .sf-editorial:active, .sf-wide:active {
+  transform: none;
+}
+.sf-wide:active { background: var(--bg2); }      /* subtle tap tint stays */
+.sf-wide { position: relative; }                  /* anchor the double-tap heart */
+
+/* (2) Glassy action icons — frosted pills, icon-forward, springy press.
+   Replaces the flat coral-bordered pills. NOTE: NO backdrop-filter — there are
+   4 of these per post × a full feed = hundreds of buttons, and a blur on each
+   crashed the iOS WKWebView (the documented "never blur long-list elements"
+   rule). The action bar sits on a solid card strip, so a translucent fill +
+   inset highlight reads identically to frosted glass at zero GPU cost. */
+.sf-actions { gap: 8px; padding: 9px 12px 12px; }
+.sf-action-btn {
+  background: var(--cp-glass);
+  border: 1px solid var(--cp-glass-brd);
+  color: var(--text);
+  font-size: 12.5px; font-weight: 700;
+  padding: 8px 13px; border-radius: var(--r-pill);
+  box-shadow: 0 3px 10px -6px rgba(42,31,20,0.35),
+              inset 0 1px 0 rgba(255,255,255,0.45);
+  transition: transform .2s var(--ease-bounce, cubic-bezier(.34,1.46,.5,1)),
+              background .2s ease, color .2s ease, box-shadow .2s ease;
+}
+.sf-action-btn svg { width: 20px; height: 20px; stroke-width: 2; }
+.sf-action-btn span { font-size: 12px; opacity: .85; }
+.sf-action-btn:active { transform: scale(.86); }
+
+/* Liked → soft red glass */
+.sf-action-btn.sf-liked {
+  color: #FF3B30;
+  background: linear-gradient(135deg, rgba(255,59,48,0.16), rgba(255,107,74,0.10));
+  border-color: rgba(255,59,48,0.28);
+  box-shadow: 0 3px 12px -6px rgba(255,59,48,0.5),
+              inset 0 1px 0 rgba(255,255,255,0.4);
+}
+/* Saved → coral glass */
+.sf-action-btn.sf-saved {
+  color: var(--coral);
+  background: linear-gradient(135deg, rgba(255,107,74,0.16), rgba(255,180,55,0.10));
+  border-color: rgba(255,107,74,0.3);
+}
+/* The "···" more button stays minimal — no glass, pushed to the right */
+.sf-action-btn.sf-more {
+  margin-left: auto;
+  background: none; border: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: none; color: var(--muted);
+  font-size: 18px; letter-spacing: 1px; padding: 6px 10px;
+}
+.sf-action-btn.sf-more:active { transform: scale(.86); }
+
+[data-theme="dark"] .sf-action-btn {
+  box-shadow: 0 3px 10px -6px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.08);
+}
+
+/* ══════════════════════════════════════════════════════════
+   "HAPPENING NOW" — live happy-hour filter button + countdown badges
+   Self-contained block (component-scoped selectors only, safe past the
+   desktop media blocks). Button toggles state.happeningNow; cards show a
+   live countdown badge whenever their happy hour is currently active.
+   ══════════════════════════════════════════════════════════ */
+.happening-toggle{
+  flex:1;background:var(--card);border:1px solid rgba(255,107,74,0.28);
+  border-radius:var(--r-lg);color:var(--text);font-family:'DM Sans',sans-serif;
+  font-size:13px;font-weight:700;padding:10px 12px;cursor:pointer;min-height:var(--tap);
+  display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;
+  flex-shrink:0;box-shadow:var(--clay-sm);
+  transition:background .2s,color .2s,transform .15s,box-shadow .2s,border-color .2s;
+}
+.happening-toggle .ht-ic{flex-shrink:0}
+.happening-toggle .ht-label{overflow:hidden;text-overflow:ellipsis}
+.happening-toggle:active{transform:scale(.96);box-shadow:var(--clay-pressed)}
+.happening-toggle.active{
+  background:linear-gradient(135deg,var(--coral),var(--amber));
+  color:#fff;border-color:transparent;box-shadow:0 6px 18px -8px rgba(255,107,74,0.6);
+}
+.happening-toggle.active .happening-dot{background:#fff;box-shadow:0 0 0 0 rgba(255,255,255,0.7)}
+.happening-dot{
+  width:8px;height:8px;border-radius:50%;background:#22c55e;flex-shrink:0;position:relative;
+}
+/* The pulse is a compositor-only ring (transform + opacity on a pseudo-element).
+   It used to animate box-shadow — a main-thread paint 60×/s on every dot,
+   including the one inside the CLOSED filter panel and one per card in
+   "Happening now". Per-card badge dots (.hh-badge-dot) stay STATIC — dozens
+   can be live at once and the countdown text already says "now"; only the two
+   singleton dots (filter toggle, feed header) get the ring. */
+.happening-dot::after,.hh-live-dot::after{
+  content:'';position:absolute;inset:0;border-radius:50%;background:inherit;opacity:.55;
+  animation:hhRing 2s ease-out infinite;pointer-events:none;
+}
+@keyframes hhRing{0%{transform:scale(1);opacity:.55}70%,100%{transform:scale(2.7);opacity:0}}
+@media (prefers-reduced-motion:reduce){.happening-dot::after,.hh-live-dot::after{animation:none;opacity:0}}
+
+/* Live countdown badge on cards */
+.hh-badge{
+  display:inline-flex;align-items:center;gap:5px;align-self:flex-start;
+  margin:3px 0 5px;padding:3px 9px;border-radius:var(--r-pill);
+  font-size:11.5px;font-weight:700;line-height:1;letter-spacing:.1px;
+  color:#15803d;background:rgba(34,197,94,0.13);border:1px solid rgba(34,197,94,0.28);
+}
+.hh-badge .hh-badge-ic{flex-shrink:0;opacity:.9}
+.hh-badge-dot{
+  width:6px;height:6px;border-radius:50%;background:#22c55e;flex-shrink:0;position:relative;
+}
+.hh-badge--soon{color:#b45309;background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.35)}
+.hh-badge--soon .hh-badge-dot{background:#f59e0b}
+.hh-badge--ended{color:var(--muted);background:var(--bg2);border-color:transparent}
+.hh-badge--ended .hh-badge-dot{background:var(--muted)}
+/* On photo hero cards the badge sits on the dark overlay — lift contrast */
+.card-hero .hh-badge{
+  color:#bbf7d0;background:rgba(34,197,94,0.22);border-color:rgba(255,255,255,0.18);
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+.card-hero .hh-badge--soon{color:#fde68a;background:rgba(245,158,11,0.28)}
+
+/* Live header for the "Happening now" feed */
+.feed-label--live{display:flex;align-items:center;gap:8px}
+.hh-live-dot{
+  width:9px;height:9px;border-radius:50%;background:#22c55e;flex-shrink:0;position:relative;
+}
+
+[data-theme="dark"] .hh-badge{color:#86efac;background:rgba(34,197,94,0.15);border-color:rgba(34,197,94,0.3)}
+[data-theme="dark"] .hh-badge--soon{color:#fcd34d;background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.32)}
+[data-theme="dark"] .happening-toggle{border-color:rgba(255,107,74,0.35)}
+
+@media (prefers-reduced-motion:reduce){
+  .happening-dot,.hh-badge-dot,.hh-live-dot{animation:none}
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   COMMENTS SHEET (redesigned + de-lagged)
+   Appended last so it wins over the later generic `.overlay` blur rule.
+   The comments overlay uses a lighter scrim + faster slide than the global
+   .sheet — the global backdrop-filter blur(20px) + .66s slide felt sluggish
+   over the image-heavy feed. Also reused by the post-detail sheet.
+   ═══════════════════════════════════════════════════════════════ */
+.overlay--comments {
+  background: rgba(10,6,2,0.5);
+  -webkit-backdrop-filter: blur(7px) saturate(1.1);
+  backdrop-filter: blur(7px) saturate(1.1);
+  transition: opacity .28s ease, visibility 0s .32s;
+}
+.overlay--comments.open {
+  transition: opacity .28s ease, visibility 0s 0s;
+}
+[data-theme="dark"] .overlay--comments { background: rgba(0,0,0,0.62); }
+
+.sheet--comments {
+  transition: transform .4s cubic-bezier(.22,1,.36,1);
+  padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column;
+}
+.sheet--comments .sheet-handle { margin-bottom: 8px; }
+
+.cmts-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 2px 2px 12px; flex-shrink: 0;
+}
+.cmts-title {
+  font-family: 'Cabinet Grotesk', sans-serif;
+  font-weight: 800; font-size: 19px; color: var(--ink);
+}
+.cmts-count {
+  font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 700;
+  color: var(--muted); background: var(--bg2);
+  min-width: 20px; text-align: center; padding: 2px 8px; border-radius: 20px;
+}
+.cmts-count:empty { display: none; }
+
+.cmts-list {
+  flex: 1 1 auto; min-height: 80px; overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 2px 0 6px;
+}
+.cmt-row { display: flex; gap: 10px; align-items: flex-start; animation: cmtIn .26s ease both; }
+@keyframes cmtIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.cmt-avatar {
+  width: 34px; height: 34px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg2); font-size: 17px;
+}
+.cmt-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.cmt-main { flex: 1; min-width: 0; }
+.cmt-bubble {
+  background: var(--bg2); border-radius: 4px 16px 16px 16px;
+  padding: 8px 12px;
+}
+.cmt-author { font-weight: 700; font-size: 13px; color: var(--ink); margin-right: 6px; }
+.cmt-text { font-size: 14px; color: var(--text); line-height: 1.45; word-break: break-word; }
+.cmt-time { display: block; font-size: 11px; color: var(--muted); margin: 4px 0 0 12px; }
+
+.cmts-empty { text-align: center; padding: 28px 0 36px; color: var(--muted); }
+.cmts-empty-emoji { font-size: 32px; margin-bottom: 8px; }
+.cmts-empty-title { font-weight: 700; font-size: 15px; color: var(--text); }
+.cmts-empty-sub { font-size: 13px; margin-top: 2px; }
+
+.cmts-loading { display: flex; flex-direction: column; gap: 16px; padding: 6px 0; }
+.cmt-skel { display: flex; gap: 10px; align-items: flex-start; }
+.cmt-skel-av { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; background: var(--bg2); }
+.cmt-skel-lines { flex: 1; display: flex; flex-direction: column; gap: 7px; padding-top: 4px; }
+.cmt-skel-line { height: 11px; border-radius: 6px; background: var(--bg2); width: 75%; }
+.cmt-skel-line.short { width: 45%; }
+.cmts-loading .cmt-skel-av, .cmts-loading .cmt-skel-line { animation: cmtShimmer 1.2s ease-in-out infinite; }
+@keyframes cmtShimmer { 0%,100% { opacity: .5; } 50% { opacity: 1; } }
+
+.cmts-compose {
+  display: flex; gap: 8px; align-items: center; flex-shrink: 0;
+  padding-top: 12px; margin-top: 4px; border-top: 1px solid var(--border);
+}
+.cmts-compose-av {
+  width: 32px; height: 32px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; background: var(--bg2); font-size: 16px;
+}
+.cmts-compose-av img { width: 100%; height: 100%; object-fit: cover; }
+.cmts-input {
+  flex: 1; min-width: 0; height: 42px; border-radius: 21px;
+  border: 1px solid var(--border2); background: var(--bg2);
+  padding: 0 16px; font-size: 14px; color: var(--text);
+  font-family: 'DM Sans', sans-serif; outline: none;
+  transition: border-color .15s, background .15s;
+}
+.cmts-input:focus { border-color: var(--coral); background: var(--card); }
+.cmts-input::placeholder { color: var(--muted); }
+.cmts-send {
+  width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  color: #fff; border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 12px rgba(255,107,74,0.28);
+  transition: transform .12s;
+}
+.cmts-send:active { transform: scale(.88); }
+.cmts-signin { text-align: center; color: var(--muted); font-size: 13px; padding: 14px 0 6px; flex-shrink: 0; }
+
+/* Post-detail sheet: the post card sits above its comments. Strip the card's
+   own page margins so it reads as part of the sheet. */
+.post-detail-card { margin: 0 -16px 4px; }
+.post-detail-card .sf-wide { margin: 0; border-radius: 0; box-shadow: none; }
+
+@media (prefers-reduced-motion:reduce){
+  .cmt-row { animation: none; }
+  .cmts-loading .cmt-skel-av, .cmts-loading .cmt-skel-line { animation: none; }
+  .sheet--comments { transition: transform .2s ease; }
+}
+
+/* ══════════════════════════════════════════════════════════
+   NIGHT PLANNER — "Plan my night out" CTA + builder sheet.
+   Appended last so it wins over earlier generic .overlay/.sheet rules.
+   ══════════════════════════════════════════════════════════ */
+.plan-night-cta {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  margin: 10px 0 2px; padding: 12px 14px; border: none; cursor: pointer;
+  border-radius: 18px; text-align: left;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  color: #fff; box-shadow: 0 8px 22px rgba(255,107,74,0.28);
+  transition: transform .16s var(--ease-bounce, cubic-bezier(.34,1.5,.5,1)), box-shadow .2s;
+}
+.plan-night-cta:active { transform: scale(.975); }
+.plan-night-cta .pnc-emoji { font-size: 22px; line-height: 1; flex: 0 0 auto; }
+.plan-night-cta .pnc-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.plan-night-cta .pnc-title { font-weight: 800; font-size: 15px; letter-spacing: -0.2px; }
+.plan-night-cta .pnc-sub { font-weight: 500; font-size: 12px; opacity: 0.92; }
+.plan-night-cta .pnc-go { font-size: 24px; font-weight: 700; opacity: 0.85; flex: 0 0 auto; }
+
+
+/* Stack below the venue modal (z-index 700) so tapping a stop opens it on top. */
+#nightPlannerOverlay { z-index: 690; }
+#nightPlannerSheet { display: flex; flex-direction: column; max-height: 88vh; padding-bottom: 0; }
+
+.np-head { padding: 4px 4px 12px; }
+.np-title { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 800; font-size: 22px; color: var(--text); letter-spacing: -0.4px; }
+.np-sub { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+
+.np-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1 1 auto; padding: 2px 2px 8px; }
+.np-section { margin-bottom: 18px; }
+.np-label { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 9px; }
+.np-label .np-hint { font-weight: 500; color: var(--muted); font-size: 12px; }
+.np-empty { font-size: 13px; color: var(--muted); }
+
+.np-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.np-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 13px; border-radius: 14px; cursor: pointer;
+  font-size: 13px; font-weight: 600; color: var(--text);
+  background: var(--card); border: 1.5px solid var(--border2, rgba(28,38,56,0.07));
+  transition: transform .14s var(--ease-bounce, cubic-bezier(.34,1.5,.5,1)), background .15s, border-color .15s, color .15s;
+}
+.np-chip:active { transform: scale(.93); }
+.np-chip.active { background: linear-gradient(135deg, var(--coral), var(--amber)); border-color: transparent; color: #fff; }
+.np-chip .np-chip-emoji { font-size: 15px; }
+.np-chip .np-chip-n { font-size: 11px; font-weight: 700; opacity: 0.55; }
+.np-chip.active .np-chip-n { opacity: 0.85; }
+
+.np-segs { display: flex; gap: 8px; }
+.np-seg {
+  flex: 1 1 0; padding: 11px 0; border-radius: 13px; cursor: pointer;
+  font-size: 14px; font-weight: 700; color: var(--text);
+  background: var(--card); border: 1.5px solid var(--border2, rgba(28,38,56,0.07));
+  transition: transform .14s var(--ease-bounce, cubic-bezier(.34,1.5,.5,1)), background .15s, color .15s;
+}
+.np-seg:active { transform: scale(.95); }
+.np-seg.active { background: linear-gradient(135deg, var(--coral), var(--amber)); border-color: transparent; color: #fff; }
+
+.np-foot { padding: 12px 2px calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--card); }
+.np-build-btn {
+  width: 100%; padding: 15px; border: none; border-radius: 16px; cursor: pointer;
+  font-size: 16px; font-weight: 800; color: #fff; letter-spacing: -0.2px;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  box-shadow: 0 8px 22px rgba(255,107,74,0.3);
+  transition: transform .16s var(--ease-bounce, cubic-bezier(.34,1.5,.5,1));
+}
+.np-build-btn:active { transform: scale(.98); }
+.np-build-btn--ghost { background: var(--bg2); color: var(--text); box-shadow: none; }
+
+.np-foot--results { display: flex; flex-direction: column; gap: 10px; }
+.np-foot-row { display: flex; gap: 8px; }
+.np-pill-btn {
+  flex: 1 1 0; padding: 11px 0; border-radius: 13px; cursor: pointer;
+  font-size: 13px; font-weight: 700; color: var(--text);
+  background: var(--bg2); border: none;
+  transition: transform .14s var(--ease-bounce, cubic-bezier(.34,1.5,.5,1));
+}
+.np-pill-btn:active { transform: scale(.95); }
+
+/* Itinerary stops */
+.np-results { padding-top: 2px; }
+.np-stop { display: flex; align-items: stretch; gap: 10px; cursor: pointer; }
+.np-stop-num {
+  flex: 0 0 auto; width: 26px; display: flex; align-items: center; justify-content: center;
+  font-family: 'Cabinet Grotesk', sans-serif; font-weight: 800; font-size: 17px; color: var(--coral);
+}
+.np-stop-card {
+  flex: 1 1 auto; display: flex; align-items: center; gap: 11px; min-width: 0;
+  background: var(--card); border-radius: 16px; padding: 9px; margin: 2px 0;
+  border: 1.5px solid var(--border2, rgba(28,38,56,0.07));
+  transition: transform .14s var(--ease-bounce, cubic-bezier(.34,1.5,.5,1));
+}
+.np-stop:active .np-stop-card { transform: scale(.98); }
+.np-stop-photo {
+  flex: 0 0 auto; width: 54px; height: 54px; border-radius: 12px; background-size: cover; background-position: center;
+  background-color: var(--bg2);
+}
+.np-stop-photo--none { display: flex; align-items: center; justify-content: center; font-size: 22px; }
+.np-stop-body { flex: 1 1 auto; min-width: 0; }
+.np-stop-name { font-weight: 800; font-size: 15px; color: var(--text); letter-spacing: -0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-stop-meta { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-stop-deal { font-size: 12px; color: var(--coral); font-weight: 600; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-stop-go { flex: 0 0 auto; font-size: 22px; color: var(--muted); font-weight: 700; padding-right: 4px; }
+.np-leg { font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 0 4px 36px; }
+
+[data-theme="dark"] .np-chip, [data-theme="dark"] .np-seg, [data-theme="dark"] .np-stop-card { background: var(--bg2); border-color: rgba(255,255,255,0.08); }
+[data-theme="dark"] .np-pill-btn { background: rgba(255,255,255,0.07); }
+
+/* ═══════════════════════════════════════════════════════════════
+   COMPOSER v2 — liquid-glass redesign (2026-07-16)
+   Glass cards, SVG icons (no emoji), IG/FB-style "Add to your post"
+   rows, iOS-style Story switch, custom-venue "Add" row in the picker.
+   Appended last so it overrides the earlier .cp-* rules.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Glass cards — the composer is a single static screen (not a long list),
+   so a couple of real backdrop-filter surfaces are safe here. */
+.cp-card {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  border: 1px solid var(--cp-glass-brd);
+  border-radius: 22px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 8px 28px rgba(42,31,20,0.06);
+  margin: 0 0 14px;
+  overflow: hidden;
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .cp-card { background: var(--card); }
+}
+[data-theme="dark"] .cp-card {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), 0 8px 28px rgba(0,0,0,0.35);
+}
+
+/* Write card: author row + caption + idea chips live on one surface */
+.cp-card--write { padding: 16px 16px 12px; }
+.cp-card--write .cp-postingas { margin: 0 0 6px; padding: 0; background: none; border: none; }
+.cp-card--write .cp-body,
+.cp-card--write .cp-body--big {
+  background: transparent; border: none; box-shadow: none; padding: 10px 2px 4px;
+  min-height: 128px; font-size: 17px; line-height: 1.45; border-radius: 0;
+}
+.cp-card--write .cp-body:focus { outline: none; }
+
+/* Avatar gets the coral→amber gradient ring (same trick as the profile) */
+.cp-postingas-avatar {
+  background:
+    linear-gradient(var(--card), var(--card)) content-box,
+    linear-gradient(135deg, var(--coral), var(--amber)) border-box;
+  padding: 2px; border: 2px solid transparent !important; border-radius: 50%;
+}
+
+/* Idea chips: glass pills with SVG icons */
+.cp-ideas { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px 0 6px; margin: 0; }
+.cp-ideas::-webkit-scrollbar { display: none; }
+.cp-idea {
+  display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
+  background: var(--cp-glass); border: 1px solid var(--cp-glass-brd);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35);
+  border-radius: 999px; padding: 8px 13px;
+  font-size: 13px; font-weight: 600; color: var(--text);
+  position: relative; overflow: hidden;
+  transition: transform .16s var(--ease-bounce, ease);
+}
+.cp-idea:active { transform: scale(.94); }
+.cp-idea .icn { color: var(--coral); flex: 0 0 auto; }
+[data-theme="dark"] .cp-idea { box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); }
+
+/* Photo tile: glass card + gradient icon disc (replaces the dashed box + emoji) */
+.cp-photo-pick {
+  background: var(--cp-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px dashed var(--cp-glass-brd);
+  border-radius: 20px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35);
+}
+.cp-photo-pick-icon {
+  display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; flex: 0 0 auto; border-radius: 14px;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  color: #fff; font-size: 0;
+  box-shadow: 0 4px 12px rgba(255,107,74,0.35), inset 0 1px 0 rgba(255,255,255,0.35);
+}
+.cp-photo-pick-icon .icn { display: block; }
+
+/* "Add to your post" — full-width list rows inside one glass card */
+.cp-rows { padding: 4px 6px; }
+.cp-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  background: none; border: none; text-align: left;
+  padding: 12px 10px; position: relative; overflow: hidden;
+  color: var(--text); border-radius: 14px;
+  transition: transform .16s var(--ease-bounce, ease);
+}
+.cp-row:active { transform: scale(.98); }
+.cp-row + .cp-row::before {
+  content: ''; position: absolute; left: 56px; right: 10px; top: 0; height: 1px;
+  background: var(--cp-glass-brd);
+}
+.cp-row-ic {
+  display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; flex: 0 0 auto; border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.4);
+}
+[data-theme="dark"] .cp-row-ic { box-shadow: inset 0 1px 0 rgba(255,255,255,0.08); }
+.cp-row-ic--pin    { background: rgba(255,107,74,0.14); color: var(--coral); }
+.cp-row-ic--people { background: rgba(59,130,246,0.13); color: #3B82F6; }
+.cp-row-ic--globe  { background: rgba(16,150,90,0.12);  color: #10965A; }
+.cp-row-ic--story  { background: rgba(147,80,220,0.12); color: #9350DC; }
+[data-theme="dark"] .cp-row-ic--pin    { background: rgba(255,107,74,0.20); }
+[data-theme="dark"] .cp-row-ic--people { background: rgba(59,130,246,0.22); color: #7EB0FA; }
+[data-theme="dark"] .cp-row-ic--globe  { background: rgba(16,150,90,0.22);  color: #4ADE97; }
+[data-theme="dark"] .cp-row-ic--story  { background: rgba(147,80,220,0.24); color: #C08BF5; }
+.cp-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cp-row-label { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.cp-row-value {
+  font-size: 12.5px; font-weight: 600; color: var(--muted);
+  display: flex; align-items: center; gap: 6px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cp-row--set .cp-row-value { color: var(--coral); }
+.cp-row-end { color: var(--muted); flex: 0 0 auto; display: flex; opacity: .7; }
+.cp-row-badge {
+  flex: 0 0 auto; font-size: 10px; font-weight: 800; letter-spacing: .06em;
+  text-transform: uppercase; color: #fff; padding: 2px 7px; border-radius: 999px;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+}
+
+/* iOS-style switch for Story */
+.cp-switch {
+  flex: 0 0 auto; width: 46px; height: 28px; border-radius: 999px;
+  background: var(--cp-glass-brd); position: relative;
+  transition: background .22s ease;
+  box-shadow: inset 0 1px 3px rgba(42,31,20,0.12);
+}
+.cp-switch-knob {
+  position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 6px rgba(42,31,20,0.25);
+  transition: transform .22s var(--ease-bounce, ease);
+}
+.cp-switch.on { background: linear-gradient(135deg, var(--coral), var(--amber)); }
+.cp-switch.on .cp-switch-knob { transform: translateX(18px); }
+[data-theme="dark"] .cp-switch { background: rgba(255,255,255,0.14); }
+[data-theme="dark"] .cp-switch.on { background: linear-gradient(135deg, var(--coral), var(--amber)); }
+
+/* Venue picker: SVG pin tint + gradient "Add" row for places not on Spotd yet */
+.cp-pick-row-icon { color: var(--coral); }
+.cp-pick-row-icon--add {
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(255,107,74,0.35);
+}
+.cp-pick-row--add .cp-pick-row-name { color: var(--coral); }
+
+/* Frosted header/post bar get a touch more glass depth */
+.cp-header--full, .cp-post-bar {
+  -webkit-backdrop-filter: blur(26px) saturate(1.6);
+  backdrop-filter: blur(26px) saturate(1.6);
+}
+.cp-iconbtn { display: flex; align-items: center; justify-content: center; }
+.cp-pick-search-icon { display: flex; align-items: center; }
+
+/* ═══════════════════════════════════════════════════════════════════
+   iOS AUDIT PASS — 2026-09-16 (docs: spotd-ios-audit-2026-09-15)
+   Appended last on purpose so these win over the earlier rules.
+
+   DESIGN TOKENS (locked — future sessions: reuse, don't drift)
+   • Section label ..... DM Mono 10px · uppercase · .08em tracking · var(--muted)  → .modal-section-label
+   • Sheet header ...... Cabinet Grotesk 17px/800 + 32px ✕ top-right             → .sheet-title / .sheet-close
+   • Primary CTA ....... full-width coral→amber gradient pill · 13px v-pad · 12px radius
+   • Secondary action .. 44px outlined-glass circle                              → .modal-action-icon
+   • Card meta ......... DM Sans 12px var(--muted) · "·" separators via filter(Boolean).join(' · ')
+   • Hero scrim ........ rgba(20,15,8,0) 0% → .35 40% → .85 100%
+   ═══════════════════════════════════════════════════════════════════ */
