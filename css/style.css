@@ -9398,3 +9398,14 @@ img.np-stop-photo { object-fit: cover; display: block; }
 .card-hero-hero{padding-right:92px;margin-bottom:6px}
 .card-hero .card-deal-ends{color:rgba(247,241,230,.6);font-size:14px}
 .card-hero-name.card-hero-name--second{font-size:18px;line-height:1.2;padding-right:0;margin:4px 0 10px;color:rgba(247,241,230,.88)}
+
+/* ═══════════════════════════════════════════════════════
+   OVERHAUL ITEM 2 — "Tonight" home rows (2026-12-08)
+   ═══════════════════════════════════════════════════════ */
+.home-row{display:contents}
+.home-row-label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.home-row-sub{opacity:.7;text-transform:none;letter-spacing:0;font-weight:500}
+.home-row-empty{grid-column:1/-1;margin:0 4px 10px;padding:14px 16px;border-radius:var(--r-card);background:var(--card);border:1px dashed var(--ink-12);font-size:13.5px;line-height:1.45;color:var(--text)}
+.home-row-cta{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--coral);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.home-row-cta:disabled{opacity:.6;cursor:default}
+.home-row-more{grid-column:1/-1;justify-self:start;margin:2px 4px 14px;background:none;border:0;padding:8px 2px;min-height:var(--tap);font-family:'DM Sans',sans-serif;font-size:13.5px;font-weight:700;color:var(--coral);cursor:pointer}
