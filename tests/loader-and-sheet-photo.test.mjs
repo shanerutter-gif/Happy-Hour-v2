@@ -39,8 +39,9 @@ check('check-in CTA centred, 16px radius, 15px like Directions',
 check('check-in CTA icon matches Directions icon size', /\.vs-ctas \.modal-checkin-cta \.icn\{width:18px;height:18px/.test(css));
 
 // ── Cache ──
-check('style.css cache bumped', /css\/style\.css\?v=20261208h/.test(html));
-check('app.js cache bumped', /js\/app\.js\?v=20261208h/.test(html));
+const ver = f => (html.match(new RegExp(f.replace('.', '\\.') + '\\?v=(\\d{8}[a-z])')) || [])[1] || '';
+check('style.css cache bumped', ver('style.css') >= '20261208h');
+check('app.js cache bumped', ver('app.js') >= '20261208h');
 
 console.log(`loader-and-sheet-photo: ${pass} passed, ${fail} failed`);
 if (fail) { failures.forEach(f => console.log('  ✗ ' + f)); process.exit(1); }
