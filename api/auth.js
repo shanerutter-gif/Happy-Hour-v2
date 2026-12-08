@@ -41,6 +41,33 @@ export default async function handler(req) {
     }
   }
 
+  // Email sign-in code (onboarding account step). otp_send asks GoTrue to
+  // email a one-time code (creating the account on first use); otp_verify
+  // trades email + code for a session. The email body is the project's
+  // Magic Link template: it must include {{ .Token }} for the 6-digit code
+  // (the link in it signs in too). Answers are passed through unchanged.
+  if (mode === 'otp_send' || mode === 'otp_verify') {
+    const code = String(body.code || '').replace(/\D/g, '');
+    if (mode === 'otp_verify' && code.length < 6) {
+      return new Response(JSON.stringify({ error: 'Enter the 6-digit code' }), { status: 400, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    }
+    const url = mode === 'otp_send' ? `${supabaseUrl}/auth/v1/otp` : `${supabaseUrl}/auth/v1/verify`;
+    const payload = mode === 'otp_send'
+      ? { email, create_user: true, data: name ? { full_name: name } : undefined }
+      : { type: 'email', email, token: code };
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      return new Response(JSON.stringify(data), { status: res.status, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    } catch (e) {
+      return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    }
+  }
+
   if (!password) return new Response(JSON.stringify({ error: 'Missing fields' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
 
   const endpoint = mode === 'signup'

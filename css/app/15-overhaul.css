@@ -918,34 +918,32 @@ body.has-app-banner .cc-bubble { bottom: calc(var(--nav-clear) + 100px); }
    onboarding <style> in index.html (it loads after this file).
    ════════════════════════════════════════════════════════════════════════ */
 
-/* ── (a) Opener: a glass panel over the live Tonight feed ── */
-#onboardingOverlay.ob-overlay--live {
-  background: linear-gradient(to bottom, transparent 0%, transparent 30%, var(--scrim) 100%);
-}
-#onboardingOverlay.ob-overlay--live .ob-dots { opacity: 0; }
-#onboardingOverlay .ob-dots { transition: opacity var(--motion) var(--ease-out); }
-#onboardingOverlay .ob-screen--opener { overflow: hidden; }
+/* ── (a) Opener: a full-viewport takeover (hotfix 2026-12-08) ──
+   It used to be a glass panel floating over the live app, and the app's
+   header, List/Map and Filters showed around it — it read as broken. Now the
+   overlay's own opaque background covers everything (safe areas included)
+   and the opener is a standalone, scrollable screen. The live data still
+   loads behind it; it shows only through the real-deal rows. */
 #onboardingOverlay .ob-opener-panel {
-  position: absolute; left: 0; right: 0; bottom: 0;
-  min-height: 0; max-height: 92vh; max-height: 92dvh; overflow-y: auto;
-  justify-content: flex-start;
-  padding: var(--space-5) var(--space-5) calc(env(safe-area-inset-bottom, 0px) + var(--space-3));
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
-  background: var(--glass-fill-strong);
-  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  border-top: 1px solid var(--glass-border);
-  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  justify-content: center;
+  padding-top: calc(env(safe-area-inset-top, 0px) + var(--space-8));
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-5));
 }
-#onboardingOverlay .ob-opener-panel .ob-glow { display: none; }
-/* The live app header behind already shows the logo */
-#onboardingOverlay .ob-opener-panel .ob-logo-wrap { display: none; }
-#onboardingOverlay .ob-opener-panel .ob-entry-title { font-size: clamp(30px, 8vw, 40px); letter-spacing: -1.5px; margin-bottom: var(--space-2); }
-#onboardingOverlay .ob-opener-panel .ob-entry-sub { font-size: 13px; line-height: 1.45; margin-bottom: var(--space-3); }
+#onboardingOverlay .ob-opener-panel .ob-logo-wrap { margin-bottom: var(--space-4); }
+#onboardingOverlay .ob-opener-panel .ob-logo { height: 36px; }
+#onboardingOverlay .ob-opener-panel .ob-entry-title { font-size: clamp(34px, 9vw, 52px); letter-spacing: -1.5px; margin-bottom: var(--space-2); }
+#onboardingOverlay .ob-opener-panel .ob-entry-sub { font-size: 14px; line-height: 1.45; margin-bottom: var(--space-4); }
+#onboardingOverlay .ob-opener-panel .ob-live-pill { margin-bottom: var(--space-4); }
 #onboardingOverlay .ob-opener-panel .ob-btn-primary { min-height: 52px; }
 #onboardingOverlay .ob-opener-panel .ob-btn-ghost { padding-top: var(--space-2); padding-bottom: var(--space-2); }
 #onboardingOverlay .ob-opener-panel .ob-btn-venue { margin-top: var(--space-1); }
-#onboardingOverlay .ob-opener-panel .ob-live-pill { margin-bottom: var(--space-3); }
-#onboardingOverlay .ob-opener-panel .ob-entry-actions { margin-top: var(--space-1); }
+/* The real-deal rows sit on one glass card (the opener's only glass surface) */
+#onboardingOverlay .ob-live-deals.ob-ld--ready {
+  padding: var(--space-3); border-radius: var(--r-lg);
+  background: var(--glass-fill-strong); border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
 
 .ob-live-deals { width: 100%; text-align: left; margin: 0 0 var(--space-4); }
 .ob-live-deals:empty, .ob-live-deals.ob-ld--empty { display: none; }
@@ -1059,3 +1057,33 @@ body.has-app-banner .cc-bubble { bottom: calc(var(--nav-clear) + 100px); }
 @media (prefers-reduced-motion: reduce) {
   .ob-ld-skel { animation: none; }
 }
+
+/* ── P0-2: account step (hotfix 2026-12-08) ── */
+.ob-acct { width: 100%; display: flex; flex-direction: column; align-items: center; margin: auto 0; }
+.ob-acct-card {
+  width: 100%; display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3); margin-bottom: var(--space-2);
+  border-radius: var(--r-lg); border: 1px solid var(--glass-border);
+  background: var(--glass-tint); box-shadow: var(--glass-highlight);
+}
+.ob-acct-card .ob-btn-apple, .ob-acct-card .ob-btn-google { border-radius: var(--r-pill); }
+.ob-acct-email-btn {
+  height: 48px; border-radius: var(--r-pill); border: 1.5px solid var(--ink-18);
+  background: transparent; color: var(--ink); font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 700; cursor: pointer;
+  transition: scale var(--motion-fast) var(--ease-out);
+}
+.ob-acct-email { display: flex; flex-direction: column; gap: var(--space-2); text-align: left; }
+.ob-acct-email[hidden], #obAcctCodeRow[hidden] { display: none; }
+.ob-acct-go {
+  flex-shrink: 0; padding: 0 var(--space-4); border: 0; border-radius: var(--r-pill);
+  background: var(--coral); color: var(--on-accent); font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer;
+  transition: scale var(--motion-fast) var(--ease-out);
+}
+.ob-acct-go:disabled, #obLocAllowBtn:disabled, #obAlertsBtn:disabled { opacity: .7; }
+.ob-acct-msg { min-height: 1em; margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.ob-acct-msg--err { color: var(--coral); }
+.ob-acct-alt { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.ob-acct-notnow { margin-top: var(--space-1); }
+
+/* Guests have a tab bar now: a person icon in the profile slot */
+.bn-avatar--guest { background: var(--ink-06); color: var(--ink); }

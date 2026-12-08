@@ -13,7 +13,7 @@ const OB_KEY = 'spotd-ob-complete';
 // ── STATE ──────────────────────────────────────────────
 const obState = {
   screen: 0,
-  totalScreens: 9,
+  totalScreens: 10,
   citySlug: 'san-diego',       // chosen on the city-picker screen (screen 1)
   selectedVibes: new Set(),
   selectedNeighborhood: null,
@@ -595,6 +595,7 @@ function _obFinalize() {
   localStorage.setItem(OB_KEY, '1');
   localStorage.removeItem('spotd-ob-pending');
   _obDismiss();
+  _obReleasePage();
   // Honor the picks in the feed itself, not just in Loops (see
   // obApplyPicksToFeed above). No-op when nothing was picked.
   obApplyPicksToFeed();
@@ -602,6 +603,12 @@ function _obFinalize() {
 
 // Legacy entry point (kept in case anything still calls it) — finalize only.
 function obComplete() {
+  var ov = document.getElementById('onboardingOverlay');
+  if (ov && ov.style.display !== 'none' && !obState._finished) {
+    obState._stepAction = 'signed_in';
+    obFinishFlow();
+    return;
+  }
   _obFinalize();
 }
 
@@ -626,7 +633,7 @@ function obGoTo(idx) {
   if (idx >= obState.totalScreens) { obFinishFlow(); return; }
   // Permission steps only show when the OS prompt can actually appear.
   if (idx === OB_STEP.location && !_obLocationStepApplies()) { obState._stepAction = obState._stepAction || 'auto_skip'; idx = OB_STEP.alerts; }
-  if (idx === OB_STEP.alerts && !_obAlertsStepApplies()) { obFinishFlow(); return; }
+  if (idx === OB_STEP.alerts && !_obAlertsStepApplies()) { obState._stepAction = obState._stepAction || 'auto_skip'; idx = OB_STEP.account; }
   const screens = document.querySelectorAll('.ob-screen');
   const prev = obState.screen;
   _obTrackStepChange(prev, idx);
@@ -664,12 +671,8 @@ function obGoTo(idx) {
 
   // DOM order of .ob-screen elements (OB_STEP below):
   // 0 opener · 1 city · 2 map · 3 vibe · 4 neighborhoods · 5 attribution ·
-  // 6 social · 7 location priming · 8 alert preferences
+  // 6 social · 7 location priming · 8 alert preferences · 9 account (skippable)
   if (idx === 4) obRenderNeighborhoods();
-  try {
-    var ov = document.getElementById('onboardingOverlay');
-    if (ov && ov.classList) ov.classList.toggle('ob-overlay--live', idx === 0);
-  } catch (e) {}
   if (idx === OB_STEP.alerts) _obRenderAlertToggles();
 }
 
@@ -910,8 +913,8 @@ function obDoApple() {
 // PHASE 6 (2026-12-08) — opener over live data, permission priming,
 // alert preferences, step instrumentation.
 // ═══════════════════════════════════════════════════════
-const OB_STEP = { opener: 0, city: 1, map: 2, vibe: 3, neighborhood: 4, attribution: 5, social: 6, location: 7, alerts: 8 };
-const OB_STEP_NAMES = ['opener', 'city', 'map', 'vibe', 'neighborhood', 'attribution', 'social', 'location', 'alerts'];
+const OB_STEP = { opener: 0, city: 1, map: 2, vibe: 3, neighborhood: 4, attribution: 5, social: 6, location: 7, alerts: 8, account: 9 };
+const OB_STEP_NAMES = ['opener', 'city', 'map', 'vibe', 'neighborhood', 'attribution', 'social', 'location', 'alerts', 'account'];
 const OB_STARTED_AT_KEY = 'spotd-ob-started-at';
 const OB_LIVE_ROWS = 3;   // 3 real deals keep the live feed visible above the panel
 
@@ -1061,12 +1064,34 @@ try {
   }
 } catch (e) {}
 
+// The geolocation call happens INSIDE this tap, and the step stays on screen
+// until the OS answers: on iOS the app-level prompt and the web view's
+// per-site prompt then arrive back-to-back over this step as one ask, instead
+// of the second one landing on the next step (Shane, 2026-12-08).
 function obLocationAllow() {
+  if (obState._locWaiting) return;
   if (typeof haptic === 'function') haptic('medium');
   obState._stepAction = 'allow';
   if (typeof track === 'function') track('location_prime_choice', { choice: 'allow', surface: 'onboarding' });
-  if (typeof spotdRequestLocation === 'function') spotdRequestLocation('onboarding');
-  obNext();
+  var from = obState.screen;
+  var advanced = false;
+  var advance = function () {
+    if (advanced) return; advanced = true;
+    obState._locWaiting = false;
+    _obSetWaiting('obLocAllowBtn', false);
+    if (obState.screen === from) obNext();
+  };
+  if (typeof spotdRequestLocation !== 'function') { advance(); return; }
+  obState._locWaiting = true;
+  _obSetWaiting('obLocAllowBtn', true, 'Waiting for permission…');
+  spotdRequestLocation('onboarding', function () { advance(); });
+  setTimeout(advance, 25000);   // never strand the user on this step
+}
+function _obSetWaiting(id, on, label) {
+  var b = document.getElementById(id);
+  if (!b) return;
+  if (on) { b.dataset.label = b.textContent; b.textContent = label || '…'; b.disabled = true; }
+  else { if (b.dataset.label) b.textContent = b.dataset.label; b.disabled = false; }
 }
 function obLocationNotNow() {
   obState._stepAction = 'not_now';
@@ -1098,10 +1123,16 @@ async function obAlertsContinue() {
   obState._stepAction = (prefs.daily || prefs.social) ? 'allow' : 'all_off';
   if (typeof saveAlertPrefs === 'function') saveAlertPrefs(prefs, 'onboarding');
   try { localStorage.setItem('spotd-push-prompted', '1'); } catch (e) {}
-  // The OS prompt comes only AFTER the choices, and only if anything is on.
+  // The OS prompt comes only AFTER the choices, and only if anything is on —
+  // and it answers over THIS step (the account step comes next).
   if ((prefs.daily || prefs.social) && typeof requestPushWithTracking === 'function') {
-    obNext();                       // finish first; the OS sheet sits over the app
-    requestPushWithTracking('onboarding');
+    if (obState._pushWaiting) return;
+    obState._pushWaiting = true;
+    var from = obState.screen, moved = false;
+    var go = function () { if (moved) return; moved = true; obState._pushWaiting = false; _obSetWaiting('obAlertsBtn', false); if (obState.screen === from) obNext(); };
+    _obSetWaiting('obAlertsBtn', true, 'Waiting for permission…');
+    requestPushWithTracking('onboarding').then(go, go);
+    setTimeout(go, 25000);
     return;
   }
   obNext();
@@ -1111,4 +1142,92 @@ function obAlertsNotNow() {
   if (typeof track === 'function') track('alerts_prefs_choice', { choice: 'not_now', surface: 'onboarding' });
   try { localStorage.setItem('spotd-push-prompted', '1'); localStorage.setItem('pushBannerDismissed', String(Date.now())); } catch (e) {}
   obNext();
+}
+
+
+// ── Hotfix 2026-12-08 ─────────────────────────────────
+// Leaving onboarding must hand back a working app: body scroll unlocked
+// (an earlier overlay — the age gate — could leave it locked), the tab bar
+// rendered for the guest, and any location refresh held during onboarding
+// run now.
+function _obReleasePage() {
+  try { if (typeof releaseScrollLockIfIdle === 'function') releaseScrollLockIfIdle(); } catch (e) {}
+  try { if (typeof renderNav === 'function') renderNav(typeof currentUser !== 'undefined' ? currentUser : null); } catch (e) {}
+  try { if (typeof _ccSync === 'function') _ccSync(); } catch (e) {}
+  try {
+    var fn = window._obDeferredLocate; window._obDeferredLocate = null;
+    if (typeof fn === 'function') setTimeout(fn, 800);
+  } catch (e) {}
+}
+
+// ── P0-2: account step (last, fully skippable) ────────
+function obAccountApple() {
+  obState._stepAction = 'apple';
+  if (typeof track === 'function') track('onboarding_account_choice', { choice: 'apple' });
+  _obLaunchOAuth(typeof doAppleSignIn === 'function' ? doAppleSignIn : null);
+}
+function obAccountGoogle() {
+  obState._stepAction = 'google';
+  if (typeof track === 'function') track('onboarding_account_choice', { choice: 'google' });
+  _obLaunchOAuth(typeof doGoogleSignIn === 'function' ? doGoogleSignIn : null);
+}
+function obAccountNotNow() {
+  obState._stepAction = 'not_now';
+  if (typeof track === 'function') track('onboarding_account_choice', { choice: 'not_now' });
+  obFinishFlow();
+}
+function obAccountShowEmail() {
+  var f = document.getElementById('obAcctEmailForm');
+  if (f) f.hidden = false;
+  var e = document.getElementById('obAcctEmail');
+  if (e) setTimeout(function () { e.focus(); }, 50);
+  if (typeof track === 'function') track('onboarding_account_choice', { choice: 'email' });
+}
+function _obAcctMsg(t, err) {
+  var m = document.getElementById('obAcctMsg');
+  if (!m) return;
+  m.textContent = t || '';
+  m.classList.toggle('ob-acct-msg--err', !!err);
+}
+async function obAccountSendCode() {
+  if (obState._acctBusy) return;
+  var e = document.getElementById('obAcctEmail');
+  var email = e ? e.value.trim() : '';
+  if (!email || email.indexOf('@') < 1) { if (e) _obShake(e); _obAcctMsg('Enter your email to get a code', true); return; }
+  if (typeof authSendEmailCode !== 'function') return;
+  obState._acctBusy = true;
+  _obSetWaiting('obAcctSendBtn', true, 'Sending…');
+  var r = await authSendEmailCode(email);
+  obState._acctBusy = false;
+  _obSetWaiting('obAcctSendBtn', false);
+  if (r.error) { _obAcctMsg(r.error.message || 'Could not send the code — try again', true); return; }
+  obState._acctEmail = email;
+  var step = document.getElementById('obAcctCodeRow');
+  if (step) step.hidden = false;
+  _obAcctMsg('We sent a 6-digit code to ' + email + '. Enter it here (or tap the link in the email).');
+  var c = document.getElementById('obAcctCode');
+  if (c) setTimeout(function () { c.focus(); }, 50);
+  if (typeof track === 'function') track('onboarding_account_code_sent', {});
+}
+async function obAccountVerifyCode() {
+  if (obState._acctBusy) return;
+  var c = document.getElementById('obAcctCode');
+  var code = c ? c.value.replace(/\D/g, '') : '';
+  if (code.length < 6) { if (c) _obShake(c); _obAcctMsg('Enter the 6-digit code from the email', true); return; }
+  if (typeof authVerifyEmailCode !== 'function') return;
+  obState._acctBusy = true;
+  _obSetWaiting('obAcctVerifyBtn', true, 'Checking…');
+  obState._stepAction = 'email_code';
+  var r = await authVerifyEmailCode(obState._acctEmail, code);
+  obState._acctBusy = false;
+  _obSetWaiting('obAcctVerifyBtn', false);
+  if (r.error) { _obAcctMsg(r.error.message || 'That code didn’t work — try again', true); return; }
+  // onAuthChange → obComplete() finishes the flow; make sure it did.
+  if (!obState._finished) obFinishFlow();
+}
+function obAccountPassword() {
+  if (typeof track === 'function') track('onboarding_account_choice', { choice: 'password' });
+  obState._stepAction = 'password';
+  obFinishFlow();   // the auth sheet sits under the onboarding overlay — leave it first
+  if (typeof openAuth === 'function') setTimeout(function () { openAuth('signup', 'onboarding', { direct: true }); }, 380);
 }

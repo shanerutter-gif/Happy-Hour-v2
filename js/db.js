@@ -610,6 +610,58 @@ async function authSignIn(email, password) {
   }
 }
 
+// ── EMAIL SIGN-IN CODE (onboarding account step) ─────────
+// Passwordless: /api/auth otp_send emails a one-time code (creating the
+// account on first use); otp_verify trades email + code for a session, which
+// is adopted exactly like a password sign-in.
+async function authSendEmailCode(email) {
+  try {
+    const res = await fetch('/api/auth', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'otp_send', email })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { error: { message: data.msg || data.error_description || data.error || 'Could not send the code' } };
+    return { error: null };
+  } catch (e) { return { error: { message: e.message } }; }
+}
+async function authVerifyEmailCode(email, code) {
+  try {
+    const res = await fetch('/api/auth', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'otp_verify', email, code })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.access_token) return { error: { message: data.msg || data.error_description || data.error || 'That code didn’t work' } };
+    const user = data.user || {};
+    // First sign-in on a just-created account = a signup.
+    const isNew = user.created_at && (Date.now() - new Date(user.created_at).getTime() < 15 * 60 * 1000);
+    if (isNew) {
+      _markWelcomePending();
+      triggerLoopsOnboarding(email, user.user_metadata?.full_name || '', user.id, 'email-code-signup');
+    }
+    localStorage.setItem(_storageKey, JSON.stringify({
+      access_token:  data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at:    data.expires_at,
+      expires_in:    data.expires_in,
+      token_type:    'bearer',
+      user
+    }));
+    currentUser  = user;
+    _accessToken = data.access_token;
+    await db.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token || '' });
+    if (data.expires_in) _scheduleTokenRefresh(data.expires_in);
+    await loadFavorites();
+    if (isNew) { _persistSignupCity(); try { await applyPendingAttribution(user.id); } catch (e) {} }
+    track(isNew ? 'signup_completed' : 'login_completed', { method: 'email_code' });
+    if (typeof onAuthChange === 'function') onAuthChange(currentUser);
+    _updateLastSeen(true);
+    analyticsIdentify();
+    return { data, error: null, isNew };
+  } catch (e) { return { error: { message: e.message } }; }
+}
+
 // Flag a brand-new account so js/welcome-tour.js shows the post-signup
 // walkthrough once the app is ready. Set BEFORE the session starts so the
 // city entry it triggers already sees it, and so other post-signup prompts
