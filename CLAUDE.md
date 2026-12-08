@@ -371,8 +371,8 @@ Project ref: `opcskuzbdfrlnyhraysk` (hardcoded in `js/db.js`, `admin/board.html`
 - `giveaway_winners` — **history only.** week_start UNIQUE, winner_user_id, prize_status.
 - `signup_attributions` — user_id PK, source, source_other.
 - `referral_shares` (`sql/referral-program-20261208.sql`) — user_id, method, code, created_at. One row per completed referral share, written only by the `record_referral_share` RPC.
-- `referral_raffle_entries` (same file) — user_id, period (`YYYY-MM`, Pacific), qualified_by (`shares`/`signups`), counts at entry; unique per user + period. Admin list: `admin_referral_raffle_entries(period)`.
-- `profiles.spotd_original_at` — the Spotd Original badge (3 shares). Trigger-guarded: clients can't set it.
+- `referral_raffle_entries` (same file) — user_id, period (`YYYY-MM`, Pacific), qualified_by (`signups` only since the 2026-12-08 correction), counts at entry; unique per user + period. Admin list: `admin_referral_raffle_entries(period)`.
+- `profiles.spotd_original_at` — the Spotd Original badge (3 confirmed referred signups). Trigger-guarded: clients can't set it.
 - Helpers: `current_week_start_pt()`, `generate_referral_code()` (fired by `trg_create_referral_code` on profile insert — still live), `is_giveaway_admin()` (**the admin gate for every admin RLS policy + admin login — never drop it despite the name**). `grant_giveaway_entries()` + the 3 `trg_*_giveaway` triggers were DROPPED 2026-09-29.
 
 **B2B / CRM** (`sql/crm-tables.sql`)
@@ -669,6 +669,16 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Referral program CORRECTED: credit counts confirmed signups only. Sharing earns nothing** (Shane, ~3:35 PM PT; this supersedes the share-based thresholds in the Phase 8 entry below).
+  - **Thresholds:** 3 referred signups (all time) = Spotd Original (the orange check). 5 referred signups in a calendar month (Pacific) = one entry in that month's $100 gift-card raffle.
+  - **Definition:** a "confirmed referred signup" is a `referrals` row recorded within 30 days of the referee's `auth.users.created_at`, counted by `_referral_signups(user, since)`. An old account typing a code in later credits nobody.
+  - **DB** (`sql/referral-signups-correction-20261208.sql`, applied via MCP):
+    - `_referral_evaluate` reads signups only.
+    - `record_referral_share` still logs shares (analytics only) and never awards.
+    - `referral_program_state` returns `{code, signups, signups_month, metric:'signups', …}` with no share counts.
+    - Share-only badges and raffle entries were revoked (there were none on real users). `referral_raffle_entries.qualified_by` is now CHECK `= 'signups'`.
+  - **Card:** "friends joined" (all time) plus "in {Month}", progress x/3 and x/5 in signups, and copy saying sharing on its own doesn't count. The share button stays (it's how the link travels).
+  - Cache: app/db → `?v=20261208u`.
 - 2026-12-08 · **Referral program (Phase 8), on the profile only, with no automatic popups.**
   - **Card:** the "Invite friends" card (`#refTile .rp`, `_referralCardHTML()` / `renderReferralTile()` / `_rpPaint()` in the "REFERRAL PROGRAM — Phase 8" block of `js/app.js`) shows:
     - the code and a one-tap Share button;
