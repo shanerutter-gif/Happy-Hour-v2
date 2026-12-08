@@ -666,6 +666,14 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **STANDING VISUAL DIRECTION — Liquid Glass (owner-approved, applies to Phase 5 onward; Phase 4 / #333 had already merged, so it was not retrofitted).**
+  - **The material:** frosted, translucent surfaces with a backdrop blur, a subtle top-edge highlight (an inset 1px light line) and soft shadows.
+  - **Where:** sheets, the tab bar, floating buttons and chips.
+  - **What it is not:** a reskin. It is a material treatment, so Spotd's own colours and identity (coral/amber, cream/dark bgs, fonts) stay.
+  - **Build it as token extensions to `css/tokens.css`,** never as hard-coded one-offs. That means glass surface fill, blur radius, border, top highlight and shadow tokens, with light and dark values; then components reference only those tokens. The existing ad-hoc `--cp-glass`/`--cp-glass-brd` and the hard-coded blurs in `13-glass.css` should fold into these tokens as phases touch them.
+  - Motion rules still apply: transform/opacity only, on the motion tokens.
+  - **Perf guardrail (from the 2026-06-13 Public-tab crash):** real `backdrop-filter` only on surfaces that exist once or a few times on screen: sheets, the tab bar, floating buttons, and chips in a fixed header or sheet. **Never on anything repeated per row, card or post in a scrolling list.** Those get the glass look from translucent fill + top highlight + shadow tokens, with no blur. Also keep the 2026-09-16 rule: on a resting screen, the bottom nav is the only blurred surface besides an open sheet.
+
 - 2026-12-08 · **Social screens redesign (Phase 4): Messages inbox, DM thread and Find People rebuilt on the design tokens. Presentation only.**
   - **CSS:** the "SOCIAL SCREENS v2" block at the end of `css/app/15-overhaul.css`. It uses tokens only (no hard-coded radii or colours), never `backdrop-filter` on rows, and presses come from `16-motion.css`.
   - **New tokens in `css/tokens.css`:** `--r-xs` 4px (joined chat-bubble corners), `--nav-clear` (bottom padding so the floating tab bar never covers a list's last row; **use it on any new scroll list under the bottom nav**), `--on-accent` (text on coral fills), and `--ink-18` (ghost-button outline, light and dark).
