@@ -48,7 +48,9 @@ check('entrance animates transform/opacity only', /@keyframes mhRise\{from\{opac
 check('uses motion tokens', block.includes('var(--dur-base) var(--ease-out)') && block.includes('var(--dur-fast)'));
 check('reduced-motion fallback', block.includes('prefers-reduced-motion:reduce'));
 check('no backdrop-filter on the repeated cards', !/\.mh-deal[^{]*\{[^}]*backdrop-filter/.test(block));
-check('cache bumped', html.includes('app.js?v=20261208g') && html.includes('style.css?v=20261208g'));
+// At least the item-8 bump (later fixes bump further).
+const ver = f => (html.match(new RegExp(f.replace('.', '\\.') + '\\?v=(\\d{8}[a-z])')) || [])[1] || '';
+check('cache bumped', ver('app.js') >= '20261208g' && ver('style.css') >= '20261208g');
 
 console.log(`overhaul-marketing-home: ${pass} passed, ${fail} failed`);
 if (fail) { console.log('FAILURES:\n - ' + failures.join('\n - ')); process.exit(1); }

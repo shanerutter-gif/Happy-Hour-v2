@@ -9638,3 +9638,47 @@ img.np-stop-photo { object-fit: cover; display: block; }
 .mh-see-all{margin-top:14px;background:none;border:none;padding:8px 0;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:700;color:var(--coral);cursor:pointer}
 @keyframes mhRise{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.mh-deal{animation:none}.mh-cta,.mh-chip,.mh-deal{transition:none}}
+
+/* ═══════════════════════════════════════
+   BRANDED LOADER (fix A, 2026-12-08) — first-load state of the venue feed,
+   replacing the feed-shaped skeleton blocks. spotdLoaderHTML() in js/app.js.
+   Transform/opacity only, motion tokens, reduced-motion fallback.
+   ═══════════════════════════════════════ */
+.spotd-loader{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;min-height:min(56vh,440px);padding:40px 24px;animation:spotdLoaderIn var(--dur-base) var(--ease-out) both}
+.spotd-loader-mark{position:relative;width:96px;height:96px;display:flex;align-items:center;justify-content:center}
+.spotd-loader-pin{position:relative;z-index:2;width:44px;height:55px;filter:drop-shadow(0 6px 14px rgba(255,107,74,.35));transform-origin:50% 100%;animation:spotdPinDrop 520ms var(--ease-out) both,spotdPinBob 1600ms var(--ease-standard) 520ms infinite}
+.spotd-loader-shadow{position:absolute;z-index:1;left:50%;bottom:14px;width:30px;height:7px;margin-left:-15px;border-radius:50%;background:rgba(42,31,20,.18);animation:spotdShadow 1600ms var(--ease-standard) 520ms infinite}
+[data-theme="dark"] .spotd-loader-shadow{background:rgba(0,0,0,.45)}
+.spotd-loader-ring{position:absolute;z-index:0;left:50%;bottom:10px;width:64px;height:20px;margin-left:-32px;border-radius:50%;border:2px solid var(--coral);opacity:0;transform:scale(.3);animation:spotdRing 1600ms var(--ease-out) 520ms infinite}
+.spotd-loader-ring--2{animation-delay:1320ms}
+.spotd-loader-label{font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;color:var(--muted);text-align:center;letter-spacing:-.01em;animation:spotdLabel 1600ms var(--ease-standard) 520ms infinite}
+@keyframes spotdLoaderIn{from{opacity:0}to{opacity:1}}
+@keyframes spotdPinDrop{from{opacity:0;transform:translate3d(0,-18px,0)}to{opacity:1;transform:none}}
+@keyframes spotdPinBob{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-9px,0)}}
+@keyframes spotdShadow{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.72);opacity:.55}}
+@keyframes spotdRing{0%{opacity:.55;transform:scale(.3)}100%{opacity:0;transform:scale(1.5)}}
+@keyframes spotdLabel{0%,100%{opacity:1}50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){
+  .spotd-loader,.spotd-loader-pin,.spotd-loader-shadow{animation:none}
+  .spotd-loader-ring{display:none}
+  .spotd-loader-label{animation:spotdLabel 2400ms linear infinite}
+}
+
+/* ═══════════════════════════════════════
+   VENUE SHEET HERO PERSISTENCE + CHECK-IN CTA (fix B, 2026-12-08)
+   ═══════════════════════════════════════ */
+/* Once the photo has loaded, the slide/wrap also paints it as a background
+   (_heroImgLoaded in js/app.js) and the "no photo" placeholder is removed,
+   so an iOS repaint gap after scrolling the sheet shows the photo, never
+   the coral pin + neighborhood. The photo filter is dropped from the hero
+   img so it isn't promoted to its own filter layer WebKit can purge. */
+.modal-hero-wrap.hero-bg,.modal-hero-slide.hero-bg{background-size:cover;background-position:center;background-repeat:no-repeat}
+.modal-hero-wrap.has-photo .modal-hero-empty{display:none}
+#modalContent .modal-hero-wrap img{filter:none}
+/* Check-in CTA: same shape, size, weight and alignment as Directions next to
+   it (was a left-aligned pill, 16px text, 14px icon), with a slightly deeper
+   gradient + soft text shadow so the white label reads on the amber end. */
+.vs-ctas .modal-checkin-cta{justify-content:center;gap:8px;border-radius:16px;padding:0 18px;font-size:15px;font-weight:700;line-height:1;letter-spacing:-.01em;white-space:nowrap;min-width:0;background:linear-gradient(rgba(120,40,8,.12),rgba(120,40,8,.12)),linear-gradient(135deg,var(--coral),var(--amber));text-shadow:0 1px 2px rgba(90,30,5,.35);box-shadow:0 4px 14px var(--coral-glow)}
+.vs-ctas .modal-checkin-cta .icn{width:18px;height:18px;flex-shrink:0}
+.vs-ctas .modal-checkin-cta,.vs-directions{transition:transform var(--dur-fast) var(--ease-out),opacity var(--dur-fast) var(--ease-out)}
+.vs-ctas .modal-checkin-cta:active{transform:scale(.97);opacity:.92}
