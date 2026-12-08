@@ -15,7 +15,8 @@ const push = readFileSync('js/push.js', 'utf8');
 const runner = readFileSync('api/push-runner.js', 'utf8');
 const sql = readFileSync('sql/alert-prefs-20261208.sql', 'utf8');
 const ov = readFileSync('css/app/15-overhaul.css', 'utf8');
-const css = ov.slice(ov.indexOf('ONBOARDING v2 — Phase 6')).replace(/\/\*[\s\S]*?\*\//g, '');
+const _os = ov.indexOf('ONBOARDING v2 — Phase 6'), _oe = ov.indexOf('MAP — Phase 7', _os);
+const css = ov.slice(_os, _oe > 0 ? _oe : undefined).replace(/\/\*[\s\S]*?\*\//g, '');
 
 // ── The numbers stay ──
 check('opener keeps the "65 happy-hour deals tonight" pill', /<span class="ob-live-num">65<\/span> happy-hour deals tonight/.test(html));
