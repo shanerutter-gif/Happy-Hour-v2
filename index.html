@@ -83,7 +83,7 @@
 <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"></noscript>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<link rel="stylesheet" href="css/style.css?v=20261208f"><link rel="stylesheet" href="css/uplevel.css?v=20260922c"><link rel="stylesheet" href="css/creator.css?v=20261005a">
+<link rel="stylesheet" href="css/style.css?v=20261208g"><link rel="stylesheet" href="css/uplevel.css?v=20260922c"><link rel="stylesheet" href="css/creator.css?v=20261005a">
 <style>
 .card-claim { padding: 4px 16px 12px; }
 .claim-link { font-size: 12px; color: rgba(42,31,20,0.4); text-decoration: none; }
@@ -183,9 +183,18 @@
         onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
       <span class="home-logo-fallback" style="display:none">Spotd</span>
     </div>
-    <div class="home-eyebrow" id="copy-home-eyebrow">Happy Hours · Events · Trivia · Live Music</div>
-    <h1 class="home-title" id="copy-home-title">Find today's<br><span class="home-accent">best spots</span></h1>
-    <p class="home-sub">because 'where should we go?' deserves a better answer.</p>
+    <div class="home-eyebrow" id="copy-home-eyebrow">Happy hours · Trivia · Live music · Events</div>
+    <h1 class="home-title" id="copy-home-title">Tonight's happy hours<br><span class="home-accent">in your city.</span></h1>
+    <p class="home-sub" id="copy-home-subtitle">Spotd shows you which bars and restaurants have a deal on right now, what starts later, and what's happening tonight — so "where should we go?" takes one tap. Free.</p>
+    <div class="mh-cta-row">
+      <button class="mh-cta mh-cta--primary" onclick="mhPickCity()">Find tonight's spots</button>
+      <a class="mh-cta mh-cta--ghost" href="/business-landing.html">Own a venue? →</a>
+    </div>
+    <div class="mh-proof" id="mhProof" aria-live="polite">
+      <div class="mh-proof-item"><span class="mh-proof-num" id="mhProofVenues">&nbsp;</span><span class="mh-proof-lbl">venues listed</span></div>
+      <div class="mh-proof-item"><span class="mh-proof-num" id="mhProofCities">7</span><span class="mh-proof-lbl">cities live</span></div>
+      <div class="mh-proof-item"><span class="mh-proof-num" id="mhProofLive">&nbsp;</span><span class="mh-proof-lbl" id="mhProofLiveLbl">happy hours on now</span></div>
+    </div>
     <a href="https://apps.apple.com/us/app/spotd/id6760452388" target="_blank" rel="noopener" class="app-store-badge" style="text-decoration:none">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 53" width="150" height="44">
         <rect width="180" height="53" rx="10" fill="#000"/>
@@ -212,40 +221,15 @@
 
 <div class="btf">
 
-  <!-- 1. SOCIAL LEAD -->
+  <!-- 1. TONIGHT — real deals from live venue data (see the MARKETING HOME block in the app script) -->
 
-  <section class="btf-section btf-social">
+  <section class="btf-section mh-tonight" id="mhTonight">
     <div class="btf-inner">
-      <div class="btf-eyebrow">The social feed</div>
-      <h2 class="btf-heading">Finally know where<br>everyone's actually going.</h2>
-      <p class="btf-body">The feed shows real check-ins from real people in your city — tonight. Not reviews from last March. See where your friends landed, check in yourself, and let the night figure itself out.</p>
-      <div class="btf-feed-preview">
-        <div class="btf-feed-item">
-          <div class="btf-feed-av"><span class="initials-avatar">JK</span></div>
-          <div class="btf-feed-text">
-            <span class="btf-feed-name">Jordan K.</span> checked in at <span class="btf-feed-venue">Coin-Op Game Room</span>
-            <div class="btf-feed-meta">North Park · 2h ago</div>
-          </div>
-          <div class="btf-feed-badge"><svg class="icn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
-        </div>
-        <div class="btf-feed-item">
-          <div class="btf-feed-av"><span class="initials-avatar">TM</span></div>
-          <div class="btf-feed-text">
-            <span class="btf-feed-name">Taylor M.</span> checked in at <span class="btf-feed-venue">Fairweather</span>
-            <div class="btf-feed-meta">Downtown · 3h ago</div>
-          </div>
-          <div class="btf-feed-badge"><svg class="icn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
-        </div>
-        <div class="btf-feed-item">
-          <div class="btf-feed-av"><span class="initials-avatar">ML</span></div>
-          <div class="btf-feed-text">
-            <span class="btf-feed-name">Morgan L.</span> reviewed <span class="btf-feed-venue">Basic Bar &amp; Pizza</span>
-            <div class="btf-feed-stars">★★★★★</div>
-            <div class="btf-feed-meta">North Park · 5h ago</div>
-          </div>
-          <div class="btf-feed-badge"><svg class="icn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
-        </div>
-      </div>
+      <div class="btf-eyebrow">Straight from the app</div>
+      <h2 class="btf-heading" id="mhTonightHeading">Tonight's deals</h2>
+      <div class="mh-city-chips" id="mhCityChips" role="tablist" aria-label="Choose a city"></div>
+      <div class="mh-deals" id="mhDeals"><div class="mh-deals-loading">Loading tonight's deals…</div></div>
+      <button class="mh-see-all" id="mhSeeAll" onclick="mhEnterSelected()" style="display:none"></button>
     </div>
   </section>
 
@@ -322,7 +306,7 @@
         </div>
         <div class="btf-compare-col btf-compare-us">
           <div class="btf-compare-label btf-compare-label--us">Spotd</div>
-          <div class="btf-compare-item btf-yes">Live deals updated by venues</div>
+          <div class="btf-compare-item btf-yes">Happy-hour times and deals in one place</div>
           <div class="btf-compare-item btf-yes">What's on right now, tonight</div>
           <div class="btf-compare-item btf-yes">Sports TV, dog-friendly &amp; more</div>
           <div class="btf-compare-item btf-yes">HH + trivia + live music + events</div>
@@ -338,8 +322,8 @@
     <div class="btf-inner">
       <div class="btf-stat-row">
         <div class="btf-stat">
-          <div class="btf-stat-num">700+</div>
-          <div class="btf-stat-lbl">Venues live</div>
+          <div class="btf-stat-num" id="mhStatVenues">7</div>
+          <div class="btf-stat-lbl" id="mhStatVenuesLbl">Cities live</div>
         </div>
         <div class="btf-stat-divider"></div>
         <div class="btf-stat">
@@ -361,8 +345,8 @@
   <section class="btf-section btf-cta-bottom">
     <div class="btf-inner btf-cta-inner">
       <h2 class="btf-cta-heading">Ready to find tonight's spot?</h2>
-      <p class="btf-cta-sub">Pick your city above and start exploring — it's free.</p>
-      <button class="btf-cta-btn" onclick="window.scrollTo({top:0,behavior:'smooth'})">Find tonight's spot →</button>
+      <p class="btf-cta-sub">Pick your city and start exploring — it's free.</p>
+      <button class="btf-cta-btn" onclick="mhPickCity()">Find tonight's spot →</button>
     </div>
   </section>
 
@@ -811,7 +795,7 @@ function dismissAppDownload() {
 <script defer src="js/icons.js?v=20260716a"></script>
 <script defer src="js/creator.js?v=20261005a"></script>
 <script defer src="js/schedule.js?v=20261017a"></script>
-<script defer src="js/app.js?v=20261208f"></script>
+<script defer src="js/app.js?v=20261208g"></script>
 <script defer src="js/tooltips.js?v=20260916b"></script>
 <script defer src="js/welcome-tour.js?v=20261107a"></script>
 <script defer src="js/impressions.js?v=20261107a"></script>
