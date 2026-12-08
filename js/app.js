@@ -493,9 +493,9 @@ function renderBottomNav(user) {
         <span>Share</span>
         <span class="bn-count" id="bnSocialBadge" style="display:none"></span>
       </button>
-      <button class="bottom-nav-post" id="bnPost" onclick="openComposer()" aria-label="New post" title="New post">
+      <button class="bottom-nav-post" id="bnPost" onclick="openCheckinStart()" aria-label="Check in or post" title="Check in or post">
         <span class="bn-post-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>
-        <span>Post</span>
+        <span>Check in</span>
       </button>
       <button class="bottom-nav-btn" id="bnProfile" onclick="bottomNavProfile(this)">
         <div class="bn-avatar" id="bnAvatarCircle">${initials}<span class="bn-dot" id="bnProfileBadge" style="display:none"></span></div>
@@ -652,7 +652,7 @@ function initSegSliders() {
 // nav "+" button; the matching CSS gives those selectors overflow:hidden so
 // the ink is clipped. Opt-in by selector, so it never touches the rest of
 // the app until we extend it.
-const RIPPLE_SELECTOR = '.cp-post-cta, .cp-opt, .cp-idea, .cp-photo-pick, .cp-iconbtn, .bottom-nav-post, .cp-pick-row, .cp-tag-row, .cp-row, ' +
+const RIPPLE_SELECTOR = '.ckw-row, .cp-post-cta, .cp-opt, .cp-idea, .cp-photo-pick, .cp-iconbtn, .bottom-nav-post, .cp-pick-row, .cp-tag-row, .cp-row, ' +
   '.modal-action, .modal-checkin-cta, .card-hero-going-btn, .card-compact-checkin, .card-std-checkin, ' +
   '.photo-submit-btn, .photo-skip-btn, .photo-upload-area, ' +
   '.people-row, .feed-row, .dm-thread-main, .people-follow-btn, .sub-page-back, .dm-back-btn, .dm-new-btn, .dm-send-btn, ' +
@@ -799,29 +799,12 @@ function openSocialTab() {
   document.getElementById('socialTab').classList.add('tab-open');
   initSocialPullToRefresh();
   loadSocialFeed();
-  maybeShowSocialNudge();
+  // The old "Share your night out" nudge banner is retired (item 6): the
+  // "Out tonight" strip's "I'm out" tile is the same call to action.
+  document.getElementById('socialNudgeBanner')?.remove();
   checkSocialNotifications();
 }
 
-// First-time nudge on the Share tab — an inline, dismissible banner at the
-// top of the feed (was a centered "Got it" modal with a "1 reminder left"
-// counter). Never shown to anyone who has already checked in or posted.
-function maybeShowSocialNudge() {
-  const KEY = 'spotd_social_nudge';
-  if (localStorage.getItem(KEY) === 'done') return;
-  if (localStorage.getItem('spotd-loops-activated') || (state.todayCheckInCount || 0) > 0) { localStorage.setItem(KEY, 'done'); return; }
-  if (currentUser && _socialItems.some(i => i.user_id === currentUser.id)) { localStorage.setItem(KEY, 'done'); return; }
-  const feed = document.getElementById('socialFeedContent');
-  if (!feed || document.getElementById('socialNudgeBanner')) return;
-  const b = document.createElement('div');
-  b.id = 'socialNudgeBanner';
-  b.className = 'sf-nudge';
-  b.innerHTML = `
-    <span class="sf-nudge-ic">${icn('camera',18)}</span>
-    <div class="sf-nudge-txt"><b>Share your night out</b><span>Check in at a spot and add a photo — it shows up here for everyone in ${esc(state.city?.name || 'your city')}.</span></div>
-    <button class="sf-nudge-x" aria-label="Dismiss" onclick="localStorage.setItem('spotd_social_nudge','done');this.closest('.sf-nudge').remove()">✕</button>`;
-  feed.parentNode.insertBefore(b, feed);
-}
 function closeSocialTab() {
   document.getElementById('socialTab').classList.remove('tab-open');
   // Release the feed's video decoders when leaving the tab. The feed DOM stays in
@@ -1326,6 +1309,196 @@ function _socialFeedSkeletonHTML() {
 }
 
 let _socialFeedCity = null;
+
+// ════════════════════════════════════════════════════════
+// SHARE FEED — "Out tonight" strip + check-in-first + (design overhaul item 6)
+// ════════════════════════════════════════════════════════
+// Strip data = tonight's USER-ATTRIBUTED check-ins for the city (rows with
+// no user_id are demo count-fuel and never shown) + who you follow. No
+// invented activity: zero check-ins renders an honest empty line.
+let _outTonight = null; // { city, rows, following }
+function _outTonightTiles() {
+  const o = _outTonight;
+  if (!o || o.city !== (state.city?.slug || 'san-diego')) return [];
+  const look = _getVenueLookup();
+  const fset = new Set((o.following || []).map(String));
+  const me = currentUser?.id;
+  const byVenue = new Map();
+  (o.rows || []).forEach(r => {
+    if (!r.user_id || !r.venue_id) return;
+    const v = look.get(String(r.venue_id));
+    if (!v || v.event_type) return;
+    if (!byVenue.has(v.id)) byVenue.set(v.id, { v, users: new Map() });
+    byVenue.get(v.id).users.set(r.user_id, r);
+  });
+  return [...byVenue.values()].map(({ v, users }) => {
+    const all = [...users.values()];
+    const friends = all.filter(r => r.user_id !== me && fset.has(String(r.user_id)));
+    return { v, n: all.length, friends, meIn: !!me && users.has(me) };
+  }).sort((a, b) => (b.friends.length - a.friends.length) || (b.n - a.n) || String(a.v.name).localeCompare(String(b.v.name)));
+}
+function _outTileLabel(t) {
+  const f = t.friends.length;
+  if (f) return `${f} friend${f === 1 ? '' : 's'}`;
+  if (t.meIn && t.n === 1) return "You're here";
+  return `${t.n} here`;
+}
+function _outTonightStripHTML() {
+  const tiles = _outTonightTiles();
+  const city = state.city?.name || 'your city';
+  let sub;
+  const top = tiles[0];
+  if (top && top.friends.length) {
+    const f = top.friends.length;
+    sub = `${f} friend${f === 1 ? '' : 's'} at ${esc(top.v.name)} tonight`;
+  } else if (tiles.length) {
+    const people = tiles.reduce((s, t) => s + t.n, 0);
+    sub = `${people} ${people === 1 ? 'person' : 'people'} checked in at ${tiles.length} spot${tiles.length === 1 ? '' : 's'} tonight`;
+  } else {
+    sub = '';
+  }
+  const addTile = `
+    <button class="stry-tile ot-tile ot-tile--add" onclick="openCheckinStart()" aria-label="Check in where you are">
+      <div class="stry-avatar stry-avatar--add">+</div>
+      <div class="stry-name">I'm out</div>
+    </button>`;
+  const venueTiles = tiles.slice(0, 12).map(t => {
+    const v = t.v;
+    const pic = v.photo_url
+      ? `<img src="${esc(optImg(v.photo_url, 160))}" data-raw="${esc(v.photo_url)}" alt="" loading="lazy" decoding="async" onerror="${IMG_FALLBACK}this.remove()">`
+      : `<span class="ot-initial">${esc(String(v.name || '?').trim().charAt(0).toUpperCase())}</span>`;
+    const aria = `${_outTileLabel(t)} at ${v.name} tonight`;
+    return `
+    <button class="stry-tile ot-tile${t.friends.length ? ' ot-tile--friends' : ''}" onclick="openModal('${v.id}','venue')" aria-label="${esc(aria)}">
+      <div class="stry-avatar ot-ring">${pic}</div>
+      <div class="stry-name">${esc(v.name)}</div>
+      <div class="ot-count">${esc(_outTileLabel(t))}</div>
+    </button>`;
+  }).join('');
+  const storyTiles = (_socialStories || []).map(s => `
+    <button class="stry-tile" onclick="openStoryViewer('${s.user_id}')" aria-label="${esc((s.display_name || 'User') + "'s story")}">
+      <div class="stry-avatar stry-ring">
+        ${initialsAvatar(s.display_name || 'User', '', s.avatar_emoji, s.avatar_url)}
+      </div>
+      <div class="stry-name">${esc((s.display_name || 'User').split(' ')[0])}${s.is_official ? officialBadge(s) : ''}</div>
+    </button>`).join('');
+  return `<section class="ot-wrap" aria-label="Out tonight">
+    <div class="ot-head"><span class="ot-title">Out tonight</span>${sub ? `<span class="ot-sub">${sub}</span>` : ''}</div>
+    <div class="stry-strip ot-strip">${addTile}${tiles.length ? venueTiles : `<div class="ot-empty"><b>No check-ins in ${esc(city)} yet tonight.</b><span>Out somewhere? Tap + and be the first.</span></div>`}${storyTiles}</div>
+  </section>`;
+}
+
+// The + button: start from a check-in ("Where are you?"), since check-ins
+// feed the rest of the app. Picking a venue checks you in, then the
+// existing post-check-in page opens for a photo / caption / tags. A quiet
+// footer link still opens the plain composer.
+function _ckwRank() {
+  const all = (state.venues || []).filter(v => !v.event_type);
+  const hasLoc = state.userLat != null && state.userLng != null;
+  if (hasLoc) {
+    return { label: 'Nearby', list: all.filter(v => v.lat != null && v.lng != null)
+      .map(v => [v, haversine(state.userLat, state.userLng, v.lat, v.lng)])
+      .sort((a, b) => a[1] - b[1]).slice(0, 15).map(x => x[0]) };
+  }
+  const score = v => (state.goingByMe.has(v.id) ? 1e6 : 0) + (hhActive(v) ? 1e4 : 0)
+    + (state.goingCounts[v.id] || 0) * 100 + (v.featured ? 50 : 0) + (v.google_rating || 0);
+  return { label: 'Suggested', list: all.slice().sort((a, b) => score(b) - score(a)).slice(0, 15) };
+}
+function _ckwRowHTML(v) {
+  const isIn = state.goingByMe.has(v.id);
+  const dist = (state.userLat != null && v.lat != null) ? fmtDistance(haversine(state.userLat, state.userLng, v.lat, v.lng)) : '';
+  const live = hhActive(v) ? 'Happy hour on' : '';
+  const sub = [v.neighborhood, dist, live].filter(Boolean).map(esc).join(' · ');
+  const thumb = v.photo_url
+    ? `<img src="${esc(optImg(v.photo_url, 120))}" data-raw="${esc(v.photo_url)}" alt="" loading="lazy" decoding="async" onerror="${IMG_FALLBACK}this.remove()">`
+    : `<span>${icn('pin', 16)}</span>`;
+  return `<button type="button" class="ckw-row${isIn ? ' ckw-row--in' : ''}" data-id="${esc(v.id)}" onclick="_ckwPick(this.dataset.id)">
+      <span class="ckw-thumb">${thumb}</span>
+      <span class="ckw-text"><span class="ckw-name">${esc(v.name)}</span>${sub ? `<span class="ckw-sub">${sub}</span>` : ''}</span>
+      <span class="ckw-act">${isIn ? 'You’re here' : 'Check in'}</span>
+    </button>`;
+}
+function _ckwRenderList(q) {
+  const el = document.getElementById('ckwList');
+  if (!el) return;
+  const ql = String(q || '').toLowerCase().trim();
+  if (ql) {
+    const hits = (state.venues || []).filter(v => !v.event_type &&
+      ((v.name || '').toLowerCase().includes(ql) || (v.neighborhood || '').toLowerCase().includes(ql))).slice(0, 40);
+    el.innerHTML = hits.length ? hits.map(_ckwRowHTML).join('')
+      : `<div class="cp-pick-empty">No spot called “${esc(q.trim())}” on Spotd yet. You can still <button type="button" class="home-row-cta" onclick="_ckwJustPost()">post about it</button>.</div>`;
+    return;
+  }
+  const { label, list } = _ckwRank();
+  const locCta = state.userLat == null
+    ? `<button type="button" class="ckw-loc" onclick="_ckwUseLocation(this)">${icn('pin', 14)} Use my location to find where you are</button>` : '';
+  el.innerHTML = locCta + (list.length ? `<div class="cp-pick-group">${label}</div>` + list.map(_ckwRowHTML).join('')
+    : `<div class="cp-pick-empty">Spots are still loading — search by name above.</div>`);
+}
+function _ckwUseLocation(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Locating…'; }
+  _getCurrentPosition(pos => {
+    state.userLat = pos.coords.latitude; state.userLng = pos.coords.longitude;
+    try { localStorage.setItem('spotd-location-granted', 'yes'); localStorage.setItem('spotd-user-location', JSON.stringify({ lat: state.userLat, lng: state.userLng, at: Date.now() })); } catch (e) {}
+    const inp = document.getElementById('ckwSearch');
+    _ckwRenderList(inp ? inp.value : '');
+  }, () => {
+    if (btn) { btn.disabled = false; btn.textContent = 'Use my location to find where you are'; }
+    showToast('Location access denied — search for the spot instead');
+  }, { timeout: 8000 });
+}
+function _ckwClose(then) {
+  const ov = document.querySelector('.ckw-overlay');
+  if (ov) dismissOverlay(ov);
+  if (then) setTimeout(then, 280);
+}
+function _ckwPick(id) {
+  const v = (state.venues || []).find(x => String(x.id) === String(id));
+  if (!v) return;
+  if (typeof haptic === 'function') haptic('light');
+  track('checkin_start_pick', { venue_id: v.id, already: state.goingByMe.has(v.id) });
+  if (state.goingByMe.has(v.id)) { _ckwClose(() => openPhotoCheckinPrompt(v.id, v.name)); return; }
+  if (state.todayCheckInCount >= CHECK_IN_DAILY_LIMIT) {
+    showToast(`You've hit the ${CHECK_IN_DAILY_LIMIT} check-in limit for today`);
+    return;
+  }
+  // doGoingTonight writes the check-in, then opens the post-check-in page.
+  _ckwClose(() => doGoingTonight(v.id, null));
+}
+function _ckwJustPost() {
+  track('checkin_start_just_post');
+  _ckwClose(() => openComposer());
+}
+function openCheckinStart() {
+  if (!currentUser) { openAuth('signin', 'checkin'); showToast('Sign in to check in'); return; }
+  if (typeof haptic === 'function') haptic('light');
+  if (!state.city) { openComposer(); return; } // not in a city yet: nothing to check in to
+  document.querySelectorAll('.ckw-overlay').forEach(el => el.remove());
+  track('checkin_start_open');
+  const limitHit = state.todayCheckInCount >= CHECK_IN_DAILY_LIMIT;
+  const overlay = document.createElement('div');
+  overlay.className = 'overlay ovl-slide ckw-overlay';
+  overlay.onclick = e => { if (e.target === overlay) dismissOverlay(overlay); };
+  overlay.innerHTML = `
+    <div class="sheet sheet--tall cp-pick ckw" role="dialog" aria-modal="true" aria-labelledby="ckwTitle">
+      <div class="sheet-handle"></div>
+      <div class="cp-pick-head">
+        <div class="cp-pick-title" id="ckwTitle">Where are you?</div>
+        <div class="ckw-hint">${limitHit ? `You've used today's ${CHECK_IN_DAILY_LIMIT} check-ins — you can still post.` : 'Check in, then add a photo or a caption if you like.'}</div>
+        <div class="cp-pick-search">
+          <span class="cp-pick-search-icon">${icn('search', 15)}</span>
+          <input class="cp-pick-search-input" id="ckwSearch" placeholder="Search spots in ${esc(state.city?.name || 'this city')}…" autocomplete="off">
+        </div>
+      </div>
+      <div id="ckwList" class="cp-pick-list"></div>
+      <div class="ckw-foot"><button type="button" class="ckw-just-post" onclick="_ckwJustPost()">Not out? Just post something</button></div>
+    </div>`;
+  presentOverlay(overlay);
+  _ckwRenderList('');
+  const inp = overlay.querySelector('#ckwSearch');
+  inp?.addEventListener('input', () => _ckwRenderList(inp.value));
+}
+
 async function loadSocialFeed(opts = {}) {
   if (_socialLoading) return;
 
@@ -1358,11 +1531,14 @@ async function loadSocialFeed(opts = {}) {
       container.innerHTML = '<div class="social-empty"><div class="social-empty-sub">Failed to load — pull to refresh</div></div>';
       return;
     }
-    const [items, pinned, stories] = await Promise.all([
+    if (opts.force && typeof _vsResetCheckinsCache === 'function') _vsResetCheckinsCache(); // pull-to-refresh re-reads tonight's check-ins too
+    const [items, pinned, stories, outRows] = await Promise.all([
       fetchSocialFeed(citySlug, followingIds, 60),
       fetchPinnedEditorialPosts(citySlug, 3),
       fetchActiveStories(citySlug, 30),
+      typeof _vsCityCheckins === 'function' ? _vsCityCheckins(citySlug) : Promise.resolve([]),
     ]);
+    _outTonight = { city: citySlug, rows: outRows || [], following: followingIds || [] };
     // null = the primary posts read failed (db.js, Sofia 2026-11-07):
     // paint the same failure state the catch path uses instead of letting
     // an empty item list render as "Follow people…" / "Be the first in
@@ -1607,8 +1783,9 @@ function _feedEnter(container) {
 function renderSocialTab(tab) {
   const container = document.getElementById('socialFeedContent');
 
-  // Stories strip always at the very top (if any active)
-  const storiesHtml = _socialStories.length ? renderStoriesStrip(_socialStories) : '';
+  // "Out tonight" strip always at the very top: venues with real
+  // check-ins tonight (friends first), then 24h stories (item 6).
+  const storiesHtml = _outTonightStripHTML();
 
   // Pinned editorial posts always sit on top, in both Following and Public.
   const pinned = _socialItems.filter(i => i.type === 'editorial' && _socialPinnedIds.has(i.id));
@@ -1622,11 +1799,12 @@ function renderSocialTab(tab) {
 
   if (tab === 'following' && !filtered.length && !pinned.length) {
     const hasAnyFollowing = _socialItems.some(i => i.isFollowing);
-    container.innerHTML = `
+    container.innerHTML = storiesHtml + `
       <div class="social-empty">
         <div class="social-empty-icon">${icn('users',32)}</div>
         <div class="social-empty-title">${hasAnyFollowing ? 'Nothing here yet' : 'Follow people to see their activity'}</div>
         <div class="social-empty-sub">When you follow someone, their check-ins and photos show up here.</div>
+        <button class="home-row-cta" style="margin:4px auto 10px" onclick="openFindPeople()">Find people to follow</button>
         <a href="https://apps.apple.com/us/app/spotd/id6760452388" class="social-share-cta" onclick="shareSpotsWithFriend();return false;">
           ${icn('share',18)} Share Spotd with a friend!
         </a>
@@ -1640,12 +1818,12 @@ function renderSocialTab(tab) {
     // history yet, so name the city and nudge the first post rather than
     // showing a flat generic message.
     const cityName = state.city?.name || 'your city';
-    container.innerHTML = `
+    container.innerHTML = storiesHtml + `
       <div class="social-empty">
         <div class="social-empty-icon">${icn('camera',32)}</div>
         <div class="social-empty-title">Be the first in ${esc(cityName)}</div>
         <div class="social-empty-sub">No posts here yet. Check in at a spot, share a photo, or leave a review — it'll show up right here for everyone in ${esc(cityName)}.</div>
-        <button class="social-share-cta" onclick="bottomNavFeed()">Find a spot to check in</button>
+        <button class="social-share-cta" onclick="openCheckinStart()">Check in somewhere</button>
       </div>`;
     _feedEnter(container);
     return;
@@ -5903,8 +6081,9 @@ async function openComposer(opts = {}) {
   // don't replay the cascade. Removed once the animation has played.
   const cpRoot = document.querySelector('#composerContent .cp--full');
   if (cpRoot) { cpRoot.classList.add('cp--intro'); setTimeout(() => cpRoot.classList.remove('cp--intro'), 1000); }
+  _wireSlideSheet(document.getElementById('composerOverlay'), closeComposer);
   openOverlay('composerOverlay');
-  setTimeout(() => document.getElementById('cpBody')?.focus(), 700); // after the .66s slide-up lands (focusing mid-slide raised the keyboard against the animation)
+  setTimeout(() => document.getElementById('cpBody')?.focus(), 480); // after the slide-up lands (focusing mid-slide raised the keyboard against the animation)
 }
 
 function closeComposer() {
@@ -5916,6 +6095,39 @@ function closeComposer() {
   _composerTags = new Set();
   _composerTagProfiles = {};
 }
+
+// Full-height sheets (composer, post-check-in page) slide up as bottom
+// sheets (item 6, motion tokens): backdrop tap closes, and a drag down on the
+// header/handle area dismisses. Scrolling content never starts a dismiss.
+function _wireSlideSheet(overlay, onClose) {
+  if (!overlay || overlay._slideWired) return;
+  overlay._slideWired = true;
+  overlay.addEventListener('click', e => { if (e.target === overlay) onClose(); });
+  let startY = 0, dy = 0, panel = null;
+  overlay.addEventListener('touchstart', e => {
+    const head = e.target.closest && e.target.closest('.cp-header--full, .cp-grab, .ck-head');
+    if (!head || e.target.closest('button, input, textarea, a')) { panel = null; return; }
+    panel = overlay.querySelector('.cp--full');
+    if (!panel) return;
+    startY = e.touches[0].clientY; dy = 0;
+    panel.style.transition = 'none';
+  }, { passive: true });
+  overlay.addEventListener('touchmove', e => {
+    if (!panel) return;
+    dy = Math.max(0, e.touches[0].clientY - startY);
+    panel.style.transform = `translate3d(0,${dy}px,0)`;
+  }, { passive: true });
+  const end = () => {
+    if (!panel) return;
+    const p = panel; panel = null;
+    p.style.transition = '';
+    p.style.transform = '';
+    if (dy > 110) onClose();
+  };
+  overlay.addEventListener('touchend', end, { passive: true });
+  overlay.addEventListener('touchcancel', end, { passive: true });
+}
+
 
 // ── Render router ────────────────────────────────────────────────
 function renderComposer() {
@@ -6033,6 +6245,7 @@ function _renderComposerCompose() {
 
   document.getElementById('composerContent').innerHTML = `
     <div class="cp cp--full">
+      <div class="cp-grab" aria-hidden="true"></div>
       <header class="cp-header cp-header--full cp-header--noPost">
         <button class="cp-iconbtn" onclick="closeComposer()" aria-label="Close">${icn('close', 17)}</button>
         <div class="cp-edit-title">New post</div>
@@ -8220,6 +8433,7 @@ function _vsStatusHTML(v) {
 // Today's check-ins with a user attached (anonymous/demo rows never count),
 // fetched once per city per minute and shared by every sheet open.
 let _vsCheckinsCache = null;
+function _vsResetCheckinsCache() { _vsCheckinsCache = null; }
 function _vsCityCheckins(citySlug) {
   const now = Date.now();
   if (_vsCheckinsCache && _vsCheckinsCache.city === citySlug && now - _vsCheckinsCache.at < 60000) return _vsCheckinsCache.p;
@@ -9210,6 +9424,7 @@ function openPhotoCheckinPrompt(venueId, venueName) {
 
   overlay.innerHTML = `
     <div class="cp cp--full ck">
+      <div class="cp-grab" aria-hidden="true"></div>
       <header class="cp-header cp-header--full ck-head">
         <button class="cp-iconbtn" id="checkinSkipBtn" aria-label="Close">${icn('close', 17)}</button>
         <div class="cp-edit-title">Checked in</div>
@@ -9266,6 +9481,8 @@ function openPhotoCheckinPrompt(venueId, venueName) {
 
   overlay.querySelector('#checkinSkipBtn').addEventListener('click', bail);
   overlay.querySelector('#checkinSkipLink').addEventListener('click', bail);
+  // Slide-up sheet behaviour (item 6): backdrop tap / header drag = bail.
+  _wireSlideSheet(overlay, bail);
 
   // addEventListener survives iOS camera suspend/resume better than onchange
   overlay.querySelector('#photoFileInput').addEventListener('change', function() {
@@ -10883,22 +11100,7 @@ async function doBlockUser(userId, btn) {
 // STORIES — 24h ephemeral posts
 // ════════════════════════════════════════════════════════
 
-function renderStoriesStrip(stories) {
-  // First tile is "Add Story" for the current user; then everyone else.
-  const myTile = currentUser ? `
-    <button class="stry-tile stry-tile--add" onclick="openComposer({type:'photo',story:true})">
-      <div class="stry-avatar stry-avatar--add">+</div>
-      <div class="stry-name">Your Story</div>
-    </button>` : '';
-  const tiles = stories.map(s => `
-    <button class="stry-tile" onclick="openStoryViewer('${s.user_id}')">
-      <div class="stry-avatar stry-ring">
-        ${initialsAvatar(s.display_name || 'User', '', s.avatar_emoji, s.avatar_url)}
-      </div>
-      <div class="stry-name">${esc((s.display_name || 'User').split(' ')[0])}${s.is_official ? officialBadge(s) : ''}</div>
-    </button>`).join('');
-  return `<div class="stry-strip">${myTile}${tiles}</div>`;
-}
+// (The old people-only stories strip moved into _outTonightStripHTML, item 6.)
 
 let _storyViewerItems = [];
 let _storyViewerIdx = 0;

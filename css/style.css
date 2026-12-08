@@ -9476,3 +9476,127 @@ img.np-stop-photo { object-fit: cover; display: block; }
 .vs-directions{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:54px;padding:0 18px;border-radius:16px;border:1.5px solid var(--ink-12);background:var(--card);color:var(--ink);font-family:'DM Sans',sans-serif;font-size:15px;font-weight:700;cursor:pointer;transition:transform var(--dur-fast) var(--ease-out)}
 .vs-directions:active{transform:scale(.97)}
 .modal-actions-grid--secondary{margin-top:6px}
+
+/* ════════════════════════════════════════════════════════════════
+   OVERHAUL ITEM 6 — Share feed: slim header, "Out tonight" strip,
+   check-in-first "Where are you?" sheet, composer as a slide-up sheet.
+   Motion: tokens only, transform/opacity only, exits faster.
+   ════════════════════════════════════════════════════════════════ */
+
+/* "Out tonight" strip */
+.ot-wrap { border-bottom: 1px solid var(--border2); }
+.ot-wrap .stry-strip { border-bottom: none; padding-top: 8px; }
+.ot-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 0; min-width: 0; }
+.ot-title {
+  font: 500 10px 'DM Mono', monospace; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); flex-shrink: 0;
+}
+.ot-sub { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ot-sub--empty { font-weight: 500; color: var(--muted); }
+.ot-tile { width: 68px; }
+.ot-tile .stry-name { max-width: 68px; }
+.ot-ring { padding: 2px; background: var(--border2); }
+.ot-tile--friends .ot-ring { background: linear-gradient(135deg, var(--coral), var(--amber)); }
+.ot-ring > img, .ot-ring > .ot-initial {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; border-radius: 50%; object-fit: cover;
+  border: 2px solid var(--card); background: var(--bg2);
+}
+.ot-initial { font: 800 20px 'Cabinet Grotesk', sans-serif; color: var(--coral); }
+.ot-count { font-size: 10.5px; font-weight: 700; color: var(--coral); line-height: 1; margin-top: -1px; }
+.ot-tile:focus-visible { outline: 2px solid var(--coral); outline-offset: 3px; border-radius: 12px; }
+
+/* Shared slide-up pattern for the composer, the post-check-in page and the
+   "Where are you?" sheet (same as #modalOverlay in item 3): the overlay
+   itself never fades or blurs; a ::before scrim fades and the panel slides. */
+#composerOverlay, .ck-overlay, .overlay.ovl-slide {
+  background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none;
+  opacity: 1; will-change: auto; transition: visibility 0s var(--dur-exit);
+}
+#composerOverlay.open, .ck-overlay.open, .overlay.ovl-slide.open { opacity: 1; transition: visibility 0s 0s; }
+#composerOverlay::before, .ck-overlay::before, .overlay.ovl-slide::before {
+  content: ''; position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-standard);
+}
+#composerOverlay.open::before, .ck-overlay.open::before, .overlay.ovl-slide.open::before {
+  opacity: 1; transition: opacity var(--dur-sheet) var(--ease-standard);
+}
+.overlay.ovl-slide .sheet { z-index: 1; transform: translate3d(0,100%,0); transition: transform var(--dur-exit) var(--ease-in); }
+.overlay.ovl-slide.open .sheet { transform: translate3d(0,0,0); transition: transform var(--dur-sheet) var(--ease-out); }
+
+/* Composer + post-check-in page: full-height bottom sheet, not a full-screen page */
+#composerOverlay .cp--full, .ck-overlay .cp--full {
+  inset: auto 0 0 0; top: calc(env(safe-area-inset-top, 0px) + 12px);
+  margin: 0 auto; max-width: 640px;
+  border-radius: 20px 20px 0 0; overflow: hidden; z-index: 1;
+  box-shadow: 0 -10px 40px rgba(20,12,4,.18);
+  opacity: 1; transform: translate3d(0,100%,0);
+  transition: transform var(--dur-exit) var(--ease-in);
+  will-change: transform;
+}
+#composerOverlay.open .cp--full, .ck-overlay.open .cp--full {
+  opacity: 1; transform: translate3d(0,0,0);
+  transition: transform var(--dur-sheet) var(--ease-out);
+}
+#composerOverlay .cp-header--full, .ck-overlay .cp-header--full { padding-top: 6px; }
+.cp-grab {
+  flex-shrink: 0; width: 38px; height: 5px; border-radius: 3px; margin: 8px auto 2px;
+  background: var(--border2); cursor: grab;
+}
+@media (min-width: 1024px) {
+  #composerOverlay .cp--full, .ck-overlay .cp--full { top: 5vh; border-radius: 20px 20px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #composerOverlay .cp--full, .ck-overlay .cp--full, .overlay.ovl-slide .sheet,
+  #composerOverlay.open .cp--full, .ck-overlay.open .cp--full, .overlay.ovl-slide.open .sheet {
+    transform: none; transition: opacity var(--dur-fast) linear;
+  }
+  #composerOverlay .cp--full, .ck-overlay .cp--full, .overlay.ovl-slide .sheet { opacity: 0; }
+  #composerOverlay.open .cp--full, .ck-overlay.open .cp--full, .overlay.ovl-slide.open .sheet { opacity: 1; }
+}
+
+/* "Where are you?" sheet */
+.ckw { padding-bottom: 0; height: 86vh; height: 86dvh; max-height: 86dvh; overflow: hidden; }
+.ckw-hint { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.ckw-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  background: transparent; border: none; cursor: pointer; padding: 9px 8px; border-radius: 14px;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-standard);
+}
+.ckw-row:active { transform: scale(.985); background: var(--bg2); }
+.ckw-row:focus-visible { outline: 2px solid var(--coral); outline-offset: -2px; }
+.ckw-thumb {
+  width: 46px; height: 46px; flex-shrink: 0; border-radius: 12px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; background: var(--bg2); color: var(--coral);
+}
+.ckw-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ckw-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ckw-name { font: 700 15px 'DM Sans', sans-serif; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ckw-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.ckw-act {
+  flex-shrink: 0; padding: 7px 12px; border-radius: var(--r-pill, 999px);
+  font: 700 12px 'DM Sans', sans-serif; color: #fff;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+}
+.ckw-row--in .ckw-act { background: var(--bg2); color: var(--text); }
+.ckw-loc {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 8px); margin: 4px 4px 6px;
+  padding: 11px; border-radius: 14px; border: 1.5px dashed var(--border2); background: transparent;
+  font: 600 13px 'DM Sans', sans-serif; color: var(--text); cursor: pointer;
+}
+.ckw-foot {
+  flex-shrink: 0; padding: 10px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border2); background: var(--card); text-align: center;
+}
+.ckw-just-post {
+  border: none; background: transparent; cursor: pointer; padding: 8px 12px;
+  font: 600 14px 'DM Sans', sans-serif; color: var(--muted);
+}
+.ckw-just-post:active { color: var(--text); }
+.ot-empty {
+  flex: 0 1 auto; align-self: center; display: flex; flex-direction: column; gap: 2px;
+  font-size: 13px; line-height: 1.35; color: var(--muted); padding-right: 8px; min-width: 0; white-space: normal;
+}
+.ot-empty b { color: var(--text); font-weight: 700; }
+.ckw-row { position: relative; overflow: hidden; }
