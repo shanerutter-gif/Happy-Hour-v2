@@ -18,7 +18,7 @@ check('db.js flags new OAuth signups', db.includes('if (_isNew) _markWelcomePend
 check('enterCity starts the tour instead of tooltips for new signups', app.includes("if (window.__spotdWelcomeActive && typeof wtMaybeStart === 'function') wtMaybeStart();"));
 check('onAuthChange starts the tour when already inside a city', app.includes("} else if (user && typeof wtMaybeStart === 'function') {"));
 check('push prompt held during the tour', app.includes('!window.__spotdWelcomeActive && !localStorage.getItem(\'spotd-push-prompted\')'));
-check('referral prompt queues behind the tour', /maybeShowPostSignupReferralModal\(\) \{\s*if \(!currentUser\) return;\s*\/\/ Wait for the post-signup welcome tour/.test(app));
+check('no automatic referral popup after the tour (removed 2026-12-08)', !app.includes('maybeShowPostSignupReferralModal'));
 check('consent interstitial queues behind the tour', consent.includes('window.spotdAfterWelcome(window.spotdShowPostSignupConsent)'));
 check('tour replaces the tooltip walkthrough', wt.includes("localStorage.setItem('spotd-tooltips-done', '1')"));
 check('tour shows once', wt.includes('WT_DONE_KEY') && wt.includes("localStorage.removeItem(WT_PENDING_KEY)"));
