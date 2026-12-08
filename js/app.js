@@ -4152,6 +4152,13 @@ function eventChipsHTML(v) {
   return `<div class="card-event-chips">${chips.join('')}</div>`;
 }
 
+// Accessible name for a card's open-button: venue, neighborhood and the lead
+// deal line (data as stored — nothing derived or invented).
+function _cardAriaLabel(v) {
+  const lead = (v.deals || []).find(d => typeof d === 'string' && d.trim());
+  return ['Open ' + (v.name || 'venue'), v.neighborhood, lead].filter(Boolean).join(', ');
+}
+
 function heroCardHTML(v, delay, idx = 0) {
   const photoUrl = v.photo_url || (v.photo_urls && v.photo_urls[0]) || '';
   const cached   = state.reviewCache[v.id] || [];
@@ -4203,12 +4210,12 @@ function _emptyGoingLine(venueId) {
         onclick="event.stopPropagation();doGoingTonight('${v.id}',this)">+ Check In</button>
     </div>`;
 
-  return `<div class="card-hero" data-id="${v.id}" data-vid="${v.id}"
+  return `<div class="card-hero" data-id="${v.id}" data-vid="${v.id}" role="article" aria-label="${esc(v.name)}"
     onclick="openModal('${v.id}','venue')" style="${delay === false ? 'animation:none' : `animation-delay:${delay}ms`}">
     <img class="card-hero-img" src="${esc(optImg(photoUrl, 960))}" data-raw="${esc(photoUrl)}" alt="${esc(v.name)}" loading="${idx === 0 ? 'eager' : 'lazy'}" decoding="async"${idx === 0 ? ' fetchpriority="high"' : ''}
       onerror="${IMG_FALLBACK}this.remove()">
 
-    <button class="card-hero-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}"
+    <button class="card-hero-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}" aria-label="Save ${esc(v.name)}" aria-pressed="${faved}"
       onclick="event.stopPropagation();doFavorite('${v.id}','venue',this)">${faved ? '★' : '☆'}</button>
     
     <div class="card-hero-info">
@@ -4216,7 +4223,7 @@ function _emptyGoingLine(venueId) {
       cardDistance(v), v.neighborhood, v.cuisine,
           v.yelp_rating? `★ ${v.yelp_rating}`: (avg > 0? `★ ${avg.toFixed(1)}`: ''), ].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('<span class="dot"></span>')}</div>
 
-         <div class="card-hero-name">${esc(v.name)}</div>
+         <div class="card-hero-name"><button type="button" class="card-link" aria-label="${esc(_cardAriaLabel(v))}" onclick="event.stopPropagation();openModal('${v.id}','venue')">${esc(v.name)}</button></div>
       ${badges.length? `<div class="card-hero-badges">${badges.join('')}</div>`: ''}
       ${heroDeal? `<div class="card-hero-hero">${heroDeal.price? `<span class="card-hero-price">${esc(heroDeal.price)}</span>`: ''}<span class="card-hero-dish">${esc(heroDeal.text)}</span></div>`: ''}
       ${subDeals? `<div class="card-hero-sub">${subDeals}</div>`: ''}
@@ -4246,16 +4253,16 @@ function compactCardHTML(v, delay) {
 
   const isMeIn = state.goingByMe.has(v.id);
 
-  return `<div class="card-compact" data-id="${v.id}" data-vid="${v.id}"
+  return `<div class="card-compact" data-id="${v.id}" data-vid="${v.id}" role="article" aria-label="${esc(v.name)}"
     onclick="openModal('${v.id}','venue')" style="${delay === false ? 'animation:none' : `animation-delay:${delay}ms`}">
     <img class="card-compact-img" src="${esc(optImg(photoUrl, 640))}" data-raw="${esc(photoUrl)}" alt="${esc(v.name)}" loading="lazy" decoding="async"
       onerror="${IMG_FALLBACK}this.closest('.card-compact').style.background='linear-gradient(135deg,#2A1F14,#1A1208)';this.remove()">
     <div class="card-compact-overlay"></div>
-    <button class="card-compact-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}"
+    <button class="card-compact-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}" aria-label="Save ${esc(v.name)}" aria-pressed="${faved}"
       onclick="event.stopPropagation();doFavorite('${v.id}','venue',this)">${faved ? '★' : '☆'}</button>
     ${badge}
     <div class="card-compact-info">
-      <div class="card-compact-name">${esc(v.name)}</div>
+      <div class="card-compact-name"><button type="button" class="card-link" aria-label="${esc(_cardAriaLabel(v))}" onclick="event.stopPropagation();openModal('${v.id}','venue')">${esc(v.name)}</button></div>
       <div class="card-compact-sub">${[cardDistance(v), v.cuisine, v.yelp_rating ? `★ ${v.yelp_rating}` : (avg > 0 ? `★ ${avg.toFixed(1)}` : ''), count > 0 ? `🔥 ${count}` : ''].filter(Boolean).map(esc).join(' · ')}</div>
       ${hhBadgeHTML(v)}
       ${dealsHtml}
@@ -4297,11 +4304,11 @@ function standardCardHTML(v, delay, first = false) {
 
   const isMeIn = state.goingByMe.has(v.id);
 
-  return `<div class="card-std" data-id="${v.id}" data-vid="${v.id}"
+  return `<div class="card-std" data-id="${v.id}" data-vid="${v.id}" role="article" aria-label="${esc(v.name)}"
     onclick="openModal('${v.id}','venue')" style="${delay === false ? 'animation:none' : `animation-delay:${delay}ms`}">
     ${photoEl}
     <div class="card-std-body">
-      <div class="card-std-name">${esc(v.name)}</div>
+      <div class="card-std-name"><button type="button" class="card-link" aria-label="${esc(_cardAriaLabel(v))}" onclick="event.stopPropagation();openModal('${v.id}','venue')">${esc(v.name)}</button></div>
       <div class="card-std-meta">${[cardDistance(v), v.neighborhood, v.cuisine, todayH].filter(Boolean).map(esc).join(' · ')}</div>
       ${hhBadgeHTML(v)}
       ${deals.length ? deals.map(d => `<div class="card-std-deal"><span class="card-std-deal-txt">${esc(d)}</span></div>`).join('') : ''}
@@ -4310,7 +4317,7 @@ function standardCardHTML(v, delay, first = false) {
       <button class="card-std-checkin${isMeIn ? ' joined' : ''}" data-vid="${v.id}"
         onclick="event.stopPropagation();doGoingTonight('${v.id}',this)">${isMeIn ? '✓ Checked In' : '+ Check In'}</button>
     </div>
-    <button class="card-std-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}"
+    <button class="card-std-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}" aria-label="Save ${esc(v.name)}" aria-pressed="${faved}"
       onclick="event.stopPropagation();doFavorite('${v.id}','venue',this)">${faved ? '★' : '☆'}</button>
   </div>`;
 }
@@ -4371,6 +4378,7 @@ async function doFavorite(itemId, itemType, btn) {
   const star = added ? '★' : '☆';
   document.querySelectorAll(`[data-fav-for="${CSS.escape(String(itemId))}"]`).forEach(b => {
     b.textContent = star; b.classList.toggle('faved', added);
+    if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', String(added));
   });
   showToast(added ? 'Saved ★' : 'Removed');
   if(added && typeof promptPushIfAppropriate==='function') promptPushIfAppropriate();
