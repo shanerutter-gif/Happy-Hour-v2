@@ -470,14 +470,6 @@
 /* Idea banner → glass, theme-aware text */
 .pf-idea-text { color: var(--ink); }
 
-/* Invite tile: keep the coral gradient (brand) but add a glassy inner sheen */
-.ref-tile {
-  box-shadow: 0 10px 26px -10px rgba(255,107,74,0.5), inset 0 1px 0 rgba(255,255,255,0.25);
-}
-.ref-tile__cta {
-  transition: transform .16s var(--ease-bounce), scale var(--motion-fast) var(--ease-out);
-}
-.ref-tile__cta:active { scale: .98; }
 
 /* ════════════════════════════════════════════════════════════════
    SOCIAL SUB-PAGES + MESSAGES — LIQUID GLASS (round 7)

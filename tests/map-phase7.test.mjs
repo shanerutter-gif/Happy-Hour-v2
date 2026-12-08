@@ -11,7 +11,7 @@ function check(name, ok) { if (ok) passed++; else { failed++; console.error('FAI
 const html = readFileSync('index.html', 'utf8');
 const app = readFileSync('js/app.js', 'utf8');
 const ov = readFileSync('css/app/15-overhaul.css', 'utf8');
-const css = ov.slice(ov.indexOf('MAP — Phase 7 (2026-12-08)')).replace(/\/\*[\s\S]*?\*\//g, '');
+const css = ov.slice(ov.indexOf('MAP — Phase 7 (2026-12-08)'), ov.indexOf('REFERRAL PROGRAM — Phase 8') > 0 ? ov.indexOf('REFERRAL PROGRAM — Phase 8') : undefined).replace(/\/\*[\s\S]*?\*\//g, '');
 
 // ── Pins + clusters ──
 check('pins carry the lead deal (cardDealText) with live/soon status', /function _mapFlagHTML\(v, st\)[\s\S]*?cardDealText\(v\)/.test(app) && /map-pin--\$\{kind\}/.test(app));
