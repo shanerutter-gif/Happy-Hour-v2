@@ -625,6 +625,135 @@
     .promo-code-row{display:flex;gap:10px;align-items:flex-end}
     .promo-code-row .form-group{flex:1;margin-bottom:0}
     @media(max-width:700px){.tier-banner{flex-direction:column;align-items:flex-start}.btn-upgrade,.btn-manage-sub{width:100%;text-align:center}}
+
+    /* ═══════════════════════════════════════
+       APP LOOK — design overhaul item 10 (2026-12-08). Aligns the portal with
+       the redesigned app: same tokens (cream bg, .62 muted, coral→amber),
+       radii 14/20/pill, DM Sans controls, motion tokens (transform/opacity
+       only, exits faster than entrances, reduced-motion fallback). Appended
+       last so it overrides the older rules above by source order.
+       ═══════════════════════════════════════ */
+    :root {
+      --navy:#F7F1EA; --muted:rgba(42,31,20,0.62); --border:rgba(42,31,20,0.10);
+      --coral:#FF6B4A; --ink:#1A1208; --text:#2A1F14; --bg2:#EEE6DA;
+      --r-card:20px; --r-ctl:14px; --r-pill:999px;
+      --coral-glow:rgba(255,107,74,0.22);
+      --dur-fast:160ms; --dur-base:240ms; --dur-exit:260ms;
+      --ease-out:cubic-bezier(.22,1,.36,1); --ease-in:cubic-bezier(.4,0,1,1); --ease-standard:cubic-bezier(.4,0,.2,1);
+    }
+    body { background: var(--navy); color: var(--text); }
+    nav { background: rgba(247,241,234,0.94); border-bottom-color: var(--border); }
+    .screen.active { animation: bpIn var(--dur-base) var(--ease-out) both; }
+    @keyframes bpIn { from { opacity: 0; transform: translate3d(0,6px,0); } to { opacity: 1; transform: none; } }
+    .page-header h1 { letter-spacing: -0.02em; color: var(--ink); }
+    .page-header p { color: var(--muted); }
+
+    .auth-card, .venue-card, .edit-section, .settings-card, .claim-card {
+      border-radius: var(--r-card); border: 1px solid var(--border); box-shadow: none;
+    }
+    .venue-name { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; letter-spacing: -0.02em; color: var(--ink); }
+    .venue-meta { color: var(--muted); }
+
+    .btn {
+      border-radius: 16px; min-height: 52px; padding: 0 20px;
+      font-family: 'DM Sans', sans-serif; font-size: 16px; font-weight: 700; letter-spacing: -0.01em;
+      background: linear-gradient(rgba(120,40,8,.12),rgba(120,40,8,.12)), linear-gradient(135deg, var(--coral), var(--amber));
+      text-shadow: 0 1px 2px rgba(90,30,5,.35); box-shadow: 0 6px 18px var(--coral-glow);
+      transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+    }
+    .btn:hover { transform: none; opacity: .94; }
+    .btn:active { transform: scale(.98); }
+    .btn-outline, .btn-manage-sub {
+      border-radius: var(--r-ctl); min-height: 44px; border: 1.5px solid var(--border);
+      background: var(--card); color: var(--ink); font-weight: 700;
+      transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+    }
+    .btn-outline:active, .btn-manage-sub:active { transform: scale(.97); }
+    .btn-upgrade {
+      border-radius: var(--r-ctl); min-height: 44px; font-family: 'DM Sans', sans-serif; font-weight: 700;
+      background: linear-gradient(rgba(120,40,8,.12),rgba(120,40,8,.12)), linear-gradient(135deg, var(--coral), var(--amber));
+      text-shadow: 0 1px 2px rgba(90,30,5,.35);
+    }
+    .btn-upgrade:active { transform: scale(.97); }
+
+    input[type=text], input[type=email], input[type=password], input[type=tel], input[type=url],
+    input[type=time], textarea, select {
+      border-radius: var(--r-ctl); background: var(--card); border: 1.5px solid var(--border); font-size: 16px;
+    }
+    input:focus, textarea:focus, select:focus { border-color: var(--coral); outline: none; box-shadow: 0 0 0 3px rgba(255,107,74,.14); }
+
+    .badge { border-radius: var(--r-pill); font-weight: 700; padding: 5px 11px; }
+    .tier-badge { border-radius: var(--r-pill); }
+    .tier-banner { border-radius: var(--r-card); }
+
+    .day-btn {
+      border-radius: var(--r-pill); min-height: 36px; padding: 0 14px; border: 1px solid transparent;
+      background: var(--bg2); color: var(--text); font-weight: 600;
+      transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    .day-btn:active { transform: scale(.96); }
+    .day-btn.selected { background: linear-gradient(135deg, var(--coral), var(--amber)); color: #fff; border-color: transparent; }
+
+    .sidebar-item { border-radius: 12px; }
+    .sidebar-item.active { background: rgba(255,107,74,.10); color: var(--coral); font-weight: 700; }
+    .auth-tab { border-radius: 10px; }
+
+    /* ── "Your listing was seen N times" (item 10) ── */
+    .seen-panel {
+      margin: 16px 0 4px; padding: 18px 18px 16px; border-radius: var(--r-card);
+      background: linear-gradient(160deg, rgba(255,107,74,.09), rgba(232,148,58,.05) 60%, rgba(255,255,255,0) 100%), var(--card);
+      border: 1px solid rgba(255,107,74,.18);
+      animation: bpIn var(--dur-base) var(--ease-out) both;
+    }
+    .page-header + .seen-panel { margin-top: 0; margin-bottom: 24px; }
+    .seen-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    .seen-headline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+    .seen-n { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 44px; line-height: 1; letter-spacing: -0.03em; color: var(--ink); }
+    .seen-n-label { font-size: 16px; font-weight: 700; color: var(--ink); }
+    .seen-window { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    .seen-row { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-top: 14px; }
+    .seen-stat { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-ctl); padding: 10px 12px; }
+    .seen-stat b { display: block; font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 20px; color: var(--ink); line-height: 1.1; }
+    .seen-stat span { display: block; font-size: 12px; color: var(--muted); line-height: 1.3; margin-top: 2px; }
+    .seen-bars { display: flex; align-items: flex-end; gap: 2px; height: 44px; margin-top: 14px; }
+    .seen-bar { flex: 1 1 0; min-width: 2px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, var(--coral), var(--amber)); transform-origin: 50% 100%; animation: seenBar var(--dur-base) var(--ease-out) both; }
+    .seen-bar--zero { background: var(--bg2); }
+    @keyframes seenBar { from { transform: scaleY(0); opacity: .4; } to { transform: scaleY(1); opacity: 1; } }
+    .seen-bars-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .seen-note { font-size: 13px; color: var(--text); margin-top: 12px; line-height: 1.5; }
+    .seen-how { margin-top: 10px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .seen-how summary { cursor: pointer; font-weight: 700; color: var(--text); list-style: none; }
+    .seen-how summary::-webkit-details-marker { display: none; }
+    .seen-how summary::after { content: ' ›'; }
+    .seen-how[open] summary::after { content: ' ‹'; }
+    .seen-how ul { margin: 6px 0 0 16px; }
+    .seen-pro { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+    .seen-pro p { font-size: 13.5px; color: var(--text); flex: 1 1 220px; line-height: 1.45; }
+    .seen-loading { font-size: 13px; color: var(--muted); }
+    .seen-loading .seen-n { color: var(--bg2); }
+    @media (max-width: 700px) {
+      .seen-n { font-size: 38px; }
+      .seen-pro .btn-upgrade { width: 100%; }
+    }
+
+    /* Mobile bottom nav — same voice as the app's tab bar (line icons,
+       sentence-case 11px labels, a soft capsule behind the active tab). */
+    @media (max-width: 700px) {
+      .mob-nav-btn { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; gap: 3px; border-radius: 16px; transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
+      .mob-nav-btn .mob-icon { font-size: 0; line-height: 0; display: inline-flex; }
+      .mob-nav-btn.active { color: var(--coral); background: rgba(255,107,74,.10); }
+      .mob-nav-btn.active::after, .mob-nav-btn.active::before { display: none !important; }
+      .venue-card { padding: 20px 16px; }
+      .seen-panel { padding: 16px 14px 14px; }
+      .seen-row { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+      .seen-stat { padding: 9px 9px; }
+      .seen-stat b { font-size: 18px; }
+      .seen-stat span { font-size: 11.5px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .screen.active, .seen-panel, .seen-bar { animation: none; }
+      .btn, .btn-outline, .day-btn, .btn-upgrade { transition: none; }
+    }
   </style>
 </head>
 <body>
@@ -720,16 +849,16 @@
   <!-- MOBILE BOTTOM NAV -->
   <div class="mobile-bottom-nav" id="mob-bottom-nav" style="display:none;">
     <button class="mob-nav-btn active" id="mob-btn-dashboard" onclick="showPage('dashboard')">
-      <span class="mob-icon">🏠</span>Dashboard
+      <span class="mob-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></span>Dashboard
     </button>
     <button class="mob-nav-btn" id="mob-btn-claim" onclick="showPage('claim')">
-      <span class="mob-icon">📍</span>Claim
+      <span class="mob-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>Claim
     </button>
     <button class="mob-nav-btn" id="mob-btn-edit" onclick="showPage('edit')" style="display:none;">
-      <span class="mob-icon">✏️</span>Edit
+      <span class="mob-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>Edit
     </button>
     <button class="mob-nav-btn" id="mob-btn-settings" onclick="showPage('settings')">
-      <span class="mob-icon">⚙️</span>Settings
+      <span class="mob-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Settings
     </button>
   </div>
 
@@ -927,6 +1056,7 @@
             <h1 id="edit-venue-title">Edit Listing</h1>
             <p id="edit-venue-subtitle"></p>
           </div>
+          <div id="edit-seen-panel" class="seen-panel" style="display:none" aria-live="polite"></div>
 
           <div id="edit-pending-notice" class="pending-notice" style="display:none;">
             <span class="icon">⏳</span>
@@ -1702,16 +1832,110 @@
             ${claimStatusLabel(c.status)}
           </span>
         </div>
+        ${c.status === 'approved' && c.venue_id ? `<div class="seen-panel" data-seen-venue="${esc(c.venue_id)}" aria-live="polite"></div>` : ''}
         ${c.status === 'approved' ? `<button class="btn-outline btn-sm" onclick="openEdit('${c.venue_id}', '${c.status}')">Edit listing →</button> <button class="btn-outline btn-sm btn-danger" id="release-${c.id}" onclick="requestRelease('${c.id}', this)">Release venue</button>` : ''}
       </div>
     `).join('');
 
     document.getElementById('dashboard-content').innerHTML = html;
+    document.querySelectorAll('#dashboard-content [data-seen-venue]').forEach(el => loadSeenPanel(el, el.dataset.seenVenue));
 
     // Update sidebar
     if (claims.some(c => c.status === 'approved')) {
       document.getElementById('sidebar-venues-section').style.display = 'block';
     }
+  }
+
+
+  // ─────────────────────────────────────────────
+  // "YOUR LISTING WAS SEEN N TIMES" (design overhaul item 10, 2026-12-08)
+  // Real counts only, from /api/venue-stats (analytics_events rows for this
+  // venue — see that file's header for exactly what each number counts).
+  // No number is ever shown when the request fails: an honest "couldn't
+  // load" note instead. Results are cached per venue for 5 minutes.
+  // ─────────────────────────────────────────────
+  const _seenCache = {};
+  function _seenFmtDate(iso) {
+    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+  function _seenPlural(n, one, many) { return n === 1 ? one : many; }
+  async function _fetchVenueStats(venueId) {
+    const hit = _seenCache[venueId];
+    if (hit && Date.now() - hit.at < 300000) return hit.data;
+    const r = await fetch(`/api/venue-stats?venue=${encodeURIComponent(venueId)}`, {
+      headers: { 'Authorization': `Bearer ${getToken()}` },
+    });
+    if (!r.ok) throw new Error('venue-stats ' + r.status);
+    const data = await r.json();
+    if (typeof data.seen !== 'number') throw new Error('venue-stats: bad payload');
+    _seenCache[venueId] = { at: Date.now(), data };
+    return data;
+  }
+  async function loadSeenPanel(el, venueId) {
+    if (!el || !venueId) return;
+    el.innerHTML = `<div class="seen-eyebrow">Listing views</div><div class="seen-loading">Counting your views…</div>`;
+    let d = null;
+    try { d = await _fetchVenueStats(venueId); } catch (e) { console.warn('[seen panel]', e.message); }
+    if (!d) {
+      el.innerHTML = `<div class="seen-eyebrow">Listing views</div><div class="seen-note">Your view count couldn't be loaded right now. Refresh the page to try again.</div>`;
+      return;
+    }
+    const n = d.seen;
+    const windowLabel = d.clamped_to_tracking_start
+      ? `${_seenFmtDate(d.from)} – ${_seenFmtDate(d.to)} · since view tracking started`
+      : `Last ${d.window_days} days · ${_seenFmtDate(d.from)} – ${_seenFmtDate(d.to)}`;
+    const max = Math.max(0, ...d.daily.map(x => x.seen));
+    const bars = d.daily.map((x, i) => {
+      const h = max ? Math.max(6, Math.round(100 * x.seen / max)) : 6;
+      return `<span class="seen-bar${x.seen ? '' : ' seen-bar--zero'}" style="height:${h}%;animation-delay:${Math.min(i * 10, 300)}ms" title="${esc(x.date)}: ${x.seen} ${_seenPlural(x.seen, 'time', 'times')} seen"></span>`;
+    }).join('');
+    let note = '';
+    if (!d.venue_active) note = `<div class="seen-note">Your listing is currently hidden on Spotd, so it isn't being shown to anyone. Views will be counted here once it's live again.</div>`;
+    else if (n === 0) note = `<div class="seen-note">No recorded views in this window yet.</div>`;
+    // Pro pitch. While Pro is free for every listing (acquisition phase,
+    // window.SPOTD_PRO_FREE) the honest sell is "use the Pro tools you
+    // already have"; a paid upgrade CTA only appears once Pro is paid again.
+    const isPaidTier = d.subscription_tier === 'pro' || d.subscription_tier === 'founding';
+    let pro = '';
+    if (window.SPOTD_PRO_FREE) {
+      pro = `
+      <div class="seen-pro">
+        <p><strong>Pro is included free right now.</strong> Turn these views into visits: add an event, amenity tags and a promo code to your listing.</p>
+        <button class="btn-upgrade" onclick="openEdit('${esc(venueId)}','approved')">Use Pro tools →</button>
+      </div>`;
+    } else if (!isPaidTier) {
+      pro = `
+      <div class="seen-pro">
+        <p>Pro adds events, amenity tags and a promo code to your listing — more reasons for the people who see it to come in.</p>
+        <button class="btn-upgrade" onclick="upgradeFromStats('${esc(venueId)}')">Upgrade — $49/mo</button>
+      </div>`;
+    }
+    el.innerHTML = `
+      <div class="seen-eyebrow">Listing views</div>
+      <div class="seen-headline"><span class="seen-n">${n.toLocaleString('en-US')}</span><span class="seen-n-label">${_seenPlural(n, 'time your listing was seen', 'times your listing was seen')}</span></div>
+      <div class="seen-window">${windowLabel}</div>
+      <div class="seen-row">
+        <div class="seen-stat"><b>${d.opened.toLocaleString('en-US')}</b><span>${_seenPlural(d.opened, 'opened your full listing', 'opened your full listing')}</span></div>
+        <div class="seen-stat"><b>${d.seen_app.toLocaleString('en-US')}</b><span>seen in the Spotd app</span></div>
+        <div class="seen-stat"><b>${d.seen_site.toLocaleString('en-US')}</b><span>seen on spotd.biz</span></div>
+      </div>
+      <div class="seen-bars" role="img" aria-label="Times seen per day, ${esc(windowLabel)}">${bars}</div>
+      <div class="seen-bars-axis"><span>${_seenFmtDate(d.from)}</span><span>Today</span></div>
+      ${note}
+      <details class="seen-how">
+        <summary>What do these numbers count?</summary>
+        <ul>
+          <li><strong>Seen</strong>: your listing card or link was at least half on screen for at least one second — in the Spotd app feed or on spotd.biz (neighborhood guides, the spots directory, nearby spots). Counted once per page load per placement.</li>
+          <li><strong>Opened your full listing</strong>: someone opened your venue sheet in the app or your page at spotd.biz/spots/….</li>
+          <li>${d.seen_people.toLocaleString('en-US')} different ${_seenPlural(d.seen_people, 'visitor-day', 'visitor-days')} saw your listing (a person counts once per day; visitors are anonymous).</li>
+          <li>Known bots and crawlers are excluded. Every number is a count of recorded events — nothing is estimated.</li>
+        </ul>
+      </details>
+      ${pro}`;
+  }
+  function upgradeFromStats(venueId) {
+    window._editingVenueId = venueId;
+    startUpgrade();
   }
 
   function claimBadgeClass(status) { return status === 'approved' ? 'badge-verified' : status === 'rejected' ? 'badge-rejected' : 'badge-pending'; } function claimStatusLabel(status) { return status === 'approved' ? '✓ Verified' : status === 'rejected' ? '✕ Not approved' : '⏳ Pending verification'; } async function requestRelease(claimId, btn) { if (btn.dataset.confirming === '1') { btn.disabled = true; btn.textContent = 'Releasing…'; try { const _rr = await fetch(`${SUPABASE_URL}/rest/v1/venue_claims?id=eq.${claimId}`, { method: 'DELETE', headers: sb.headers() }); if (!_rr.ok) throw new Error('delete failed'); showSaveToast('Venue released.'); loadDashboard(); } catch (_re) { btn.disabled = false; delete btn.dataset.confirming; btn.textContent = 'Release venue'; showSaveToast('Could not release venue. Please try again.'); } return; } btn.dataset.confirming = '1'; const _orig = btn.textContent; btn.textContent = 'Tap again to confirm'; setTimeout(() => { if (btn.isConnected && btn.dataset.confirming === '1') { delete btn.dataset.confirming; btn.textContent = _orig; } }, 5000); } async function openEdit(venueId, status) {
@@ -2544,6 +2768,8 @@
     const tier = v?.subscription_tier || 'free';
     renderTierBanner(tier, v?.subscription_current_period_end || null);
     applyTierGating(tier);
+    const seenEl = document.getElementById('edit-seen-panel');
+    if (seenEl) { seenEl.style.display = ''; loadSeenPanel(seenEl, venueId); }
     if (tier === 'pro' || tier === 'founding') {
       if (v?.promo_code) document.getElementById('edit-promo-code').value = v.promo_code;
       if (v?.promo_description) document.getElementById('edit-promo-desc').value = v.promo_description;
@@ -2674,6 +2900,9 @@
 
   // ── Temporarily unlock all Pro features for free (acquisition phase) ──
   // Override tier gating to always show Pro features unlocked
+  // window.SPOTD_PRO_FREE tells the "seen N times" panel not to pitch a paid
+  // upgrade while every listing gets Pro free — remove both together.
+  window.SPOTD_PRO_FREE = true;
   (function() {
     const _origApplyTierGating = applyTierGating;
     applyTierGating = function(tier) {

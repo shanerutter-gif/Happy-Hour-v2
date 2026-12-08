@@ -491,6 +491,53 @@
       footer { padding: 20px; flex-direction: column; text-align: center; }
       .hero-stats { gap: 20px 28px; }
     }
+
+    /* ═══════════════════════════════════════
+       APP LOOK — design overhaul item 10 (2026-12-08). Visual only: no
+       headings, copy structure, meta or URLs changed. Same tokens as the
+       app (.62 muted, coral→amber, radii 14/20/pill), DM Sans controls,
+       motion = transform/opacity with the motion tokens + reduced-motion.
+       ═══════════════════════════════════════ */
+    :root {
+      --bg:#F7F1EA; --muted:rgba(42,31,20,0.62); --border:rgba(42,31,20,0.10); --ink:#1A1208;
+      --r-card:20px; --r-ctl:14px; --r-pill:999px; --coral-glow:rgba(255,107,74,0.22);
+      --dur-fast:160ms; --dur-base:240ms; --dur-exit:260ms;
+      --ease-out:cubic-bezier(.22,1,.36,1); --ease-standard:cubic-bezier(.4,0,.2,1);
+    }
+    .nav-cta, .btn-hero, .btn-pricing-primary {
+      background: linear-gradient(rgba(120,40,8,.12),rgba(120,40,8,.12)), linear-gradient(135deg, var(--coral), var(--amber));
+      border-radius: var(--r-pill); font-family: 'DM Sans', sans-serif; font-weight: 700; letter-spacing: -0.01em;
+      text-shadow: 0 1px 2px rgba(90,30,5,.35); box-shadow: 0 6px 18px var(--coral-glow);
+      transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+    }
+    .nav-cta:hover, .btn-hero:hover, .btn-pricing-primary:hover { transform: none; opacity: .94; }
+    .nav-cta:active, .btn-hero:active, .btn-pricing-primary:active { transform: scale(.97); }
+    .btn-pricing-secondary { border-radius: var(--r-pill); border: 1.5px solid var(--border); background: var(--card); font-weight: 700; transition: transform var(--dur-fast) var(--ease-out); }
+    .btn-pricing-secondary:active { transform: scale(.97); }
+    .hero-eyebrow { border-radius: var(--r-pill); font-weight: 700; letter-spacing: .08em; }
+    .section-label { font-weight: 700; letter-spacing: .08em; opacity: 1; font-size: 11px; }
+    .hero h1, .section-title, .pricing-price { color: var(--ink); letter-spacing: -0.03em; }
+    .proof-section .section-title { color: #fff; }
+    .stat-num { color: var(--ink); }
+    .step, .feature, .pricing-card, .testimonial { border-radius: var(--r-card); border: 1px solid var(--border); box-shadow: none; }
+    .feature, .step { transition: transform var(--dur-fast) var(--ease-out); }
+    .feature:hover, .step:hover { box-shadow: none; transform: translate3d(0,-2px,0); }
+    .feature-icon, .step-icon { border-radius: var(--r-ctl); }
+    .faq-item { border-radius: var(--r-ctl); border: 1px solid var(--border); }
+    .faq-q { font-weight: 700; color: var(--ink); min-height: 52px; }
+    .faq-chevron { transition: transform var(--dur-base) var(--ease-out); }
+    /* FAQ: no more max-height (layout) animation, which also clipped long
+       answers at 200px — the answer reveals with an opacity/transform fade. */
+    .faq-a { transition: none; }
+    .faq-item.open .faq-a { max-height: none; animation: bizFaqIn var(--dur-base) var(--ease-out) both; }
+    @keyframes bizFaqIn { from { opacity: 0; transform: translate3d(0,-4px,0); } to { opacity: 1; transform: none; } }
+    @keyframes fadeUp { from { opacity: 0; transform: translate3d(0,16px,0); } to { opacity: 1; transform: none; } }
+    .hero-eyebrow, .hero h1, .hero-sub, .hero-actions, .hero-stats { animation-duration: 420ms; animation-timing-function: var(--ease-out); }
+    @media (prefers-reduced-motion: reduce) {
+      .hero-eyebrow, .hero h1, .hero-sub, .hero-actions, .hero-stats, .faq-item.open .faq-a { animation: none; }
+      .nav-cta, .btn-hero, .btn-pricing-primary, .btn-pricing-secondary, .feature, .step, .faq-chevron { transition: none; }
+      html { scroll-behavior: auto; }
+    }
   </style>
 </head>
 <body>
@@ -515,11 +562,11 @@
   </div>
   <div class="hero-stats">
     <div class="stat">
-      <div class="stat-num">400<span>+</span></div>
+      <div class="stat-num" id="bizStatVenues">400<span>+</span></div>
       <div class="stat-label">San Diego venues</div>
     </div>
     <div class="stat">
-      <div class="stat-num">6</div>
+      <div class="stat-num" id="bizStatCities">7</div>
       <div class="stat-label">Cities &amp; growing</div>
     </div>
     <div class="stat">
@@ -738,7 +785,7 @@
         What cities is Spotd available in?
         <span class="faq-chevron">▾</span>
       </div>
-      <div class="faq-a">San Diego is fully live with 400+ venues. We're also accepting listings in Orange County, Los Angeles, New York, Chicago, Austin, and Miami — submit yours today and we'll get you listed within 24 hours.</div>
+      <div class="faq-a">Spotd is live in San Diego, Orange County, Los Angeles, New York, Chicago, Austin, and Miami — submit yours today and we'll get you listed within 24 hours.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q" onclick="toggleFaq(this)">
@@ -787,6 +834,31 @@
 </script>
 
 
+<script>
+// Live hero stats (item 10): exact counts, never estimates. The static
+// "400+" / "7" in the HTML are the no-JS fallback (both true today); on load
+// they're replaced by the exact active San Diego venue count and the number
+// of live cities. Any failed or non-numeric count leaves the fallback alone.
+(async function () {
+  const base = 'https://opcskuzbdfrlnyhraysk.supabase.co/rest/v1/';
+  const key = 'sb_publishable_M97B-GmwsRF6xPVahp_ytw_49nI9igs';
+  const count = async (q) => {
+    const r = await fetch(base + q, { method: 'HEAD', headers: { apikey: key, Authorization: 'Bearer ' + key, Prefer: 'count=exact', Range: '0-0' } });
+    const m = /\/(\d+)$/.exec(r.headers.get('content-range') || '');
+    return r.ok && m ? Number(m[1]) : null;
+  };
+  try {
+    const [sd, cities] = await Promise.all([
+      count('venues?select=id&city_slug=eq.san-diego&active=eq.true'),
+      count('cities?select=slug&active=eq.true'),
+    ]);
+    const v = document.getElementById('bizStatVenues');
+    if (v && Number.isInteger(sd) && sd > 0) v.textContent = sd.toLocaleString('en-US');
+    const c = document.getElementById('bizStatCities');
+    if (c && Number.isInteger(cities) && cities > 0) c.textContent = String(cities);
+  } catch (e) {}
+})();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.min.js"></script>
 <script>
 (async function() {

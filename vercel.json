@@ -41,6 +41,7 @@
     { "src": "/api/daily-deals",           "dest": "/api/daily-deals.js" },
     { "src": "/api/weekly-digest",         "dest": "/api/weekly-digest.js" },
     { "src": "/api/stripe-checkout",       "dest": "/api/stripe-checkout.js" },
+    { "src": "/api/venue-stats",           "dest": "/api/venue-stats.js" },
     { "src": "/api/stripe-billing-portal", "dest": "/api/stripe-billing-portal.js" },
     { "src": "/api/stripe-webhook",        "dest": "/api/stripe-webhook.js" },
     { "src": "/api/send-push",              "dest": "/api/send-push.js" },
