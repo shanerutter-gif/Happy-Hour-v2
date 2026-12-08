@@ -28,6 +28,7 @@ check('"no happy hour" venue gets no deal', d(['Cocktail bar — no happy hour',
 check('menu notes get no deal', d(['Hand stretched pies', 'Rotating craft beer list']) === '');
 check('window-only HH line -> "Happy hour"', d(['Happy Hour daily 3-6pm (dine-in only)']) === 'Happy hour');
 check('cover charge is not a deal', d(['$20 cover Fri-Sat']) === '');
+check('no stray space before comma / leading HH phrase', d(['Happy hour Mon-Fri 4pm-6pm, 2-for-1 on all regular-priced drinks']) === '2-for-1 on all regular-priced drinks');
 check('long lines truncated', d(['$5 ' + 'x '.repeat(80)]).length <= 64);
 
 check('standard card leads with status + headline', /cardStatusChipsHTML\(v\)\}\s*\$\{cardHeadlineHTML\(v, 'card-std-headline'\)\}\s*<div class="card-std-name/.test(app));
