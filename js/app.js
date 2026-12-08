@@ -2477,6 +2477,9 @@ async function renderSavedPosts() {
   wrap.innerHTML = _tileSkeletonHTML(6);
   try {
     const items = await fetchMySavedPosts(60);
+    if (!wrap.isConnected) return;
+    // null = the read FAILED — never show "No saved posts yet" for it.
+    if (items === null) { wrap.innerHTML = _pfErrorHTML('saved posts', 'renderSavedPosts()'); return; }
     if (!items.length) {
       wrap.innerHTML = '<div class="pf-empty"><div class="pf-empty-icon">🔖</div>No saved posts yet — tap the bookmark icon on any post</div>';
       return;
@@ -2503,7 +2506,7 @@ async function renderSavedPosts() {
     wrap.innerHTML = html;
     observeFeedVideos();
   } catch (e) {
-    wrap.innerHTML = '<div class="pf-empty">Could not load saved posts</div>';
+    wrap.innerHTML = _pfErrorHTML('saved posts', 'renderSavedPosts()');
   }
 }
 
@@ -5745,29 +5748,24 @@ async function openProfile() {
   if (content) content.dataset.userId = currentUser.id;
 }
 function _profileSkeletonHTML() {
-  // Mirrors the live profile layout: header, banner area, avatar + name,
-  // stats row, leaderboard, tabs. Pulses via .skel class.
+  // Mirrors the live profile layout (header card: cover, avatar, name, bio,
+  // stats row, actions; then rows). Pulses via .skel class.
   return `
-    <div style="padding:0">
-      <div class="pf-header" style="opacity:.5">
-        <img src="/spotd_logo_v5.png" alt="" class="header-logo-img" style="opacity:.4">
+    <div style="padding:0" aria-hidden="true">
+      <div class="pf2">
+        <div class="pf2-cover skel" style="border-radius:0"></div>
+        <div class="pf2-body">
+          <div class="pf2-avatar skel"></div>
+          <div class="skel skel--title" style="width:150px;margin-bottom:10px"></div>
+          <div class="skel skel--text" style="width:220px;margin-bottom:14px"></div>
+          <div class="skel skel--text" style="width:80%"></div>
+          <div class="pf2-actions">
+            <div class="skel" style="flex:1;height:40px;border-radius:999px"></div>
+            <div class="skel" style="flex:1;height:40px;border-radius:999px"></div>
+          </div>
+        </div>
       </div>
-      <div class="pf-card" style="text-align:center;padding-top:18px">
-        <div class="skel skel--avatar" style="width:96px;height:96px;margin:0 auto 14px"></div>
-        <div class="skel skel--title" style="width:140px;margin:0 auto 10px"></div>
-        <div class="skel skel--text" style="width:200px;margin:0 auto"></div>
-      </div>
-      <div class="pf-stats">
-        ${[0,1,2,3].map(() => `
-          <div class="pf-stat">
-            <div class="skel" style="width:32px;height:22px;margin:0 auto 4px;border-radius:4px"></div>
-            <div class="skel" style="width:60px;height:11px;margin:0 auto;border-radius:3px"></div>
-          </div>`).join('')}
-      </div>
-      <div style="padding:14px 16px">
-        <div class="skel" style="height:160px;border-radius:16px;margin-bottom:14px"></div>
-        <div class="skel" style="height:200px;border-radius:14px"></div>
-      </div>
+      <div style="padding:0 16px">${_rowSkeletonHTML(4)}</div>
     </div>`;
 }
 // Shared skeleton helpers (Fix #9): tile grid for photo grids, rows for
@@ -5892,6 +5890,122 @@ function closeSubPage(id) {
   setTimeout(() => { page.style.display = 'none'; }, 300);
 }
 
+// ── PROFILE v2 (redesign 2026-12-08) ───────────────────────────────────
+// One layout for your own profile and everyone else's: a header card (cover,
+// overlapping avatar, name, bio), one inline stats row, ONE row of badges with
+// "View all", an action row (the only part that differs), then the tabs.
+// Check-in / review / saved rows lead with the venue's PHOTO (pin tile when a
+// venue has none). Data reads are unchanged; tabs stay tri-state.
+const _PF_PIN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+const _PF_STAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+const _PF_BOOKMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+
+function _pfVenuePhoto(v) {
+  if (!v) return '';
+  return v.photo_url || (Array.isArray(v.photo_urls) ? v.photo_urls[0] : '') || '';
+}
+// Venue photo thumbnail for a profile row. When the venue isn't in the loaded
+// city (no photo known yet) the tile carries data-pf-thumb so
+// _pfHydrateThumbs() can fill it from one batched venues read.
+function _pfThumbHTML(venueId, v, icon) {
+  const photo = _pfVenuePhoto(v);
+  const hydrate = !photo && venueId ? ` data-pf-thumb="${esc(String(venueId))}"` : '';
+  return `<div class="pf-row-thumb"${hydrate}>${icon}${photo
+    ? `<img src="${esc(optImg(photo, 160))}" data-raw="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="${IMG_FALLBACK}this.remove()">`
+    : ''}</div>`;
+}
+async function _pfHydrateThumbs(root) {
+  if (!root || typeof db === 'undefined') return;
+  const tiles = [...root.querySelectorAll('[data-pf-thumb]')];
+  const ids = [...new Set(tiles.map(t => t.dataset.pfThumb))].slice(0, 100);
+  if (!ids.length) return;
+  try {
+    const { data, error } = await db.from('venues').select('id, name, photo_url, photo_urls').in('id', ids);
+    if (error || !data) return; // best-effort: the pin tile stays
+    const byId = {}; data.forEach(v => { byId[v.id] = v; });
+    tiles.forEach(t => {
+      const v = byId[t.dataset.pfThumb];
+      t.removeAttribute('data-pf-thumb');
+      const photo = _pfVenuePhoto(v);
+      if (photo && t.isConnected) {
+        t.insertAdjacentHTML('beforeend', `<img src="${esc(optImg(photo, 160))}" data-raw="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="${IMG_FALLBACK}this.remove()">`);
+      }
+      const nameEl = t.parentElement?.querySelector('[data-pf-unknown-name]');
+      if (v && nameEl) { nameEl.textContent = v.name; nameEl.removeAttribute('data-pf-unknown-name'); }
+    });
+  } catch (e) { /* best-effort */ }
+}
+
+// Header card shared by both profiles. opts: { own, profile, displayName,
+// streakId, stats:{checkins,reviews,following,followers}, badges, actionsHTML }
+function _pfHeaderHTML(o) {
+  const p = o.profile || {};
+  const avatarUrl = p.avatar_url || '';
+  const headerUrl = p.header_url || '';
+  const own = !!o.own;
+  const avatar = avatarUrl
+    ? `<img src="${esc(avatarUrl)}" alt="">`
+    : initialsAvatar(o.displayName, 'initials-avatar--lg', p.avatar_emoji);
+  const stat = (n, label, attrs, id) =>
+    `<button type="button" class="pf2-stat"${attrs ? ' ' + attrs : ' disabled'}><b${id ? ` id="${id}"` : ''}>${n}</b> ${label}</button>`;
+  const s = o.stats;
+  const badges = o.badges || [];
+  return `
+    <section class="pf2" aria-label="Profile">
+      <div class="pf2-cover${headerUrl ? '' : ' pf2-cover--empty'}"${own ? ' onclick="pickHeaderPhoto()" id="myBannerHero"' : ''}>
+        ${headerUrl ? `<img src="${esc(headerUrl)}" alt="">` : ''}
+        ${own ? `<button type="button" class="pf2-cover-edit" onclick="event.stopPropagation();pickHeaderPhoto()" aria-label="Change header photo">${icn('camera',14)}</button>` : ''}
+      </div>
+      <div class="pf2-body">
+        <div class="pf2-avatar${own ? ' pf2-avatar--own' : ''}"${own ? ' id="myAvatar" onclick="pickProfilePhoto()" role="button" aria-label="Change profile photo"' : ''}>
+          ${avatar}
+          ${own ? `<span class="pf2-avatar-cam">${icn('camera',11)}</span>` : ''}
+        </div>
+        <h2 class="pf2-name">${esc(o.displayName)}${officialBadge(p)}${typeof creatorBadge === 'function' ? creatorBadge(p) : ''}</h2>
+        ${p.username ? `<div class="pf2-handle">@${esc(p.username)}</div>` : ''}
+        ${o.streakId ? `<span id="${o.streakId}" class="pf2-streak" style="display:none"></span>` : ''}
+        ${p.bio
+          ? `<p class="pf2-bio">${esc(p.bio)}</p>`
+          : (own ? `<button type="button" class="pf2-bio pf2-bio--empty" onclick="openProfileSettings()">+ Add a bio</button>` : '')}
+        <div class="pf2-stats">
+          ${stat(s.checkins, s.checkins === 1 ? 'check-in' : 'check-ins', own ? 'onclick="openActivityFeed()"' : '')}
+          ${stat(s.reviews, s.reviews === 1 ? 'review' : 'reviews', '')}
+          ${stat(s.following, 'following', own ? 'onclick="openFindPeople()"' : '', own ? 'stat-following' : '')}
+          ${stat(s.followers, s.followers === 1 ? 'follower' : 'followers', own ? 'onclick="showFollowersList()"' : '', own ? 'stat-followers' : '')}
+        </div>
+        ${badges.length ? `
+        <div class="pf2-badges-wrap">
+          <div class="pf2-badges">${badges.map(b => {
+            const def = BADGE_DEFS[b.badge_key] || {};
+            return `<button type="button" class="pf-badge" onclick="showBadgeInfo('${esc(b.badge_key)}')">${icn(def.icon||'medal',14)} ${esc(def.label||b.badge_key)}</button>`;
+          }).join('')}</div>
+          <button type="button" class="pf2-badges-more" onclick="_pfToggleBadges(this)" hidden>View all ${badges.length}</button>
+        </div>` : ''}
+        <div class="pf2-actions">${o.actionsHTML || ''}</div>
+      </div>
+    </section>`;
+}
+// Badges are capped to ONE row; "View all N" appears only when they overflow.
+function _pfFitBadges(root) {
+  (root || document).querySelectorAll('.pf2-badges-wrap').forEach(w => {
+    const row = w.querySelector('.pf2-badges');
+    const more = w.querySelector('.pf2-badges-more');
+    if (!row || !more || w.classList.contains('pf2-badges-wrap--open')) return;
+    more.hidden = !(row.scrollHeight > row.clientHeight + 2);
+  });
+}
+function _pfToggleBadges(btn) {
+  const w = btn.closest('.pf2-badges-wrap');
+  if (!w) return;
+  const open = w.classList.toggle('pf2-badges-wrap--open');
+  btn.textContent = open ? 'Show less' : `View all ${w.querySelectorAll('.pf-badge').length}`;
+}
+// Tri-state helpers for lazily loaded tabs: loading → skeleton, error → retry,
+// genuinely empty → empty copy. A failed read must never render as empty.
+function _pfErrorHTML(what, retryCall) {
+  return `<div class="pf-empty pf-empty--error" role="status"><div class="pf-empty-icon">📶</div>Couldn't load ${what} — check your connection.<div><button type="button" class="pfb pfb--secondary pf-retry" onclick="${retryCall}">Try again</button></div></div>`;
+}
+
 async function renderProfile(user, seq) {
   const areas = [...new Set([...state.venues, ...state.events].map(v => v.neighborhood).filter(Boolean))].sort();
   const [profile, myReviews, favItems, followed, checkIns, badges, following, followers] = await Promise.all([
@@ -5930,9 +6044,6 @@ async function renderProfile(user, seq) {
   const displayName  = profile?.display_name || user.user_metadata?.full_name || 'You';
   const totalVenues  = new Set(checkIns.map(c => c.venue_id)).size;
   const currentStreak = computeCurrentStreak(checkIns);
-
-  const avatarUrl = profile?.avatar_url || '';
-  const headerUrl = profile?.header_url || '';
 
   document.getElementById('profileContent').innerHTML = `
     <div class="pf-header">
@@ -5979,50 +6090,16 @@ async function renderProfile(user, seq) {
       </div>
     </div>
 
-    ${headerUrl ? `
-    <div class="pf-banner" onclick="pickHeaderPhoto()" id="myBannerHero">
-      <img src="${esc(headerUrl)}" alt="Banner">
-      <button class="pf-banner-edit" onclick="event.stopPropagation();pickHeaderPhoto()">
-        ${icn('camera',13)}
-      </button>
-    </div>` : ''}
-
-    <div class="pf-card${headerUrl ? ' pf-card--with-banner' : ''}">
-      <div class="pf-avatar" id="myAvatar" onclick="pickProfilePhoto()">
-        ${avatarUrl ? `<img src="${esc(avatarUrl)}" alt="Profile">` : initialsAvatar(displayName, 'initials-avatar--lg', profile?.avatar_emoji)}
-        <div class="pf-avatar-cam">${icn('camera',11)}</div>
-      </div>
-      <div class="pf-name">${esc(displayName)}${officialBadge(profile)}${typeof creatorBadge === 'function' ? creatorBadge(profile) : ''}<span id="pf-streak-${user.id}" class="pf-streak" style="display:none"></span></div>
-      ${profile?.bio
-        ? `<div class="pf-bio">${esc(profile.bio)}</div>`
-        : `<div class="pf-bio--empty" onclick="openProfileSettings()">+ add a bio</div>`}
-      ${badges.length ? `<div class="pf-badges">${badges.map(b => {
-        const def = BADGE_DEFS[b.badge_key] || {};
-        return `<span class="pf-badge" onclick="showBadgeInfo('${b.badge_key}')">${icn(def.icon||'medal',16)} ${def.label||b.badge_key}</span>`;
-      }).join('')}</div>` : ''}
-    </div>
+    ${_pfHeaderHTML({
+      own: true, profile, displayName, streakId: `pf-streak-${user.id}`,
+      stats: { checkins: checkIns.length, reviews: myReviews.length, following: following.length, followers: followers.length },
+      badges,
+      actionsHTML: `<button type="button" class="pfb pfb--secondary" onclick="openProfileSettings()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Edit profile</button>
+        <button type="button" class="pfb pfb--primary" onclick="openReferralShareSheet()">Invite friends</button>`,
+    })}
     <div class="pf-file-inputs">
       <input type="file" id="headerPhotoInput" accept="image/*" onchange="handleHeaderPhoto(this)">
       <input type="file" id="profilePhotoInput" accept="image/*" onchange="handleProfilePhoto(this)">
-    </div>
-
-    <div class="pf-stats">
-      <div class="pf-stat" onclick="openActivityFeed()">
-        <div class="pf-snum">${checkIns.length}</div>
-        <div class="pf-slbl">Check-ins</div>
-      </div>
-      <div class="pf-stat">
-        <div class="pf-snum">${myReviews.length}</div>
-        <div class="pf-slbl">Reviews</div>
-      </div>
-      <div class="pf-stat" onclick="openFindPeople()">
-        <div class="pf-snum" id="stat-following">${following.length}</div>
-        <div class="pf-slbl">Following</div>
-      </div>
-      <div class="pf-stat" onclick="showFollowersList()">
-        <div class="pf-snum" id="stat-followers">${followers.length}</div>
-        <div class="pf-slbl">Followers</div>
-      </div>
     </div>
 
     <!-- Invite friends (referral) tile -->
@@ -6083,11 +6160,9 @@ async function renderProfile(user, seq) {
         ${checkIns.length ? checkIns.slice(0,30).map(c => {
           const v = allItems.find(x => String(x.id) === String(c.venue_id));
           return `<div class="pf-row"${v ? ` onclick="closeProfile();openModal('${c.venue_id}','venue')"` : ''}>
-            <div class="pf-row-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-            </div>
+            ${_pfThumbHTML(c.venue_id, v, _PF_PIN)}
             <div class="pf-row-body">
-              <div class="pf-row-name">${v ? esc(v.name) : esc(c.venue_name||'A spot')}</div>
+              <div class="pf-row-name"${!v && !c.venue_name ? ' data-pf-unknown-name' : ''}>${v ? esc(v.name) : esc(c.venue_name||'A spot')}</div>
               <div class="pf-row-meta">${c.neighborhood||''} · ${fmtDate(c.created_at||c.date)}</div>
             </div>
           </div>`;
@@ -6099,11 +6174,9 @@ async function renderProfile(user, seq) {
           const item = allItems.find(x => String(x.id) === String(r.venue_id || r.event_id));
           const itype = r.venue_id ? 'venue' : 'event';
           return `<div class="pf-row">
-            <div class="pf-row-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            </div>
+            ${_pfThumbHTML(r.venue_id, item, _PF_STAR)}
             <div class="pf-row-body" style="flex:1">
-              <div class="pf-row-name" onclick="closeProfile();openModal('${r.venue_id||r.event_id}','${itype}')" style="cursor:pointer">${item ? esc(item.name) : 'Unknown Spot'}</div>
+              <div class="pf-row-name" onclick="closeProfile();openModal('${r.venue_id||r.event_id}','${itype}')" style="cursor:pointer"${item ? '' : ' data-pf-unknown-name'}>${item ? esc(item.name) : 'Unknown Spot'}</div>
               <div class="pf-row-meta">${starHTML(r.rating,5,11)} · ${fmtDate(r.created_at)}</div>
               ${r.text ? `<div class="pf-row-note">"${esc(r.text)}"</div>` : ''}
               <div class="review-acts">
@@ -6120,9 +6193,7 @@ async function renderProfile(user, seq) {
         <div id="my-saved-spots">
           ${favSpots.length ? favSpots.map(v =>
             `<div class="pf-row" onclick="closeProfile();openModal('${v.id}','${v.event_type?'event':'venue'}')">
-              <div class="pf-row-icon">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-              </div>
+              ${_pfThumbHTML(v.event_type ? null : v.id, v, _PF_BOOKMARK)}
               <div class="pf-row-body">
                 <div class="pf-row-name">${esc(v.name)}</div>
                 <div class="pf-row-meta">${esc(v.neighborhood||'')} · ${esc(v.hours||'')}</div>
@@ -6156,6 +6227,9 @@ async function renderProfile(user, seq) {
 
   // Hydrate the invite tile after the profile HTML is in the DOM
   renderReferralTile().catch(() => {});
+  const _pfRoot = document.getElementById('profileContent');
+  requestAnimationFrame(() => _pfFitBadges(_pfRoot));
+  _pfHydrateThumbs(_pfRoot);
   // Hydrate streak pill (only show if 1+)
   fetchUserWeeklyStreak(user.id).then(n => {
     const el = document.getElementById(`pf-streak-${user.id}`);
@@ -7155,7 +7229,7 @@ function openProfileSettings() {
   // this used to do read a class that no longer exists, so every field opened
   // blank and a stray Save could wipe the bio. The async fetch below refreshes.
   const p0 = window._myProfile || {};
-  const nameNow = p0.display_name || document.querySelector('.pf-name')?.childNodes?.[0]?.textContent?.trim() || currentUser?.user_metadata?.full_name || '';
+  const nameNow = p0.display_name || document.querySelector('.pf2-name')?.childNodes?.[0]?.textContent?.trim() || currentUser?.user_metadata?.full_name || '';
 
   overlay.innerHTML = `
     <div class="sheet">
@@ -7430,6 +7504,7 @@ function _applyHeaderPhoto(url) {
   const img = hero.querySelector('img');
   if (img) img.src = url;
   else hero.insertAdjacentHTML('afterbegin', `<img src="${esc(url)}" alt="Banner">`);
+  hero.classList.remove('pf2-cover--empty');
 }
 async function _uploadProfileImage(file, kind) {
   if (!file || !currentUser) return;
@@ -7440,7 +7515,7 @@ async function _uploadProfileImage(file, kind) {
   if (kind === 'avatar') {
     const av = document.getElementById('myAvatar');
     // Keep the camera affordance overlay — a bare innerHTML swap deleted it.
-    if (av) av.innerHTML = `<img src="${esc(url)}" alt="Profile" style="width:100%;height:100%;border-radius:50%;object-fit:cover"><div class="pf-avatar-cam">${icn('camera',11)}</div>`;
+    if (av) av.innerHTML = `<img src="${esc(url)}" alt="Profile" style="width:100%;height:100%;border-radius:50%;object-fit:cover"><span class="pf2-avatar-cam">${icn('camera',11)}</span>`;
     showToast('Profile photo updated!');
   } else {
     _applyHeaderPhoto(url);
@@ -8951,57 +9026,16 @@ async function renderPublicProfile(userId, seq) {
   // Update header title
   document.getElementById('pubProfileTitle').textContent = displayName;
 
-  const avatarUrl = profile.avatar_url || '';
-  const headerUrl = profile.header_url || '';
-
   document.getElementById('pubProfileContent').innerHTML = `
-    ${headerUrl ? `
-    <div class="pf-banner">
-      <img src="${esc(headerUrl)}" alt="Banner">
-    </div>` : ''}
-
-    <div class="pf-card${headerUrl ? ' pf-card--with-banner' : ''}">
-      <div class="pf-avatar">
-        ${avatarUrl ? `<img src="${esc(avatarUrl)}" alt="Profile">` : initialsAvatar(displayName, 'initials-avatar--lg', profile.avatar_emoji)}
-      </div>
-      <div class="pf-name">${esc(displayName)}${officialBadge(profile)}${typeof creatorBadge === 'function' ? creatorBadge(profile) : ''}</div>
-      ${profile.username ? `<div style="font-size:13px;color:var(--muted);margin-bottom:4px">@${esc(profile.username)}</div>` : ''}
-      ${profile.bio ? `<div class="pf-bio">${esc(profile.bio)}</div>` : ''}
-      ${badges.length ? `<div class="pf-badges">${badges.map(b => {
-        const def = BADGE_DEFS[b.badge_key] || {};
-        return `<span class="pf-badge">${icn(def.icon||'medal',16)} ${def.label||b.badge_key}</span>`;
-      }).join('')}</div>` : ''}
-    </div>
-
-    <div class="pf-stats">
-      <div class="pf-stat">
-        <div class="pf-snum">${checkIns.length}</div>
-        <div class="pf-slbl">Check-ins</div>
-      </div>
-      <div class="pf-stat">
-        <div class="pf-snum">${reviews.length}</div>
-        <div class="pf-slbl">Reviews</div>
-      </div>
-      <div class="pf-stat">
-        <div class="pf-snum">${following.length}</div>
-        <div class="pf-slbl">Following</div>
-      </div>
-      <div class="pf-stat">
-        <div class="pf-snum">${followers.length}</div>
-        <div class="pf-slbl">Followers</div>
-      </div>
-    </div>
-
-    ${currentUser && currentUser.id !== userId ? `
-    <div style="display:flex;gap:10px;padding:0 16px 16px">
-      <button class="pub-follow-btn ${amIFollowing ? 'following' : ''}" id="pub-follow-btn"
-        onclick="toggleFollowUser('${userId}', this)" style="flex:1">
-        ${amIFollowing ? '✓ Following' : '+ Follow'}
-      </button>
-      <button class="pub-follow-btn" onclick="dmOpenFromProfile('${userId}', '${_jsq(displayName)}')" style="flex:1;background:transparent;color:var(--coral);border:1.5px solid var(--coral)">
-        ${ICN.comment} Message
-      </button>
-    </div>` : ''}
+    ${_pfHeaderHTML({
+      own: false, profile, displayName,
+      stats: { checkins: checkIns.length, reviews: reviews.length, following: following.length, followers: followers.length },
+      badges,
+      actionsHTML: currentUser && currentUser.id !== userId ? `
+        <button type="button" class="pfb pfb--primary pub-follow-btn ${amIFollowing ? 'following' : ''}" id="pub-follow-btn"
+          onclick="toggleFollowUser('${userId}', this)">${amIFollowing ? '✓ Following' : '+ Follow'}</button>
+        <button type="button" class="pfb pfb--secondary" onclick="dmOpenFromProfile('${userId}', '${_jsq(displayName)}')">${ICN.comment} Message</button>` : '',
+    })}
 
     <div class="pf-tabs" id="pub-pf-tabs">
       <div class="pf-tabs-inner">
@@ -9017,11 +9051,9 @@ async function renderPublicProfile(userId, seq) {
         ${recentCheckIns.length ? recentCheckIns.map(c => {
           const v = allItems.find(x => String(x.id) === String(c.venue_id));
           return `<div class="pf-row"${v ? ` onclick="closeSubPage('pubProfilePage');openModal('${c.venue_id}','venue')"` : ''}>
-            <div class="pf-row-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-            </div>
+            ${_pfThumbHTML(c.venue_id, v, _PF_PIN)}
             <div class="pf-row-body">
-              <div class="pf-row-name">${v ? esc(v.name) : esc(c.venue_name || 'A spot')}</div>
+              <div class="pf-row-name"${!v && !c.venue_name ? ' data-pf-unknown-name' : ''}>${v ? esc(v.name) : esc(c.venue_name || 'A spot')}</div>
               <div class="pf-row-meta">${c.neighborhood || ''} · ${fmtDate(c.created_at || c.date)}</div>
               ${c.note ? `<div class="pf-row-note">"${esc(c.note)}"</div>` : ''}
             </div>
@@ -9032,11 +9064,9 @@ async function renderPublicProfile(userId, seq) {
         ${reviews.length ? reviews.map(r => {
           const item = allItems.find(x => String(x.id) === String(r.venue_id || r.event_id));
           return `<div class="pf-row"${item ? ` onclick="closeSubPage('pubProfilePage');openModal('${r.venue_id||r.event_id}','${r.venue_id?'venue':'event'}')"` : ''}>
-            <div class="pf-row-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            </div>
+            ${_pfThumbHTML(r.venue_id, item, _PF_STAR)}
             <div class="pf-row-body">
-              <div class="pf-row-name">${item ? esc(item.name) : 'A spot'}</div>
+              <div class="pf-row-name"${item ? '' : ' data-pf-unknown-name'}>${item ? esc(item.name) : 'A spot'}</div>
               <div class="pf-row-meta">${starHTML(r.rating,5,11)} · ${fmtDate(r.created_at)}</div>
               ${r.text ? `<div class="pf-row-note">"${esc(r.text)}"</div>` : ''}
             </div>
@@ -9046,9 +9076,7 @@ async function renderPublicProfile(userId, seq) {
       <div id="pub-tab-favorites" style="display:none">
         ${favSpots.length ? favSpots.map(v => `
           <div class="pf-row" onclick="closeSubPage('pubProfilePage');openModal('${v.id}','${v.event_type?'event':'venue'}')">
-            <div class="pf-row-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-            </div>
+            ${_pfThumbHTML(v.event_type ? null : v.id, v, _PF_BOOKMARK)}
             <div class="pf-row-body">
               <div class="pf-row-name">${esc(v.name)}</div>
               <div class="pf-row-meta">${esc(v.neighborhood||'')} · ${esc(v.hours||'')}</div>
@@ -9059,6 +9087,9 @@ async function renderPublicProfile(userId, seq) {
         <div id="pubTaggedGrid">${_tileSkeletonHTML(6)}</div>
       </div>
     </div>`;
+  const _pubRoot = document.getElementById('pubProfileContent');
+  requestAnimationFrame(() => _pfFitBadges(_pubRoot));
+  _pfHydrateThumbs(_pubRoot);
 }
 
 async function loadPubTaggedPosts(userId) {
@@ -9066,6 +9097,10 @@ async function loadPubTaggedPosts(userId) {
   if (!grid) return;
   grid.innerHTML = _tileSkeletonHTML(6);
   const rows = await fetchTaggedPostsForUser(userId, 60);
+  // A different profile opened while this read was in flight: don't paint it here.
+  if (state.viewingProfileUserId !== userId || !grid.isConnected) return;
+  // null = the read FAILED — never show "not tagged" for a failed read.
+  if (rows === null) { grid.innerHTML = _pfErrorHTML('tagged photos', `loadPubTaggedPosts('${userId}')`); return; }
   if (!rows.length) {
     grid.innerHTML = `<div class="pf-empty"><div class="pf-empty-icon">📷</div>Not tagged in any photos yet.</div>`;
     return;
@@ -10939,6 +10974,9 @@ async function loadMyTaggedPosts() {
   if (!grid) return;
   grid.innerHTML = _tileSkeletonHTML(6);
   const rows = await fetchTaggedPostsForUser(currentUser.id, 60);
+  if (!grid.isConnected) return;
+  // null = the read FAILED — never show "No one has tagged you yet" for it.
+  if (rows === null) { grid.innerHTML = _pfErrorHTML('your tagged photos', 'loadMyTaggedPosts()'); return; }
   if (!rows.length) {
     grid.innerHTML = `<div class="pf-empty"><div class="pf-empty-icon">📷</div>No one has tagged you yet.</div>`;
     return;
@@ -10982,6 +11020,9 @@ async function loadMyLists() {
   if (!grid) return;
   grid.innerHTML = _rowSkeletonHTML(3);
   const lists = await fetchUserLists(currentUser.id);
+  if (!grid.isConnected) return;
+  // null = the read FAILED — never show "No lists yet" for it.
+  if (lists === null) { grid.innerHTML = _pfErrorHTML('your lists', 'loadMyLists()'); return; }
   if (!lists.length) {
     grid.innerHTML = '<div class="pf-empty"><div class="pf-empty-icon">\uD83D\uDCCB</div>No lists yet \u2014 create one to curate your favorite spots!</div>';
     return;
