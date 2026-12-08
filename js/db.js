@@ -875,14 +875,8 @@ async function handleOAuthCallback() {
     try { await applyPendingReferral(user.id); } catch(e) {}
     // Persist any onboarding attribution that was stashed pre-redirect.
     try { await applyPendingAttribution(user.id); } catch(e) {}
-    // Prompt for referral code post-signup if they didn't supply one.
-    setTimeout(() => {
-      try {
-        if (typeof window.maybeShowPostSignupReferralModal === 'function') {
-          window.maybeShowPostSignupReferralModal();
-        }
-      } catch (e) {}
-    }, 1500);
+    // No automatic referral popup (removed 2026-12-08): people who arrive
+    // holding a code use the manual openReferralCodeEntry() from the profile.
 
     // Clean URL
     window.history.replaceState({}, document.title, window.location.pathname);

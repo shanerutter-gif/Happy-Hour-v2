@@ -6123,10 +6123,6 @@ async function doAuth(mode) {
       if (typeof applyPendingAttribution === 'function') {
         try { await applyPendingAttribution(currentUser.id); } catch(e) {}
       }
-      // If they didn't already supply a referral code, ask politely.
-      if (typeof maybeShowPostSignupReferralModal === 'function') {
-        setTimeout(() => maybeShowPostSignupReferralModal(), 1200);
-      }
     }
     closeOverlay('authOverlay');
     showToast(mode === 'signup' ? 'Account created!' : 'Welcome back!');
@@ -6790,26 +6786,9 @@ async function renderReferralTile() {
   }
 }
 
-// ── POST-SIGNUP REFERRAL PROMPT ─────────────────────
-// Shown once per user (tracked in localStorage), only if they have no
-// referrer recorded. Same prompt is also reachable from the profile invite tile.
-async function maybeShowPostSignupReferralModal() {
-  if (!currentUser) return;
-  // Wait for the post-signup welcome tour to finish (js/welcome-tour.js).
-  if (window.__spotdWelcomeActive && typeof window.spotdAfterWelcome === 'function') {
-    window.spotdAfterWelcome(maybeShowPostSignupReferralModal);
-    return;
-  }
-  if (localStorage.getItem('spotd-referral-prompt-seen')) return;
-  try {
-    if (typeof userHasReferrer === 'function' && await userHasReferrer(currentUser.id)) {
-      localStorage.setItem('spotd-referral-prompt-seen', '1');
-      return;
-    }
-  } catch(e) {}
-  openReferralCodeEntry({ firstTime: true });
-}
-
+// ── REFERRAL CODE ENTRY (manual only) ───────────────
+// There is NO automatic post-signup referral popup (removed 2026-12-08).
+// This modal opens only when the person asks for it (profile tile link).
 function openReferralCodeEntry(opts) {
   if (!currentUser) { openAuth('signin', 'referral'); return; }
   // Avoid duplicate modals

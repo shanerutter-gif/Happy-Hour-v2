@@ -666,6 +666,8 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Automatic post-signup referral popup REMOVED.** `maybeShowPostSignupReferralModal` (`js/app.js`) and its two triggers (email signup in `doAuth`, OAuth callback in `js/db.js`) are deleted, so nothing opens a referral prompt on its own any more (it used to queue behind the welcome tour). The manual modal `openReferralCodeEntry` is unchanged, byte for byte, and still opens from the profile tile. **Rule: no automatic referral popups anywhere.** Guard: `tests/referral-popup-removed.test.mjs` (hashes `openReferralCodeEntry`). Cache: `app.js`/`db.js` → `?v=20261208s`.
+
 - 2026-12-08 · **Map functional upgrades (Phase 7).**
   - **Built from:** the brief's summary. The teardown's map section wasn't reachable from the cloud session.
   - **Pins (`updateMapMarkers` / `_mapFlagHTML`):**
