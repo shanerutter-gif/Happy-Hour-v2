@@ -9600,3 +9600,41 @@ img.np-stop-photo { object-fit: cover; display: block; }
 }
 .ot-empty b { color: var(--text); font-weight: 700; }
 .ckw-row { position: relative; overflow: hidden; }
+
+/* ═══════════════════════════════════════════════════════════════
+   MARKETING HOME (design overhaul item 8) — the signed-out "/" landing.
+   Live proof strip + real "tonight" deal cards (js/app.js MARKETING HOME).
+   Motion: transform/opacity only, motion tokens, reduced-motion safe.
+   ═══════════════════════════════════════════════════════════════ */
+.mh-cta-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 18px}
+.mh-cta{font-family:'DM Sans',sans-serif;font-size:15px;font-weight:700;border-radius:var(--r-pill);padding:13px 22px;min-height:46px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;transition:transform var(--dur-fast) var(--ease-out),opacity var(--dur-fast) var(--ease-out)}
+.mh-cta:active{transform:scale(.96)}
+.mh-cta--primary{border:none;color:#fff;background:linear-gradient(135deg,var(--coral),var(--amber));box-shadow:0 8px 22px rgba(255,107,74,.28)}
+.mh-cta--ghost{color:var(--ink);background:transparent;border:1px solid var(--border2);font-weight:600}
+.mh-proof{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 22px;max-width:520px}
+.mh-proof-item{background:var(--card);border:1px solid var(--border2);border-radius:14px;padding:12px 12px 11px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.mh-proof-num{font-family:'Cabinet Grotesk',sans-serif;font-weight:900;font-size:22px;line-height:1;letter-spacing:-.5px;color:var(--ink);min-height:22px;transition:opacity var(--dur-base) var(--ease-out)}
+.mh-proof-lbl{font-size:11px;line-height:1.3;color:var(--muted)}
+#mhProofLive{background:linear-gradient(135deg,var(--coral),var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent}
+.mh-proof:not(.mh-proof--ready) #mhProofLive{opacity:0}
+
+.mh-city-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -24px 16px;padding:2px 24px}
+.mh-city-chips::-webkit-scrollbar{display:none}
+.mh-chip{flex:0 0 auto;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--border2);border-radius:var(--r-pill);padding:8px 14px;min-height:38px;cursor:pointer;transition:transform var(--dur-fast) var(--ease-out)}
+.mh-chip:active{transform:scale(.95)}
+.mh-chip.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,var(--coral),var(--amber))}
+.mh-deals{display:grid;grid-template-columns:1fr;gap:10px;min-height:120px}
+@media (min-width:640px){.mh-deals{grid-template-columns:1fr 1fr}}
+.mh-deal{display:flex;gap:12px;align-items:stretch;text-align:left;width:100%;background:var(--card);border:1px solid var(--border2);border-radius:14px;padding:10px;cursor:pointer;font:inherit;color:inherit;animation:mhRise var(--dur-base) var(--ease-out) both;transition:transform var(--dur-fast) var(--ease-out)}
+.mh-deal:nth-child(2){animation-delay:40ms}.mh-deal:nth-child(3){animation-delay:80ms}.mh-deal:nth-child(4){animation-delay:120ms}
+.mh-deal:active{transform:scale(.98)}
+.mh-deal-ph{flex:0 0 76px;height:76px;border-radius:10px;overflow:hidden;background:linear-gradient(135deg,var(--coral),var(--amber))}
+.mh-deal-img{width:100%;height:100%;object-fit:cover;display:block}
+.mh-deal-body{min-width:0;display:flex;flex-direction:column;gap:5px;justify-content:center}
+.mh-deal-body .st-chip{align-self:flex-start}
+.mh-deal-text{font-family:'Cabinet Grotesk',sans-serif;font-weight:800;font-size:16px;line-height:1.2;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mh-deal-venue{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mh-deals-loading,.mh-deals-empty{font-size:14px;color:var(--muted);padding:18px 2px;line-height:1.5}
+.mh-see-all{margin-top:14px;background:none;border:none;padding:8px 0;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:700;color:var(--coral);cursor:pointer}
+@keyframes mhRise{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.mh-deal{animation:none}.mh-cta,.mh-chip,.mh-deal{transition:none}}

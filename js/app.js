@@ -413,6 +413,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (last) enterCity(last.slug, last.name, last.state_code);
     }
   }
+  // Marketing homepage: only loads its live data when the landing is what's
+  // actually on screen (signed-in users and every deep link have entered a
+  // city by now, so this is a no-op for them).
+  setTimeout(initMarketingHome, 0);
 });
 
 function onAuthChange(user) {
@@ -2540,12 +2544,195 @@ async function doToggleSave(postId, postType, btn) {
 
 async function doSignOut() { await authSignOut(); showToast('Signed out'); }
 
+// ── MARKETING HOME (design overhaul item 8) ───────────────────────────────
+// The signed-out landing at "/" (#homePage) is the marketing homepage. All
+// numbers and deals on it come from live data — nothing is hardcoded or
+// invented: venue counts are exact PostgREST counts of active venues, the
+// "on now" figure and the deal cards are real venues ranked with the same
+// hhActive / hhNextStartToday / cardDealText rules the app uses. If a load
+// fails the numbers stay blank and the deals area says so honestly.
+let _mhCounts = null;          // { slug: activeVenueCount }
+let _mhCity = null;            // slug shown in the "Tonight" section
+let _mhLoaded = false;
+const _mhCache = {};           // slug -> { live, soon, deals:[...] }
+
+function _mhVisible() {
+  const hp = document.getElementById('homePage');
+  return !!hp && hp.style.display !== 'none' && !state.city;
+}
+function mhPickCity() {
+  track('home_cta', { cta: 'find_spots' });
+  const g = document.getElementById('cityGrid');
+  if (g) g.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function mhEnterSelected() {
+  const c = CITIES.find(x => x.slug === _mhCity && x.active);
+  if (!c) return;
+  track('home_cta', { cta: 'see_all', city_slug: c.slug });
+  enterCity(c.slug, c.name, c.state_code);
+}
+function mhOpenDeal(slug, id) {
+  const c = CITIES.find(x => x.slug === slug && x.active);
+  if (!c) return;
+  track('home_cta', { cta: 'deal_card', city_slug: slug });
+  enterCity(c.slug, c.name, c.state_code).then(() => openModal(id, 'venue'));
+}
+function _mhFmt(n) { return Number(n).toLocaleString('en-US'); }
+function _mhClock(min) {
+  let h = Math.floor(min / 60) % 24; const m = min % 60;
+  const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12;
+  return h + (m ? ':' + String(m).padStart(2, '0') : '') + ap;
+}
+
+async function _mhLoadCounts() {
+  if (_mhCounts) return _mhCounts;
+  const live = CITIES.filter(c => c.active);
+  const res = await Promise.all(live.map(c =>
+    db.from('venues').select('id', { count: 'exact', head: true })
+      .eq('active', true).eq('city_slug', c.slug)
+      .then(r => (r.error || typeof r.count !== 'number') ? null : r.count, () => null)
+  ));
+  if (res.some(n => n === null)) return null; // partial = don't claim a total
+  _mhCounts = {};
+  live.forEach((c, i) => { _mhCounts[c.slug] = res[i]; });
+  return _mhCounts;
+}
+
+async function _mhLoadCity(slug) {
+  if (_mhCache[slug]) return _mhCache[slug];
+  const { data, error } = await db.from('venues')
+    .select('id,city_slug,name,neighborhood,hours,days,deals,photo_url')
+    .eq('city_slug', slug).eq('active', true)
+    .order('featured', { ascending: false })
+    .order('google_rating', { ascending: false, nullsFirst: false })
+    .range(0, 1999); // every active venue in the city, so "on now" is exact
+  if (error || !Array.isArray(data)) return null;
+  _hhTzSlug = slug;
+  let rows;
+  try {
+    rows = data.map(v => {
+      const left = hhActive(v);
+      const next = left == null ? hhNextStartToday(v) : null;
+      return { v, deal: cardDealText(v), left, next };
+    }).filter(r => r.deal);
+  } finally { _hhTzSlug = null; }
+  const live = rows.filter(r => r.left != null);
+  const soon = rows.filter(r => r.left == null && r.next != null);
+  live.sort((a, b) => b.left - a.left);         // most time left first
+  soon.sort((a, b) => a.next - b.next);         // starting soonest first
+  const picks = live.concat(soon).filter(r => r.v.photo_url).slice(0, 4);
+  const out = { live: live.length, soon: soon.length, deals: picks };
+  _mhCache[slug] = out;
+  return out;
+}
+
+function _mhChipsHTML() {
+  return CITIES.filter(c => c.active).map(c =>
+    `<button class="mh-chip${c.slug === _mhCity ? ' on' : ''}" role="tab" aria-selected="${c.slug === _mhCity}" onclick="mhSelectCity('${c.slug}')">${esc(c.name)}</button>`
+  ).join('');
+}
+
+function _mhDealCardHTML(r) {
+  const v = r.v;
+  const status = r.left != null
+    ? `<span class="st-chip st-chip--live">Live now</span>`
+    : `<span class="st-chip st-chip--soon">Starts ${_mhClock(r.next)}</span>`;
+  const img = v.photo_url
+    ? `<img class="mh-deal-img" src="${esc(optImg(v.photo_url, 320))}" data-raw="${esc(v.photo_url)}" alt="" loading="lazy" decoding="async" onerror="if(this.dataset.raw&&this.src!==this.dataset.raw){this.src=this.dataset.raw}else{this.style.visibility='hidden'}">`
+    : '';
+  return `<button class="mh-deal" onclick="mhOpenDeal('${esc(v.city_slug)}','${esc(v.id)}')" aria-label="${esc(v.name)} · ${esc(r.deal)}">
+    <div class="mh-deal-ph">${img}</div>
+    <div class="mh-deal-body">
+      ${status}
+      <div class="mh-deal-text">${esc(r.deal)}</div>
+      <div class="mh-deal-venue">${esc(v.name)}${v.neighborhood ? ' · ' + esc(v.neighborhood) : ''}</div>
+    </div>
+  </button>`;
+}
+
+async function mhSelectCity(slug) {
+  const city = CITIES.find(c => c.slug === slug && c.active);
+  if (!city) return;
+  _mhCity = slug;
+  const chips = document.getElementById('mhCityChips');
+  if (chips) chips.innerHTML = _mhChipsHTML();
+  const box = document.getElementById('mhDeals');
+  const head = document.getElementById('mhTonightHeading');
+  const all = document.getElementById('mhSeeAll');
+  if (!box) return;
+  box.innerHTML = `<div class="mh-deals-loading">Loading ${esc(city.name)}…</div>`;
+  const d = await _mhLoadCity(slug).catch(() => null);
+  if (_mhCity !== slug) return; // user switched city mid-load
+  const n = _mhCounts && _mhCounts[slug];
+  if (all) {
+    all.style.display = '';
+    all.textContent = n ? `See all ${_mhFmt(n)} spots in ${city.name} →` : `Open ${city.name} in Spotd →`;
+  }
+  if (!d) {
+    if (head) head.textContent = `Tonight in ${city.name}`;
+    box.innerHTML = `<div class="mh-deals-empty">We couldn't load ${esc(city.name)}'s deals just now. Open the app to see them.</div>`;
+    return;
+  }
+  if (!d.deals.length) {
+    if (head) head.textContent = `Tonight in ${city.name}`;
+    box.innerHTML = `<div class="mh-deals-empty">Today's happy hours in ${esc(city.name)} are over. Open Spotd to see tonight's events and tomorrow's deals.</div>`;
+  } else {
+    if (head) head.textContent = d.live ? `On right now in ${city.name}` : `Starting soon in ${city.name}`;
+    box.innerHTML = d.deals.map(_mhDealCardHTML).join('');
+  }
+  // Hero "on now" figure follows the selected city — an exact count over
+  // every active venue there, using the same rules as the app's Live now.
+  const liveEl = document.getElementById('mhProofLive');
+  const liveLbl = document.getElementById('mhProofLiveLbl');
+  if (liveEl && liveLbl) {
+    if (d.live) { liveEl.textContent = _mhFmt(d.live); liveLbl.textContent = `happy hours on now in ${city.name}`; }
+    else if (d.soon) { liveEl.textContent = _mhFmt(d.soon); liveLbl.textContent = `happy hours later today in ${city.name}`; }
+    else { liveEl.textContent = 'Tonight'; liveLbl.textContent = `events and deals in ${city.name}`; }
+    document.getElementById('mhProof')?.classList.add('mh-proof--ready');
+  }
+}
+
+async function initMarketingHome() {
+  if (_mhLoaded || !_mhVisible() || typeof db === 'undefined') return;
+  // A stored session means auth is still restoring and the app will enter a
+  // city in a moment — don't spend requests on a page they won't see.
+  if (!currentUser) {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) return;
+    }
+  }
+  _mhLoaded = true;
+  const stored = localStorage.getItem('spotd-last-city');
+  _mhCity = (CITIES.find(c => c.slug === stored && c.active) || CITIES.find(c => c.active)).slug;
+  const cities = CITIES.filter(c => c.active).length;
+  const pc = document.getElementById('mhProofCities');
+  if (pc) pc.textContent = String(cities);
+  const counts = await _mhLoadCounts().catch(() => null);
+  if (counts) {
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const pv = document.getElementById('mhProofVenues');
+    if (pv) pv.textContent = _mhFmt(total);
+    const sv = document.getElementById('mhStatVenues');
+    const sl = document.getElementById('mhStatVenuesLbl');
+    if (sv && sl) { sv.textContent = _mhFmt(total); sl.textContent = 'Venues listed'; }
+    renderCityGrid();
+  } else {
+    // No count → no number. Drop the venues figure rather than guess.
+    document.getElementById('mhProofVenues')?.parentElement?.remove();
+  }
+  mhSelectCity(_mhCity);
+}
+
 // ── HOME ───────────────────────────────────────────────
 function renderCityGrid() {
   const grid = document.getElementById('cityGrid');
   grid.innerHTML = CITIES.map(c => {
     const onclick = c.active ? `onclick="enterCity('${c.slug}','${c.name}','${c.state_code}')"` : '';
-    const countBadge = c.active && c.venue_count ? `<div class="city-card-count">${c.venue_count}+ spots</div>` : '';
+    // Live exact count once the marketing home has loaded it; until then the
+    // CITIES floor ("670+"), which is a true lower bound.
+    const live = _mhCounts && _mhCounts[c.slug];
+    const countBadge = c.active && (live || c.venue_count) ? `<div class="city-card-count">${live ? _mhFmt(live) : c.venue_count + '+'} spots</div>` : '';
     return `<div class="city-card${c.active ? '' : ' coming'}" ${onclick}>
       <div class="city-card-name">${c.name}</div>
       <div class="city-card-state">${c.state_code}</div>
@@ -2634,6 +2821,7 @@ function showHome() {
   resetHappeningNow();
   if (state.map) { state.map.remove(); state.map = null; state.markers = {}; }
   renderNav(currentUser);
+  setTimeout(initMarketingHome, 0);
 }
 
 async function enterCity(slug, name, stateCode) {
@@ -3141,8 +3329,12 @@ function parseHHWindows(v) {
 }
 // Current weekday/minute in the loaded city's timezone (short-cached).
 let _hhNowCache = null, _hhNowAt = 0;
+// The marketing homepage evaluates "tonight" for a city before any city is
+// entered (state.city is null there) — it sets this slug while it ranks.
+let _hhTzSlug = null;
 function hhNow() {
-  const tz = (state.city && CITY_TZ[state.city.slug]) || 'America/Los_Angeles';
+  const slug = _hhTzSlug || (state.city && state.city.slug);
+  const tz = (slug && CITY_TZ[slug]) || 'America/Los_Angeles';
   const t = Date.now();
   if (_hhNowCache && _hhNowCache.tz === tz && (t - _hhNowAt) < 15000) return _hhNowCache;
   let day, min;
