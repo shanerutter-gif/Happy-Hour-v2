@@ -351,7 +351,7 @@ Project ref: `opcskuzbdfrlnyhraysk` (hardcoded in `js/db.js`, `admin/board.html`
 - `events` — similar shape, with `event_type` (Trivia, Live Music, Karaoke, Bingo, Game Night, Comedy).
 
 **User core**
-- `profiles` — id (auth.users FK), display_name, digest_enabled, **`last_seen`**, **`referred_by`**, is_official, **`reengaged_7d_at`** / **`reengaged_30d_at`** (timestamptz, set by `api/loops-inactive` after sending each re-engagement cohort; `sql/loops-reengagement.sql`), **`city_slug`** (text, NOT NULL default `'san-diego'`; `sql/profiles-city-slug.sql`, backfilled to each user's most-frequent `check_ins.city_slug`). The digest crons fan out per active city off `profiles.city_slug`; onboarding writes the chosen city via `_persistSignupCity()` in `js/db.js`. `last_seen` heartbeat fires force-past-throttle on every authenticated session start (`_updateLastSeen(true)` in `initAuth`).
+- `profiles` — id (auth.users FK), display_name, digest_enabled, **`alert_prefs`** (jsonb `{daily, social}`, missing = on; enforced by push-runner + `send_push_to_user`, `sql/alert-prefs-20261208.sql`), **`last_seen`**, **`referred_by`**, is_official, **`reengaged_7d_at`** / **`reengaged_30d_at`** (timestamptz, set by `api/loops-inactive` after sending each re-engagement cohort; `sql/loops-reengagement.sql`), **`city_slug`** (text, NOT NULL default `'san-diego'`; `sql/profiles-city-slug.sql`, backfilled to each user's most-frequent `check_ins.city_slug`). The digest crons fan out per active city off `profiles.city_slug`; onboarding writes the chosen city via `_persistSignupCity()` in `js/db.js`. `last_seen` heartbeat fires force-past-throttle on every authenticated session start (`_updateLastSeen(true)` in `initAuth`).
 - `reviews` — venue_id OR event_id, user_id, name, rating 1-5, text.
 - `favorites` — user_id, item_id (text), item_type.
 - `neighborhood_follows` — user_id, neighborhood.
@@ -481,7 +481,7 @@ Copying from a mainline file? Use the bare convention.
 - API filenames map 1:1 to route names in `vercel.json`.
 - Admin extension scripts live at **repo root** (NOT inside `admin/`): `admin-claims.js`, `admin-listing-reviews.js`, `admin-attribution.js`, `admin-enrichment.js`, `admin-push-center.js`, `admin-activity.js`, `admin-analytics.js`, `admin-social-analytics.js`, `admin-email-analytics.js`, and `admin-analytics-hub.js` (**must stay LAST** in `SCRIPT_TAGS` — it hides the analytics nav items the others inject). **New analytics/report pages: add them as a tab in `TABS` in `admin-analytics-hub.js`, not as a new sidebar item.**
 - `admin/` subdirectory holds full HTML pages: `admin/board.html`.
-- First-run UX lives in three separate scripts: `js/onboarding.js` (pre-signup funnel), `js/welcome-tour.js` (once, right after signup), `js/tooltips.js` (tooltip tour for signed-in users who never saw the welcome tour).
+- First-run UX lives in three separate scripts: `js/onboarding.js` (browse-first funnel — no sign-up wall since Phase 6; sign-in is the account gate at the first save/check-in/follow), `js/welcome-tour.js` (once, right after signup), `js/tooltips.js` (tooltip tour for signed-in users who never saw the welcome tour).
 
 ---
 
@@ -634,7 +634,7 @@ Weekend-events posts (time-sensitive, short shelf life): font fix + Article sche
 
 - 2026-11-07 · **More admin consolidation (not done).** (1) Users → Activity still has a **Site Traffic** mode that overlaps Analytics → Traffic; its unique part is **Visitor Journeys** (`ae_recent_journeys`/`ae_journey`). Move Journeys into the Traffic tab (or add a Journeys tab), then drop the Site Traffic mode from Activity; the 👁 Venues impressions mode could move next to Top Venues. (2) Review Queue (Requests / Claims / Listing Reviews) could become one hub with per-tab counters. (3) A "Content" hub for Site Copy / Blog Manager / Content Calendar / Email Builder / Asset Generator. (4) Dashboard + Project Board are both "what needs doing" — consider surfacing board due-soon on the dashboard only.
 
-- 2026-12-08 · **Design overhaul — the 10-item list (owner-approved, shipping in order).** ✅ 1) deal-first venue cards (deal headline, name second, Live now / Starts 4pm / Tonight chips from data only). ✅ 2) time-aware "Tonight" home replacing the flat Discover grid (Live now / Starting soon / Tonight's events / Near you / Saved; people rows real counts only). ✅ 3) venue sheet restructured around "is it worth going now?" (HH countdown, today's deals, real people layer, one Check-in + one Directions; hours/amenities/reviews/photos below) + slide-up sheet motion and motion tokens. ✅ 4) finish the glass design system — a tokens file, radii cut to 10/14/20/pill, split the ~400KB `style.css` per area, delete dead styles (its own later pass). ✅ 5) `--muted` 0.45→0.62 + keyboard/screen-reader accessible venue cards. ✅ 6) simplify the Share feed; the + button starts from a check-in. 7) ~~onboarding social-proof numbers~~ **CANCELLED by the owner — do NOT change onboarding; its social-proof numbers stay exactly as they are.** ✅ 8) a real marketing homepage at spotd.biz instead of dropping visitors into the app shell. ✅ 9) SEO pages restyled to look like the app WITHOUT changing SEO structure or URLs. ✅ 10) business landing + portal aligned, with a "your listing was seen N times" panel to sell Pro (needs an owner-scoped impressions RPC — see the 2026-11-07 business-portal impressions idea). Standing constraints for all items: no SEO structure/URL changes, no onboarding changes, no Supabase schema changes, tests green, ship via PR + merge, verify live, no invented numbers; motion per the 2026-12-08 motion-tokens decision (slide-up sheets, transform/opacity only) for any modal or sheet touched.
+- 2026-12-08 · **Design overhaul — the 10-item list (owner-approved, shipping in order).** ✅ 1) deal-first venue cards (deal headline, name second, Live now / Starts 4pm / Tonight chips from data only). ✅ 2) time-aware "Tonight" home replacing the flat Discover grid (Live now / Starting soon / Tonight's events / Near you / Saved; people rows real counts only). ✅ 3) venue sheet restructured around "is it worth going now?" (HH countdown, today's deals, real people layer, one Check-in + one Directions; hours/amenities/reviews/photos below) + slide-up sheet motion and motion tokens. ✅ 4) finish the glass design system — a tokens file, radii cut to 10/14/20/pill, split the ~400KB `style.css` per area, delete dead styles (its own later pass). ✅ 5) `--muted` 0.45→0.62 + keyboard/screen-reader accessible venue cards. ✅ 6) simplify the Share feed; the + button starts from a check-in. 7) ~~onboarding social-proof numbers~~ **CANCELLED by the owner — onboarding's social-proof numbers (and their slides' claims) stay exactly as they are.** (Flow/order/function changes were later owner-approved as Phase 6, 2026-12-08 — still never the numbers.) ✅ 8) a real marketing homepage at spotd.biz instead of dropping visitors into the app shell. ✅ 9) SEO pages restyled to look like the app WITHOUT changing SEO structure or URLs. ✅ 10) business landing + portal aligned, with a "your listing was seen N times" panel to sell Pro (needs an owner-scoped impressions RPC — see the 2026-11-07 business-portal impressions idea). Standing constraints for all items: no SEO structure/URL changes, no onboarding changes, no Supabase schema changes, tests green, ship via PR + merge, verify live, no invented numbers; motion per the 2026-12-08 motion-tokens decision (slide-up sheets, transform/opacity only) for any modal or sheet touched.
 
 Append-only. Any unimplemented idea surfaced in conversation goes here so
 future sessions can see what's been considered but not shipped. When an idea
@@ -665,6 +665,35 @@ ships, move it to "Recent decisions" with the PR or commit.
 ## Recent decisions
 
 Append-only architectural / vendor decisions. One line per entry.
+
+- 2026-12-08 · **Onboarding functional rework (Phase 6): browse-first, with the social-proof numbers untouched.**
+  - **Built from:** the brief's summary. The teardown plan at `~/workspace/goals/.../5ish-functional-teardown-2026-12-08.md` wasn't reachable from the cloud session.
+  - **Hard constraint kept:** OB_CITY_CONFIG, the headline pools, the `liveCount` seed and the city/map/vibe/neighborhood/social slides are byte-identical to before. The opener keeps its copy and its "65 happy-hour deals tonight" pill.
+  - **Step map (`OB_STEP` in `js/onboarding.js`):** 0 opener · 1 city · 2 map · 3 vibe · 4 neighborhood · 5 attribution · 6 social · 7 location · 8 alerts → finish into the app as a guest (`obFinishFlow`). **The sign-up wall is gone.**
+  - **(a) Opener.** `obInit` enters the user's city behind the overlay (`_obOpenOverLiveCity`). Step 0 becomes a glass panel (`.ob-overlay--live`, `.ob-opener-panel`) over the live Tonight feed. `#obLiveDeals` shows the exact count ("N happy hours on right now in {city}", else "start later today") and 3 real deals: `hhActive` sorted by longest left, topped up from `hhNextStartToday`. A row needs a photo and a `cardDealText`, and deal lines that name another weekday are dropped. With nothing on, nothing renders.
+  - **(b) Attribution.** "How did you hear about Spotd?" as one-tap chips + the one Skip. The answer is now stashed in **localStorage** as well as sessionStorage, so `applyPendingAttribution` (`js/db.js`, reads localStorage first) writes it to `signup_attributions` even when signup happens in a later session.
+  - **(c) Location priming.**
+    - The onboarding step and an in-app sheet (`openLocationPrime`) give one purpose line plus "Not now".
+    - `enterCity`'s automatic OS ask now goes through `_primeThenRequest`, which never fires while `window.__obActive`; `window.spotdRequestLocation(via)` exposes the real request.
+    - The primer is skipped when the Permissions API already says granted or denied.
+    - "Not now" keeps the existing every-3rd-open re-ask.
+  - **(d) Deferred sign-in.** For guests, `openAuth(…,'favorite'|'checkin'|'follow')` opens `openAccountGate()`, framed by that action's benefit: Apple / Google / email / "I already have an account" / **Not now**. `openAuth(mode, ctx, {direct:true})` bypasses the gate.
+  - **(e) Alerts before the OS prompt.**
+    - Toggles with frequency promises: daily = "at most once a day, late afternoon"; social = "only when it happens".
+    - **The OS prompt fires only after the choices, and only if something is on.** Native app only: `promptPushIfAppropriate` now returns on web, because web push is inert.
+    - The old soft-prompt modal became `openAlertPrefsSheet`, and Settings gained an Alerts section.
+    - **The server enforces the choices** via new **`profiles.alert_prefs` jsonb** (`sql/alert-prefs-20261208.sql`, applied via MCP):
+      - `api/push-runner.js` drops `daily=false` users from every campaign. It fails closed: if the prefs can't be read, it retries next tick.
+      - `send_push_to_user()` skips `social=false`. Admin `venue-request` pushes are exempt.
+      - Guest choices sit in localStorage (`spotd-alert-prefs`) and are written to the profile on sign-in (`_syncAlertPrefsOnAuth`).
+  - **Instrumentation** (`track()` → `analytics_events`):
+    - steps: `onboarding_step_viewed` / `onboarding_step_completed {step, action}`, plus `onboarding_completed {seconds}` and `onboarding_opener_live`
+    - location: `location_prime_shown` / `location_prime_choice`, `location_permission {result, via}`
+    - alerts: `alerts_prefs_shown` / `alerts_prefs_saved`, `push_permission_requested` / `push_permission`
+    - gate: `account_gate_shown` / `account_gate_choice` / `account_gate_converted {trigger}`
+    - `first_checkin {seconds_since_start, from_onboarding}`, once per device (start = `spotd-ob-started-at`, else `spotd-first-open-at`)
+  - The app-download banner waits until onboarding is done.
+  - Guard: `tests/onboarding-phase6.test.mjs` (48 checks). Screenshots are in `docs/pr-assets/2026-12-08-onboarding/`. Cache: CSS/app.js/db.js/onboarding.js/push.js → `?v=20261208o`.
 
 - 2026-12-08 · **Concierge Stage 1 (Phase 5): the header search bar became a floating spyglass bubble that opens a search sheet.**
   - **Built from:** the summary in the Phase 5 brief. The spec at `~/workspace/goals/grow-and-monetize-spotd/files/spotd-concierge-spec-2026-12-08.md` was not reachable from the cloud session, so reconcile against its Acceptance list.

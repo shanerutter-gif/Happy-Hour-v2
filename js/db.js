@@ -481,7 +481,8 @@ function _loopsSignupContext() {
 
   let sourceDetail = '';
   try {
-    sourceDetail = sessionStorage.getItem('spotd_pending_attribution')
+    sourceDetail = localStorage.getItem('spotd_pending_attribution')
+      || sessionStorage.getItem('spotd_pending_attribution')
       || (typeof obState !== 'undefined' && obState.selectedAttribution)
       || '';
   } catch (e) {}
@@ -2805,7 +2806,7 @@ async function getMyReferralStats() {
 const PENDING_ATTRIBUTION_KEY = 'spotd_pending_attribution';
 
 function getPendingAttribution() {
-  try { return sessionStorage.getItem(PENDING_ATTRIBUTION_KEY) || null; } catch(e) { return null; }
+  try { return localStorage.getItem(PENDING_ATTRIBUTION_KEY) || sessionStorage.getItem(PENDING_ATTRIBUTION_KEY) || null; } catch(e) { return null; }
 }
 
 // ── UTM CAPTURE (marketing attribution) ─────────────────────────────
@@ -2877,7 +2878,10 @@ function resolveAttributionSource(surveySource, utm, hasRefCode) {
 async function applyPendingAttribution(newUserId) {
   if (!newUserId) return null;
   let surveySource = null;
-  try { surveySource = sessionStorage.getItem(PENDING_ATTRIBUTION_KEY); } catch(e) {}
+  // Sign-in is deferred (Phase 6), so the onboarding answer can come from an
+  // earlier session: localStorage first, the same-tab sessionStorage stash
+  // as before.
+  try { surveySource = localStorage.getItem(PENDING_ATTRIBUTION_KEY) || sessionStorage.getItem(PENDING_ATTRIBUTION_KEY); } catch(e) {}
   const utm = _readPendingUtm() || {};
   const source = resolveAttributionSource(surveySource, utm, !!getPendingReferralCode());
   const utmKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'referrer', 'landing_page'];
@@ -2904,6 +2908,7 @@ async function applyPendingAttribution(newUserId) {
   } finally {
     try {
       sessionStorage.removeItem(PENDING_ATTRIBUTION_KEY);
+      localStorage.removeItem(PENDING_ATTRIBUTION_KEY);
       sessionStorage.removeItem(PENDING_UTM_KEY);
     } catch(e) {}
   }

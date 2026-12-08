@@ -421,6 +421,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function onAuthChange(user) {
   if (user && typeof obComplete === 'function') obComplete();
+  if (user) { _accountGateConverted(); _syncAlertPrefsOnAuth(); }
   // Organic signup funnel ends once they're signed in — restore normal behavior.
   if (user) window._organicSignup = false;
   // Guard: DOM may not be ready if called during session restore
@@ -1474,7 +1475,7 @@ function _ckwJustPost() {
   _ckwClose(() => openComposer());
 }
 function openCheckinStart() {
-  if (!currentUser) { openAuth('signin', 'checkin'); showToast('Sign in to check in'); return; }
+  if (!currentUser) { openAuth('signin', 'checkin'); return; }
   if (typeof haptic === 'function') haptic('light');
   if (!state.city) { openComposer(); return; } // not in a city yet: nothing to check in to
   document.querySelectorAll('.ckw-overlay').forEach(el => el.remove());
@@ -2944,7 +2945,7 @@ async function enterCity(slug, name, stateCode) {
     if (nearBtn) nearBtn.classList.add('active');
   }
 
-  function _requestLocation() {
+  function _requestLocation(via) {
     if (!navigator.geolocation && !_isCapacitorNative()) { _defaultToAZ(); return; }
     _activateNearest();
     if (nearBtn) { nearBtn.innerHTML = `${ICN.pin} Locating…`; nearBtn.disabled = true; }
@@ -2952,13 +2953,15 @@ async function enterCity(slug, name, stateCode) {
       pos => {
         state.userLat = pos.coords.latitude;
         state.userLng = pos.coords.longitude;
+        if (localStorage.getItem('spotd-location-granted') !== 'yes') track('location_permission', { result: 'granted', via: via || 'auto' });
         localStorage.setItem('spotd-location-granted', 'yes');
         localStorage.removeItem('spotd-location-deny-count');
         try { localStorage.setItem('spotd-user-location', JSON.stringify({ lat: state.userLat, lng: state.userLng, at: Date.now() })); } catch(e) {}
         if (nearBtn) { nearBtn.innerHTML = `${ICN.pin} Nearest`; nearBtn.disabled = false; }
         applyFilters();
       },
-      () => {
+      (err) => {
+        track('location_permission', { result: (err && err.code === 1) ? 'denied' : 'unavailable', via: via || 'auto' });
         localStorage.setItem('spotd-location-deny-count', '0');
         if (nearBtn) { nearBtn.innerHTML = `${ICN.pin} Nearest`; nearBtn.disabled = false; }
         _defaultToAZ();
@@ -2966,6 +2969,15 @@ async function enterCity(slug, name, stateCode) {
       { timeout: 6000 }
     );
   }
+
+  // Onboarding's location step (and the priming sheet) ask through this.
+  window.spotdRequestLocation = (via) => _requestLocation(via);
+  // The OS prompt is always primed first (one purpose line, "Not now").
+  // While onboarding is open its own location step does the priming.
+  const _primeThenRequest = () => {
+    if (window.__obActive) return;
+    openLocationPrime(() => _requestLocation('prime'));
+  };
 
   if (locationGranted) {
     // Permission already granted — render cards immediately with cached/AZ sort,
@@ -2995,14 +3007,14 @@ async function enterCity(slug, name, stateCode) {
     // Always render cards immediately in A-Z, then request location in background
     _defaultToAZ();
     if (isNaN(denyCount)) {
-      // First time ever — ask (cards already showing)
-      _requestLocation();
+      // First time ever — ask (cards already showing), primed first
+      _primeThenRequest();
     } else {
       // Previously denied — increment counter, ask every 3rd open
       const newCount = denyCount + 1;
       if (newCount >= 3) {
         localStorage.setItem('spotd-location-deny-count', '0');
-        _requestLocation();
+        _primeThenRequest();
       } else {
         localStorage.setItem('spotd-location-deny-count', String(newCount));
       }
@@ -3021,7 +3033,7 @@ async function enterCity(slug, name, stateCode) {
   // one-time prompt fires on their next visit instead.
   // Also held (flag NOT consumed) while the post-signup welcome tour is
   // pending — the tour queues the prompt for when it finishes.
-  if (!window._organicSignup && !window.__spotdWelcomeActive && !localStorage.getItem('spotd-push-prompted')) {
+  if (!window._organicSignup && !window.__obActive && !window.__spotdWelcomeActive && !localStorage.getItem('spotd-push-prompted')) {
     localStorage.setItem('spotd-push-prompted', '1');
     setTimeout(() => {
       if (typeof promptPushIfAppropriate === 'function') {
@@ -5270,7 +5282,7 @@ function goingAvatars(venueId, count) {
 
 const _favInFlight = new Set();
 async function doFavorite(itemId, itemType, btn) {
-  if (!currentUser) { openAuth('signin', 'favorite'); showToast('Sign in to save'); return; }
+  if (!currentUser) { openAuth('signin', 'favorite'); return; }
   // In-flight guard (mirrors the 2026-10-20 check-in guard): a double-tap
   // otherwise issues two inserts — the second hits the favorites
   // unique(user_id, item_id) constraint, and a tap pair meant as
@@ -5738,7 +5750,236 @@ function doDeleteReview(reviewId, itemId, type) {
 function closeEditReview(e) { if (e && e.target !== document.getElementById('editOverlay')) return; closeOverlay('editOverlay'); }
 
 // ── AUTH ───────────────────────────────────────────────
-function openAuth(mode = 'signin', context = 'other') {
+// ══════════════════════════════════════════════════════════
+// PHASE 6 — ONBOARDING FUNCTIONAL REWORK (2026-12-08)
+// Deferred sign-in (account gate), location priming, alert preferences with
+// frequency promises, time-to-first-check-in. Steps are instrumented into
+// analytics_events through track().
+// ══════════════════════════════════════════════════════════
+
+// (d) The first save / check-in / follow opens this, framed by what the
+// account gets them for that action. "Not now" keeps them browsing.
+const ACCOUNT_GATE = {
+  favorite: { trigger: 'save',    title: 'Save it for later',          sub: 'A free account keeps your saved spots in one list, on every device.' },
+  checkin:  { trigger: 'checkin', title: 'Check in and share your night', sub: 'A free account lets you check in, add a photo and tag the friends you’re with.' },
+  follow:   { trigger: 'follow',  title: 'Follow and stay in the loop',  sub: 'A free account lets you follow people, venues and neighborhoods and see their check-ins.' },
+};
+function openAccountGate(context) {
+  const g = ACCOUNT_GATE[context];
+  if (!g) return;
+  document.getElementById('accountGateOverlay')?.remove();
+  window._gateTrigger = g.trigger;
+  const ov = document.createElement('div');
+  ov.className = 'overlay ovl-slide gate-overlay';
+  ov.id = 'accountGateOverlay';
+  ov.onclick = e => { if (e.target === ov) accountGateNotNow(); };
+  ov.innerHTML = `
+    <div class="sheet sheet--no-x gate-sheet" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+      <div class="sheet-handle"></div>
+      <div class="gate-icon gate-icon--${g.trigger}" aria-hidden="true">${g.trigger === 'save' ? icn('star', 26) : g.trigger === 'checkin' ? icn('pin', 26) : icn('users', 26)}</div>
+      <div class="gate-title" id="gateTitle">${esc(g.title)}</div>
+      <p class="gate-sub">${esc(g.sub)}</p>
+      <div class="gate-actions">
+        <button type="button" class="btn-apple" onclick="accountGateChoose('apple')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.51-3.23 0-1.44.64-2.2.45-3.06-.4C3.79 16.17 4.36 9.04 8.86 8.78c1.18.06 2 .7 2.7.73.98-.2 1.92-.77 2.98-.7 1.27.1 2.23.6 2.84 1.53-2.6 1.54-1.98 4.93.38 5.88-.46 1.2-.67 1.73-1.25 2.78-.85 1.5-2.04 3.37-3.46 3.28zM12.15 8.7c-.15-2.23 1.66-4.07 3.74-4.25.29 2.4-2.17 4.2-3.74 4.25z"/></svg>
+          Continue with Apple</button>
+        <button type="button" class="btn-google" onclick="accountGateChoose('google')">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.0 24.0 0 0 0 0 21.56l7.98-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          Continue with Google</button>
+        <button type="button" class="gate-email" onclick="accountGateChoose('email')">Sign up with email</button>
+        <button type="button" class="gate-signin" onclick="accountGateChoose('signin')">I already have an account</button>
+        <button type="button" class="gate-notnow" onclick="accountGateNotNow()">Not now</button>
+      </div>
+    </div>`;
+  presentOverlay(ov);
+  track('account_gate_shown', { trigger: g.trigger });
+}
+function accountGateChoose(choice) {
+  const trig = window._gateTrigger || '';
+  track('account_gate_choice', { trigger: trig, choice });
+  const ctx = Object.keys(ACCOUNT_GATE).find(k => ACCOUNT_GATE[k].trigger === trig) || 'other';
+  const ov = document.getElementById('accountGateOverlay');
+  if (ov) dismissOverlay(ov);
+  if (choice === 'apple') { if (typeof doAppleSignIn === 'function') doAppleSignIn(); return; }
+  if (choice === 'google') { if (typeof doGoogleSignIn === 'function') doGoogleSignIn(); return; }
+  setTimeout(() => openAuth(choice === 'signin' ? 'signin' : 'signup', ctx, { direct: true }), 220);
+}
+function accountGateNotNow() {
+  track('account_gate_choice', { trigger: window._gateTrigger || '', choice: 'not_now' });
+  window._gateTrigger = null;
+  const ov = document.getElementById('accountGateOverlay');
+  if (ov) dismissOverlay(ov);
+}
+function _accountGateConverted() {
+  if (!window._gateTrigger) return;
+  track('account_gate_converted', { trigger: window._gateTrigger });
+  window._gateTrigger = null;
+}
+
+// (c) Location priming — one purpose line before the OS prompt; "Not now"
+// keeps the existing deny semantics (asked again on every 3rd open).
+function openLocationPrime(onAllow) {
+  const ask = () => {
+    if (document.getElementById('locPrimeOverlay')) return;
+    const ov = document.createElement('div');
+    ov.className = 'overlay ovl-slide prime-overlay';
+    ov.id = 'locPrimeOverlay';
+    ov.onclick = e => { if (e.target === ov) locationPrimeChoice('not_now'); };
+    ov.innerHTML = `
+      <div class="sheet sheet--no-x prime-sheet" role="dialog" aria-modal="true" aria-labelledby="locPrimeTitle">
+        <div class="sheet-handle"></div>
+        <div class="gate-icon gate-icon--pin" aria-hidden="true">${icn('pin', 26)}</div>
+        <div class="gate-title" id="locPrimeTitle">See what's closest to you</div>
+        <p class="gate-sub">Your location only sorts spots by distance — it stays on your phone.</p>
+        <div class="gate-actions">
+          <button type="button" class="gate-primary" onclick="locationPrimeChoice('allow')">Allow location</button>
+          <button type="button" class="gate-notnow" onclick="locationPrimeChoice('not_now')">Not now</button>
+        </div>
+      </div>`;
+    window._locPrimeAllow = onAllow;
+    presentOverlay(ov);
+    track('location_prime_shown', { surface: 'app' });
+  };
+  // If the browser/OS has already decided, there is nothing to prime.
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(r => {
+        if (r.state === 'granted') { onAllow(); return; }
+        if (r.state === 'denied') return;
+        ask();
+      }).catch(ask);
+      return;
+    }
+  } catch (e) {}
+  ask();
+}
+function locationPrimeChoice(choice) {
+  track('location_prime_choice', { choice, surface: 'app' });
+  const ov = document.getElementById('locPrimeOverlay');
+  if (ov) dismissOverlay(ov);
+  const fn = window._locPrimeAllow; window._locPrimeAllow = null;
+  if (choice === 'allow' && typeof fn === 'function') fn();
+  else try { localStorage.setItem('spotd-location-deny-count', '0'); } catch (e) {}
+}
+
+// (e) Alert preferences. Each switch says what it sends and how often — and
+// the server enforces it (profiles.alert_prefs, sql/alert-prefs-20261208.sql:
+// push-runner drops daily=false from campaigns; send_push_to_user skips
+// social=false). Guests' choices wait in localStorage until sign-in.
+const ALERT_PREFS_KEY = 'spotd-alert-prefs';
+const ALERT_TYPES = [
+  { key: 'daily',  title: 'Tonight’s happy hours', promise: 'A heads-up when happy hours kick off — at most once a day, late afternoon.' },
+  { key: 'social', title: 'Your people',            promise: 'When someone follows you, likes, comments on or tags you — only when it happens.' },
+];
+function _normAlertPrefs(o) {
+  o = o || {};
+  return { daily: o.daily !== false, social: o.social !== false };
+}
+function getAlertPrefs() {
+  try { return _normAlertPrefs(JSON.parse(localStorage.getItem(ALERT_PREFS_KEY) || '{}')); } catch (e) { return _normAlertPrefs({}); }
+}
+function alertPrefsToggleHTML(prefs, ns, autosave) {
+  const p = _normAlertPrefs(prefs);
+  return ALERT_TYPES.map(t => `
+    <label class="toggle-row alert-row">
+      <input type="checkbox" id="${ns}-alert-${t.key}" ${p[t.key] ? 'checked' : ''}${autosave ? ` onchange="saveAlertPrefs(readAlertPrefsFrom('${ns}'),'settings')"` : ''}>
+      <span class="t-track"><span class="t-thumb"></span></span>
+      <span class="t-text"><span class="alert-row-title">${t.title}</span><span class="alert-row-promise">${t.promise}</span></span>
+    </label>`).join('');
+}
+function readAlertPrefsFrom(ns) {
+  const g = k => { const el = document.getElementById(`${ns}-alert-${k}`); return el ? !!el.checked : true; };
+  return { daily: g('daily'), social: g('social') };
+}
+async function saveAlertPrefs(prefs, surface) {
+  const p = _normAlertPrefs(prefs);
+  try { localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(p)); } catch (e) {}
+  track('alerts_prefs_saved', { daily: p.daily, social: p.social, surface: surface || '' });
+  if (!currentUser) { try { localStorage.setItem(ALERT_PREFS_KEY + '-pending', '1'); } catch (e) {} return true; }
+  const { error } = await db.from('profiles').update({ alert_prefs: p }).eq('id', currentUser.id);
+  if (error) {
+    try { localStorage.setItem(ALERT_PREFS_KEY + '-pending', '1'); } catch (e) {}
+    if (surface === 'settings') showToast('Could not save — try again');
+    return false;
+  }
+  try { localStorage.removeItem(ALERT_PREFS_KEY + '-pending'); } catch (e) {}
+  if (surface === 'settings') showToast('Alerts updated');
+  return true;
+}
+// A guest who chose alerts before signing up: write their choice to the
+// profile on sign-in so the server honors it from the first push.
+function _syncAlertPrefsOnAuth() {
+  try { if (localStorage.getItem(ALERT_PREFS_KEY + '-pending') === '1') saveAlertPrefs(getAlertPrefs(), 'sync'); } catch (e) {}
+}
+// The OS notification prompt, with its outcome recorded.
+async function requestPushWithTracking(surface) {
+  track('push_permission_requested', { surface: surface || '' });
+  let granted = false;
+  try { granted = typeof requestPushPermission === 'function' ? await requestPushPermission() : false; } catch (e) { granted = false; }
+  track('push_permission', { result: granted ? 'granted' : 'denied', surface: surface || '' });
+  if (granted && typeof isNative === 'function' && !isNative() && typeof subscribeWebPush === 'function') await subscribeWebPush();
+  return granted;
+}
+// In-app alert sheet (outside onboarding): toggles first, then the OS prompt.
+function openAlertPrefsSheet(surface) {
+  if (document.getElementById('alertPrefsOverlay')) return;
+  const ov = document.createElement('div');
+  ov.className = 'overlay ovl-slide prime-overlay';
+  ov.id = 'alertPrefsOverlay';
+  ov.onclick = e => { if (e.target === ov) alertPrefsSheetChoice('not_now'); };
+  ov.innerHTML = `
+    <div class="sheet sheet--no-x prime-sheet" role="dialog" aria-modal="true" aria-labelledby="alertPrefsTitle">
+      <div class="sheet-handle"></div>
+      <div class="gate-icon gate-icon--bell" aria-hidden="true">${icn('bell', 26)}</div>
+      <div class="gate-title" id="alertPrefsTitle">Pick your alerts</div>
+      <p class="gate-sub">Only what you switch on, and never more often than we say.</p>
+      <div class="alert-toggles">${alertPrefsToggleHTML(getAlertPrefs(), 'sheet')}</div>
+      <div class="gate-actions">
+        <button type="button" class="gate-primary" onclick="alertPrefsSheetChoice('continue')">Continue</button>
+        <button type="button" class="gate-notnow" onclick="alertPrefsSheetChoice('not_now')">Not now</button>
+      </div>
+    </div>`;
+  window._alertSheetSurface = surface || 'app';
+  presentOverlay(ov);
+  track('alerts_prefs_shown', { surface: window._alertSheetSurface });
+}
+async function alertPrefsSheetChoice(choice) {
+  const surface = window._alertSheetSurface || 'app';
+  const ov = document.getElementById('alertPrefsOverlay');
+  if (choice !== 'continue') {
+    track('alerts_prefs_choice', { choice: 'not_now', surface });
+    try { localStorage.setItem('pushBannerDismissed', String(Date.now())); } catch (e) {}
+    if (ov) dismissOverlay(ov);
+    return;
+  }
+  const prefs = readAlertPrefsFrom('sheet');
+  if (ov) dismissOverlay(ov);
+  await saveAlertPrefs(prefs, surface);
+  if (prefs.daily || prefs.social) {
+    const ok = await requestPushWithTracking(surface);
+    showToast(ok ? 'Alerts on — change them anytime in Settings' : 'Turn on notifications in Settings to get alerts');
+  }
+}
+
+// Time to first check-in: from the first onboarding view (or first app open).
+function _trackFirstCheckin(venueId) {
+  try {
+    if (localStorage.getItem('spotd-first-checkin-tracked')) return;
+    localStorage.setItem('spotd-first-checkin-tracked', '1');
+    const started = Number(localStorage.getItem('spotd-ob-started-at')) || Number(localStorage.getItem('spotd-first-open-at')) || 0;
+    track('first_checkin', {
+      venue_id: String(venueId || ''),
+      seconds_since_start: started ? Math.round((Date.now() - started) / 1000) : -1,
+      from_onboarding: !!localStorage.getItem('spotd-ob-started-at'),
+    });
+  } catch (e) {}
+}
+try { if (!localStorage.getItem('spotd-first-open-at')) localStorage.setItem('spotd-first-open-at', String(Date.now())); } catch (e) {}
+
+function openAuth(mode = 'signin', context = 'other', opts) {
+  // Browse-first: a guest's first save / check-in / follow opens the benefit
+  // gate (with "Not now") instead of a bare sign-in form.
+  if (!currentUser && ACCOUNT_GATE[context] && !(opts && opts.direct)) { openAccountGate(context); return; }
   track('auth_sheet_shown', { context: context });
   if (typeof resetCreatorDisclosure === 'function') resetCreatorDisclosure();
   renderAuth(mode, context); openOverlay('authOverlay');
@@ -7475,6 +7716,11 @@ function openProfileSettings() {
       </div>
 
       <div class="p-section">
+        <div class="p-section-title">Alerts <span class="p-section-hint">push notifications in the app</span></div>
+        <div id="setAlertToggles">${alertPrefsToggleHTML(getAlertPrefs(), 'set', true)}</div>
+      </div>
+
+      <div class="p-section">
         <div class="p-section-title">Something off? Tell us</div>
         <div style="display:flex;flex-direction:column;gap:8px">
           <select class="field" id="pFeedbackType" style="font-size:14px">
@@ -7524,6 +7770,11 @@ function openProfileSettings() {
       if (p) window._myProfile = p;
       if (bioEl && p && bioEl.value.trim() === (p0.bio || '').trim()) bioEl.value = p.bio || '';
       if (digestEl) digestEl.checked = p?.digest_enabled || false;
+      if (p && p.alert_prefs && typeof p.alert_prefs === 'object') {
+        const ap = _normAlertPrefs(p.alert_prefs);
+        const d = overlay.querySelector('#set-alert-daily'), so = overlay.querySelector('#set-alert-social');
+        if (d) d.checked = ap.daily; if (so) so.checked = ap.social;
+      }
       if (publicEl) publicEl.checked = p?.is_public !== false;
       // Mark current banner color
       const currentBanner = p?.banner_color || '#FF6B4A';
@@ -7802,7 +8053,7 @@ async function renderHoodFollowBar() {
 }
 
 async function toggleHoodFromBar(hood, btn) {
-  if (!currentUser) { openAuth('signin', 'follow'); showToast('Sign in to follow neighborhoods'); return; }
+  if (!currentUser) { openAuth('signin', 'follow'); return; }
   const added = await toggleNeighborhoodFollow(currentUser.id, hood);
   btn.classList.toggle('following', added);
   btn.textContent = (added ? '✓ ' : '') + hood;
@@ -8921,7 +9172,7 @@ function _rollbackCheckIn(venueId, btn) {
 // the photo prompt still firing for the undone check-in.
 const _checkinInFlight = new Set();
 async function doGoingTonight(venueId, btn) {
-  if (!currentUser) { openAuth('signin', 'checkin'); showToast('Sign in to check in'); return; }
+  if (!currentUser) { openAuth('signin', 'checkin'); return; }
   if (_checkinInFlight.has(venueId)) return;
   _checkinInFlight.add(venueId);
   try {
@@ -8979,6 +9230,7 @@ async function doGoingTonight(venueId, btn) {
       // Row is in the DB (or was already there via another tab) — the full
       // side-effect chain (feed, badges, Loops, analytics) has fired.
       checkStreakAfterCheckIn();
+      _trackFirstCheckin(venueId);
       // Re-check at fire time: the user may have removed the check-in in
       // this 600ms window, and the prompt announces "You're checked in!".
       setTimeout(() => { if (state.goingByMe.has(venueId)) maybeOpenPhotoCheckin(venueId); }, 600);
@@ -9704,7 +9956,7 @@ function showStreakCelebration(streak) {
 
 // ── DEAL ALERTS (venue follows) ────────────────────────
 async function toggleVenueFollow(venueId, venueName, btn) {
-  if (!currentUser) { openAuth('signin', 'follow'); showToast('Sign in to follow venues'); return; }
+  if (!currentUser) { openAuth('signin', 'follow'); return; }
   const currently = btn.classList.contains('following');
   btn.disabled = true;
   if (currently) {
