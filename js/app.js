@@ -3106,7 +3106,10 @@ function _shortDeal(line) {
   s = s.split(/\s[·•|]\s|;\s/)[0];
   if (_DEAL_PRICE_RE.test(s)) {
     let t = s; _DEAL_STRIP_RES.forEach(re => { t = t.replace(re, ' '); });
-    t = t.replace(/\b(?:during|from|on|at)\s*(?=[,.]|$)/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,:–—-]+|[\s,:;.–—-]+$/g, '').trim();
+    t = t.replace(/\b(?:during|from|on|at)\s*(?=[,.]|$)/gi, ' ').replace(/\s+([,.;:])/g, '$1').replace(/\s+/g, ' ').replace(/^[\s,:–—-]+|[\s,:;.–—-]+$/g, '').trim();
+    // "Happy hour, 2-for-1 on …" → "2-for-1 on …" (the chip already says it's HH)
+    const lead = t.replace(/^happy\s?hour\s*(?:specials?)?\s*[,:–—-]\s*/i, '');
+    if (lead !== t && _DEAL_PRICE_RE.test(lead)) t = lead;
     if (t.length >= 4 && _DEAL_PRICE_RE.test(t)) s = t;
   }
   s = s.replace(/\s+/g, ' ').trim().replace(/[,:;.\s]+$/, '');
