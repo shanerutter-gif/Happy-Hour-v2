@@ -8,6 +8,7 @@
  *   ✉️ Email (page-email-analytics, admin-email-analytics.js)
  *   🏆 Top Venues (page-venues-top, admin.html)
  *   🗺️ Cities (page-cities, admin.html)
+ *   🎁 Referrals (page-referrals, admin-referrals.js)
  *
  * Before this, those six pages were six sidebar items split between "Insights"
  * and the bottom of "Tools". The Users hub (Overview / Activity / Churn) is
@@ -35,6 +36,7 @@
     { page: 'email-analytics',  label: '✉️ Email' },
     { page: 'venues-top',       label: '🏆 Top Venues' },
     { page: 'cities',           label: '🗺️ Cities' },
+    { page: 'referrals',        label: '🎁 Referrals' },
   ];
   const PAGES = new Set(TABS.map(t => t.page));
   const LS_LAST = 'spotd-admin-analytics-tab';
