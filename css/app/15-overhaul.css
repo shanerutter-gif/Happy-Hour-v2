@@ -1087,3 +1087,149 @@ body.has-app-banner .cc-bubble { bottom: calc(var(--nav-clear) + 100px); }
 
 /* Guests have a tab bar now: a person icon in the profile slot */
 .bn-avatar--guest { background: var(--ink-06); color: var(--ink); }
+/* ════════════════════════════════════════════════════════════════════════
+   MAP — Phase 7 (2026-12-08): deal-flag pins, live cluster badges, the
+   viewport-synced bottom sheet, category chips, recenter control.
+   Liquid Glass: blur only on the sheet panel, the 4 chips and the recenter
+   button (each a handful on screen). Pins, flags and cards never blur.
+   ════════════════════════════════════════════════════════════════════════ */
+#mapView { --ms-bottom: 12px; --ms-peek: 148px; }
+#mapView .map-sidebar { display: none !important; }   /* the sheet replaces it */
+
+/* ── Pins: a dot at city zoom; a flag with the lead deal at street zoom ── */
+.map-flag-icon { background: none; border: 0; }
+.map-pin { position: relative; display: block; width: 12px; height: 12px; }
+.map-dot {
+  position: absolute; inset: 0; border-radius: var(--r-pill);
+  background: var(--muted); border: 2px solid var(--card);
+  box-shadow: var(--glass-shadow);
+}
+.map-pin--live .map-dot { background: var(--coral); }
+.map-pin--soon .map-dot { background: var(--amber); }
+.map-flag {
+  position: absolute; left: 50%; bottom: 15px; transform: translateX(-50%);
+  display: none; align-items: center; gap: var(--space-1);
+  max-width: 160px; padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-sm); border: 1px solid var(--glass-border);
+  background: var(--card); color: var(--ink); box-shadow: var(--glass-shadow);
+  font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 700; line-height: 1.2;
+  white-space: nowrap;
+}
+.map-flag-deal { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.map-flag::after {
+  content: ''; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px;
+  transform: translateX(-50%) rotate(45deg); background: inherit;
+  border-right: 1px solid var(--glass-border); border-bottom: 1px solid var(--glass-border);
+}
+.map-flag--live { background: var(--coral); color: var(--on-accent); border-color: var(--coral); }
+.map-flag--soon { border-color: var(--amber); }
+.map-flag-live { width: 6px; height: 6px; flex-shrink: 0; border-radius: var(--r-pill); background: var(--on-accent); }
+#map.map--street .map-flag { display: flex; }
+
+/* ── Clusters: count badge (+ how many are on now) ── */
+.map-cluster-icon { background: none; border: 0; }
+.map-cluster {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  border-radius: var(--r-pill); background: var(--coral); color: var(--on-accent);
+  border: 2px solid var(--card); box-shadow: var(--glass-shadow);
+  font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.map-cluster-live {
+  position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--r-pill); background: var(--live); color: var(--on-accent);
+  border: 2px solid var(--card); font-size: 10px; font-weight: 800;
+}
+
+/* ── Category chips ── */
+#mapView .map-cats {
+  position: absolute; z-index: 640; top: var(--space-3); left: var(--space-3); right: var(--space-3);
+  display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; pointer-events: none;
+}
+#mapView .map-cats::-webkit-scrollbar { display: none; }
+.map-cat {
+  pointer-events: auto; flex-shrink: 0; height: 36px; padding: 0 var(--space-4);
+  border-radius: var(--r-pill); border: 1px solid var(--glass-border);
+  background: var(--glass-fill); color: var(--ink);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out);
+}
+.map-cat--on { background: var(--coral); border-color: var(--coral); color: var(--on-accent); }
+
+/* ── Recenter: above the sheet's peek; hidden while the sheet is open ── */
+#mapView .map-recenter {
+  right: var(--space-4); bottom: calc(var(--ms-bottom) + var(--ms-peek) + var(--space-3));
+  border: 1px solid var(--glass-border); background: var(--glass-fill); color: var(--ink);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  transition: opacity var(--motion) var(--ease-out), scale var(--motion-fast) var(--ease-out);
+}
+#mapView.map-view--sheet-open .map-recenter { opacity: 0; pointer-events: none; }
+body:has(#mapView.map-view--sheet-open.active) .cc-bubble { opacity: 0; pointer-events: none; }
+
+/* ── Bottom sheet (clip box + sliding glass panel) ── */
+#mapView .map-sheet {
+  position: absolute; z-index: 645; left: 0; right: 0; margin: 0 auto;
+  max-width: 560px; padding: 0 var(--space-2);
+  bottom: var(--ms-bottom); height: 58%; min-height: 220px;
+  overflow: hidden; pointer-events: none;
+}
+.ms-panel {
+  pointer-events: auto; height: 100%; display: flex; flex-direction: column;
+  border-radius: var(--r-lg); border: 1px solid var(--glass-border);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  transform: translate3d(0, calc(100% - var(--ms-peek)), 0);
+  transition: transform var(--dur-exit) var(--ease-in);
+}
+.map-sheet--open .ms-panel { transform: translate3d(0, 0, 0); transition: transform var(--dur-sheet) var(--ease-out); }
+.ms-head {
+  flex-shrink: 0; width: 100%; padding: var(--space-2) var(--space-4) var(--space-2);
+  border: 0; background: transparent; text-align: left; cursor: pointer; color: inherit;
+  display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: var(--space-2);
+}
+.ms-grab { grid-column: 1 / -1; justify-self: center; width: 36px; height: 4px; border-radius: var(--r-pill); background: var(--ink-18); margin-bottom: var(--space-2); }
+.ms-title { display: inline-flex; align-items: center; gap: var(--space-2); font-family: 'Cabinet Grotesk', sans-serif; font-size: 18px; font-weight: 800; color: var(--ink); }
+.ms-live-dot { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--muted); flex-shrink: 0; }
+.map-sheet--live .ms-title .ms-live-dot, .ms-when--live .ms-live-dot { background: var(--live); }
+.ms-sub { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 0 var(--space-2) var(--space-3);
+}
+.ms-card {
+  width: 100%; display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-2); margin-bottom: var(--space-1);
+  border-radius: var(--r-md); border: 1px solid transparent; background: transparent;
+  text-align: left; cursor: pointer; color: inherit;
+  transition: background-color var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out);
+}
+.ms-card:active, .ms-card--hl { background: var(--glass-tint); border-color: var(--glass-border); }
+.ms-card .pf-row-thumb { width: 48px; height: 48px; }
+.ms-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ms-name { font-size: 15px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-deal { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-when {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 2px var(--space-2); border-radius: var(--r-pill); background: var(--ink-06);
+  font-size: var(--fs-meta); font-weight: 700; color: var(--muted); white-space: nowrap;
+}
+.ms-when--live { color: var(--text); }
+.ms-empty, .ms-more { padding: var(--space-4) var(--space-2); text-align: center; font-size: 13px; color: var(--muted); }
+
+/* Desktop two-pane: the feed is already the list — keep just the header card */
+@media (min-width: 1200px) {
+  #mapView .map-sheet { left: var(--space-4); right: auto; margin: 0; width: 320px; height: auto; min-height: 0; bottom: var(--space-4); padding: 0; }
+  #mapView .ms-panel { transform: none; height: auto; }
+  #mapView .ms-list, #mapView .ms-grab { display: none; }
+  #mapView .ms-head { cursor: default; padding: var(--space-3) var(--space-4); }
+  /* The Concierge bubble owns the bottom-right corner here (bottom 24, 56px):
+     stack the recenter button directly above it, centred on it. */
+  #mapView .map-recenter { right: calc(var(--space-6) + 6px); bottom: calc(var(--space-6) + 56px + var(--space-3)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-panel, .map-sheet--open .ms-panel { transition: none; }
+}

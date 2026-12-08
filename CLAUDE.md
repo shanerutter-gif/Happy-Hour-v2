@@ -666,6 +666,26 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Map functional upgrades (Phase 7).**
+  - **Built from:** the brief's summary. The teardown's map section wasn't reachable from the cloud session.
+  - **Pins (`updateMapMarkers` / `_mapFlagHTML`):**
+    - A dot coloured by `cardStatus` (live coral / starts-later amber / none muted). At street zoom (`MAP_STREET_ZOOM` = 15, the `#map.map--street` class set on `zoomend`) it grows a flag with the lead deal (`cardDealText`).
+    - Live pins get `zIndexOffset` 1000.
+    - Clusters (`_mapClusterIcon`) show the count plus a green badge with how many are on now. Cluster radius is 48 at city zoom and 34 at street zoom.
+  - **Bottom sheet (`#mapSheet`, mobile map view).** It lists the venues **inside the current viewport** (`moveend` → `_msSchedule` → `_msRender`), up to 40 cards, with the header "**N on now** · M spots in view".
+    - Sort (`_msSorted`): live by end time, then starts-later by start time, then nearest the map centre.
+    - Each card shows the deal plus "until 6pm" / "from 5pm".
+    - The clip box + glass `.ms-panel` slides on transform; tap or swipe the header to open it.
+    - Pins rebuild every 5 min while open.
+    - In the ≥1200px two-pane, only the header card shows (the feed is the list). The old `.map-sidebar` is hidden.
+  - **Category chips** Beer / Wine / Cocktails / Food set the **existing `state.filters.type`**; `MAP_CATEGORIES` regexes match deal lines + cuisine in `applyFilters`. They show in the chip row as "Type: Wine", and `_mapCatsSync` runs from `syncFilterControls`.
+  - **Recenter** (`.map-locate-fab.map-recenter`, `mapRecenter`): goes to the user's location if known, else asks (a user tap), else the city centre.
+    - It sits above the sheet's peek (`--ms-bottom` = measured tab-bar clearance, `--ms-peek` 148px), and `_msLayout` re-runs Phase 5's `_ccSync` so the Concierge bubble stacks above it.
+    - Desktop: it stacks above the bubble.
+    - Both hide while the sheet is open.
+  - Glass: blur only on the sheet panel, the 4 chips and the recenter button. Pins and cards never blur.
+  - Guard: `tests/map-phase7.test.mjs` (26 checks). Cache → `?v=20261208r`.
+
 - 2026-12-08 · **Onboarding hotfix after Phase 6 (Shane, on device).**
   - **P0-1 (dead end after onboarding):** two root causes.
     - (a) The **age gate** (`checkAgeGate` → `presentOverlay`) locks `body.style.overflow`, and `confirmAge` removed the node without unlocking. It was harmless while new users landed on the self-scrolling marketing homepage; browse-first lands them on the page-scrolled feed, so scroll went dead. The new `releaseScrollLockIfIdle()` unlocks only when no `.overlay.open` remains, and is called from `confirmAge` and on onboarding finish (`_obReleasePage`).

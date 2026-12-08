@@ -47,7 +47,7 @@ check('map: check-in layer still clusters',
   app.includes('state._checkinMarkerLayer = L.markerClusterGroup({'));
 // Pin label fixes from the earlier sweep are intact.
 check('map: pin labels escaped',
-  app.includes('const label = esc(v.name);'));
+  app.includes('<span class="map-flag-deal">${esc(label)}</span>') && app.includes('aria-label="${esc(v.name)}"'));
 check('map: pin label CSS ellipsis present',
   css.includes('.map-pin-label'));
 

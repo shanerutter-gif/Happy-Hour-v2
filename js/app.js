@@ -3181,6 +3181,7 @@ function syncFilterControls() {
     b.setAttribute('aria-pressed', String(on));
   });
   document.getElementById('favFilterBtn')?.classList.toggle('active', !!state.favFilterOn);
+  _mapCatsSync();
 }
 
 // "Show N spots" — the real count of what applyFilters just produced
@@ -4234,8 +4235,16 @@ function applyFilters() {
     if (area && v.neighborhood !== area) return false;
     if (type) {
       const t = type.toLowerCase();
-      const haystack = [v.name, v.neighborhood, v.cuisine, v.event_type, ...(v.deals || [])].join(' ').toLowerCase();
-      if (!haystack.includes(t)) return false;
+      const cat = MAP_CATEGORIES[t];
+      if (cat) {
+        // Map category chips (Beer / Wine / Cocktails / Food): match the deal
+        // lines + cuisine, not the venue name (a "Wine Bar" name with only
+        // beer deals isn't a wine deal).
+        if (!cat.re.test([v.cuisine, ...(v.deals || [])].join(' '))) return false;
+      } else {
+        const haystack = [v.name, v.neighborhood, v.cuisine, v.event_type, ...(v.deals || [])].join(' ').toLowerCase();
+        if (!haystack.includes(t)) return false;
+      }
     }
     if (amenities && amenities.length) {
       for (const amenity of amenities) {
@@ -8418,6 +8427,8 @@ function toggleView() {
         state.map.invalidateSize();
         updateMapMarkers();
         buildMapSidebar();
+        _msLayout(); _msSchedule(); _msStartTick();
+        track('map_opened', { surface: 'toggle' });
         // Double invalidate to handle slow DOM reflow
         setTimeout(() => state.map && state.map.invalidateSize(), 300);
       }
@@ -8476,6 +8487,7 @@ window.addEventListener('resize', () => {
   if (_twoPaneRsz) clearTimeout(_twoPaneRsz);
   _twoPaneRsz = setTimeout(() => {
     if (isTwoPane() && state.map) state.map.invalidateSize();
+    if (_msVisible()) { _msLayout(); _msSchedule(); }
   }, 200);
   // Keep the bottom-nav highlight capsule aligned to the active tab when the
   // bar reflows (rotation, viewport change). Snap, don't animate.
@@ -8535,6 +8547,9 @@ function initMap() {
     });
     state.map = map;
     state._mapReady = true;
+    map.on('zoomend', _mapZoomClass);
+    map.on('moveend', _msSchedule);
+    _mapZoomClass();
   } catch(e) {
     console.warn('initMap failed, will retry on map open:', e);
     state.map = null;
@@ -8543,7 +8558,7 @@ function initMap() {
 }
 // "Locate me" FAB on the map (replaces Leaflet's +/- zoom buttons). Same
 // native-first geolocation path as the Nearest sort.
-function mapLocateMe(btn) {
+function mapLocateMe(btn, onFail) {
   if (typeof haptic === 'function') haptic('light');
   if (btn) btn.classList.add('locating');
   _getCurrentPosition(pos => {
@@ -8563,6 +8578,7 @@ function mapLocateMe(btn) {
     if (btn) btn.classList.remove('locating');
     showToast('Couldn\'t get your location');
     track('map_locate_me', { ok: false });
+    if (typeof onFail === 'function') onFail();
   }, { timeout: 8000 });
 }
 function getCityCenter(slug) {
@@ -8581,7 +8597,9 @@ function updateMapMarkers() {
   if (state._markerLayer) { state._markerLayer.clearLayers(); }
   else {
     state._markerLayer = L.markerClusterGroup({
-      maxClusterRadius: 45,
+      // Tighter clusters once you're down at street level so the deal flags
+      // show; city zoom keeps the count bubbles.
+      maxClusterRadius: z => (z >= MAP_STREET_ZOOM ? 34 : 48),
       spiderfyOnMaxZoom: true,
       showCoverageOnHover: false,
       zoomToBoundsOnClick: true,
@@ -8591,26 +8609,27 @@ function updateMapMarkers() {
       chunkedLoading: true,
       chunkInterval: 100,
       chunkDelay: 10,
+      iconCreateFunction: _mapClusterIcon,
     }).addTo(state.map);
   }
   state.markers = {};
   const markers = [];
   state.filtered.forEach(v => {
     if (!v.lat || !v.lng) return;
-    const isEvent = !!v.event_type;
-    const openToday = (v.days||[]).includes(TODAY);
-    const bg = isEvent ? '#7C6FD8' : openToday ? '#FF6B4A' : '#9A8E82';
-    const label = esc(v.name);
-    const iconHtml = `<div class="map-pin-wrap"><div class="map-pin-dot" style="background:${bg};box-shadow:0 0 0 3px ${bg}22"></div><div class="map-pin-label" style="border-color:${bg}33;color:${bg}">${label}</div></div>`;
-    const icon = L.divIcon({ className: '', html: iconHtml, iconSize: [10, 10], iconAnchor: [5, 5], popupAnchor: [0, -14] });
-    const marker = L.marker([v.lat, v.lng], { icon });
+    const st = v.event_type ? null : cardStatus(v);
+    const kind = st && (st.kind === 'live' || st.kind === 'soon') ? st.kind : '';
+    const icon = L.divIcon({ className: 'map-flag-icon', html: _mapFlagHTML(v, st), iconSize: [12, 12], iconAnchor: [6, 6], popupAnchor: [0, -18] });
+    const marker = L.marker([v.lat, v.lng], { icon, zIndexOffset: kind === 'live' ? 1000 : kind === 'soon' ? 500 : 0 });
+    marker._live = kind === 'live';
     marker.bindPopup(popupHTML(v), { maxWidth: 260 });
-    marker.on('click', () => hlMapCard(v.id));
+    marker.on('click', () => { hlMapCard(v.id); _msHighlight(v.id); });
     markers.push(marker);
     marker._venueId = v.id;
     state.markers[v.id] = marker;
   });
   state._markerLayer.addLayers(markers);
+  state._markersBuiltAt = Date.now();
+  _msSchedule();
   // Overlay check-in users on map
   loadMapCheckIns();
 }
@@ -8731,6 +8750,204 @@ function hlMapCard(id) {
   const c = document.querySelector(`.map-card[data-id="${id}"]`);
   if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
+// ══════════════════════════════════════════════════════════
+// MAP — Phase 7 (2026-12-08): deal-flag pins, live cluster badges, a
+// viewport-synced bottom-sheet list with an "N on now" header, Beer / Wine /
+// Cocktails / Food chips (the existing type filter), and a recenter control.
+// ══════════════════════════════════════════════════════════
+const MAP_STREET_ZOOM = 15;
+const MS_MAX_CARDS = 40;
+const MAP_CATEGORIES = {
+  beer:      { label: 'Beer',      re: /\b(beers?|drafts?|draughts?|pints?|ipas?|lagers?|pilsners?|brews?|brewery|on tap|taps?|domestics?|pitchers?|buckets?|cans?|tall boys?)\b/i },
+  wine:      { label: 'Wine',      re: /\b(wines?|vino|prosecco|champagne|sangria|ros[eé]|cava|bubbles|by the glass|mimosas?)\b/i },
+  cocktails: { label: 'Cocktails', re: /\b(cocktails?|margs?|margaritas?|martinis?|mules?|spritz(es)?|mojitos?|old fashioneds?|negronis?|wells?|well drinks?|mixed drinks?|mezcal|tequila|whiske?y|bourbon|vodka|gin|rum|shots?|palomas?|daiquiris?|mai tais?)\b/i },
+  food:      { label: 'Food',      re: /\b(food|apps?|appetizers?|bites?|small plates?|tacos?|wings?|oysters?|burgers?|sliders?|pizzas?|fries|nachos|sushi|rolls?|plates?|flatbreads?|bar menu|snacks?|tapas|dumplings?|pretzels?|quesadillas?|ceviche|poke|sandwich(es)?|dips?|chips|street corn|empanadas?|bao|meatballs?)\b/i },
+};
+
+// Pin: a dot (city zoom) that grows a flag with the lead deal at street zoom.
+function _mapFlagHTML(v, st) {
+  const kind = st && (st.kind === 'live' || st.kind === 'soon') ? st.kind : 'none';
+  const deal = v.event_type ? '' : (typeof cardDealText === 'function' ? cardDealText(v) : '');
+  const label = deal || '';
+  const flag = label
+    ? `<span class="map-flag map-flag--${kind}">${kind === 'live' ? '<span class="map-flag-live" aria-hidden="true"></span>' : ''}<span class="map-flag-deal">${esc(label)}</span></span>`
+    : '';
+  return `<span class="map-pin map-pin--${kind}${v.event_type ? ' map-pin--event' : ''}" aria-label="${esc(v.name)}">${flag}<span class="map-dot"></span></span>`;
+}
+// Cluster: total count, plus a green badge with how many are on now.
+function _mapClusterIcon(cluster) {
+  const kids = cluster.getAllChildMarkers();
+  const n = kids.length;
+  let live = 0;
+  for (const m of kids) if (m._live) live++;
+  const size = n < 10 ? 36 : n < 50 ? 42 : 50;
+  return L.divIcon({
+    className: 'map-cluster-icon',
+    html: `<span class="map-cluster" style="width:${size}px;height:${size}px">${n}${live ? `<span class="map-cluster-live" aria-label="${live} on now">${live}</span>` : ''}</span>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+}
+function _mapZoomClass() {
+  const el = document.getElementById('map');
+  if (el && state.map) el.classList.toggle('map--street', state.map.getZoom() >= MAP_STREET_ZOOM);
+}
+
+// ── Category chips (Beer / Wine / Cocktails / Food) ──
+function mapCategory(key) {
+  const c = MAP_CATEGORIES[key];
+  if (!c) return;
+  if (typeof haptic === 'function') haptic('light');
+  state.filters.type = (state.filters.type === c.label) ? null : c.label;
+  track('map_category', { category: key, on: !!state.filters.type });
+  applyFilters(); updateChips(); updateDot(); updateClearBtn();
+}
+function _mapCatsSync() {
+  document.querySelectorAll('.map-cat[data-cat]').forEach(b => {
+    const on = state.filters.type === (MAP_CATEGORIES[b.dataset.cat] || {}).label;
+    b.classList.toggle('map-cat--on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+
+// ── Bottom sheet: venues in the current viewport ──
+let _msTimer = null, _msTickTimer = null;
+function _msVisible() {
+  const mv = document.getElementById('mapView');
+  return !!(state.map && mv && (state.view === 'map' || isTwoPane()) && mv.offsetParent !== null);
+}
+function _msSchedule() {
+  clearTimeout(_msTimer);
+  _msTimer = setTimeout(_msRender, 120);
+}
+function _msInView() {
+  if (!state.map) return [];
+  const b = state.map.getBounds();
+  return (state.filtered || []).filter(v => v.lat && v.lng && !v.event_type && b.contains([v.lat, v.lng]));
+}
+// Live first, ending soonest (during happy-hour hours); then starting later
+// today by start time; then everything else nearest the map's centre.
+function _msSorted(list) {
+  const c = state.map ? state.map.getCenter() : null;
+  const rows = list.map(v => ({ v, st: cardStatus(v) }));
+  const rank = r => r.st && r.st.kind === 'live' ? 0 : r.st && r.st.kind === 'soon' ? 1 : 2;
+  rows.sort((a, b) => {
+    const ra = rank(a), rb = rank(b);
+    if (ra !== rb) return ra - rb;
+    if (ra === 0) return a.st.end - b.st.end;
+    if (ra === 1) return a.st.start - b.st.start;
+    if (!c) return 0;
+    return haversine(c.lat, c.lng, a.v.lat, a.v.lng) - haversine(c.lat, c.lng, b.v.lat, b.v.lng);
+  });
+  return rows;
+}
+function _msWhen(st) {
+  if (st && st.kind === 'live') return `<span class="ms-when ms-when--live"><span class="ms-live-dot" aria-hidden="true"></span>until ${_fmtHHClock(st.end % 1440)}</span>`;
+  if (st && st.kind === 'soon') return `<span class="ms-when">from ${_fmtHHClock(st.start % 1440)}</span>`;
+  return '';
+}
+function _msRender() {
+  const sheet = document.getElementById('mapSheet');
+  if (!sheet || !_msVisible()) return;
+  _msLayout();
+  // Live status drifts while the map is open: rebuild pins every 5 min.
+  if (state._markersBuiltAt && Date.now() - state._markersBuiltAt > 5 * 60 * 1000) { updateMapMarkers(); return; }
+  const inView = _msInView();
+  const rows = _msSorted(inView);
+  const live = rows.filter(r => r.st && r.st.kind === 'live').length;
+  const soon = rows.filter(r => r.st && r.st.kind === 'soon').length;
+  const countEl = document.getElementById('msCount');
+  const subEl = document.getElementById('msSub');
+  if (countEl) countEl.textContent = `${live} on now`;
+  sheet.classList.toggle('map-sheet--live', live > 0);
+  if (subEl) subEl.textContent = `${inView.length} spot${inView.length === 1 ? '' : 's'} in view${!live && soon ? ` · ${soon} start later` : ''}`;
+  const list = document.getElementById('msList');
+  if (!list) return;
+  if (!rows.length) {
+    list.innerHTML = `<div class="ms-empty">No spots in this part of the map${state.filters.type || state.filters.search ? ' match your filters' : ''}. Zoom out or move the map.</div>`;
+    return;
+  }
+  list.innerHTML = rows.slice(0, MS_MAX_CARDS).map(({ v, st }) => {
+    const deal = cardDealText(v);
+    return `<button type="button" class="ms-card" data-id="${v.id}" onclick="msOpen('${v.id}')">
+      ${_pfThumbHTML(v.id, v, _PF_PIN)}
+      <span class="ms-text">
+        <span class="ms-name">${esc(v.name || '')}</span>
+        <span class="ms-deal">${esc(deal || v.cuisine || v.neighborhood || '')}</span>
+      </span>
+      ${_msWhen(st)}
+    </button>`;
+  }).join('') + (rows.length > MS_MAX_CARDS ? `<div class="ms-more">${rows.length - MS_MAX_CARDS} more in view — zoom in to narrow it down</div>` : '');
+}
+function msOpen(id) {
+  track('map_sheet_open_venue', { venue_id: String(id) });
+  openModal(id, 'venue');
+}
+function _msHighlight(id) {
+  document.querySelectorAll('#msList .ms-card').forEach(c => c.classList.toggle('ms-card--hl', c.dataset.id == id));
+  const c = document.querySelector(`#msList .ms-card[data-id="${id}"]`);
+  if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function msToggle(force) {
+  const sheet = document.getElementById('mapSheet');
+  if (!sheet || isTwoPane()) return;
+  const open = typeof force === 'boolean' ? force : !sheet.classList.contains('map-sheet--open');
+  sheet.classList.toggle('map-sheet--open', open);
+  sheet.querySelector('.ms-head')?.setAttribute('aria-expanded', String(open));
+  document.getElementById('mapView')?.classList.toggle('map-view--sheet-open', open);
+  if (typeof haptic === 'function') haptic('light');
+  track('map_sheet_toggled', { open });
+}
+// Swipe the sheet header up/down to open/close it.
+function _msWireSwipe() {
+  const head = document.querySelector('#mapSheet .ms-head');
+  if (!head || head._msSwipe) return;
+  head._msSwipe = true;
+  let y0 = null;
+  head.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; }, { passive: true });
+  head.addEventListener('touchend', e => {
+    if (y0 === null) return;
+    const dy = e.changedTouches[0].clientY - y0; y0 = null;
+    if (Math.abs(dy) < 24) return;
+    msToggle(dy < 0);
+  }, { passive: true });
+}
+// Keep the sheet above the floating tab bar, the recenter button above the
+// sheet, and the Concierge bubble above that (it measures the recenter
+// button — Phase 5 _ccSync).
+function _msLayout() {
+  const mv = document.getElementById('mapView');
+  if (!mv) return;
+  const nav = document.getElementById('bottomNav');
+  let clear = 12;
+  if (nav && getComputedStyle(nav).display !== 'none' && !isTwoPane()) {
+    const nr = nav.getBoundingClientRect(), mr = mv.getBoundingClientRect();
+    clear = Math.max(12, Math.round(mr.bottom - nr.top + 8));
+  }
+  mv.style.setProperty('--ms-bottom', clear + 'px');
+  _msWireSwipe();
+  if (typeof _ccSync === 'function') _ccSync();
+}
+function _msStartTick() {
+  clearInterval(_msTickTimer);
+  _msTickTimer = setInterval(() => { if (_msVisible()) _msRender(); else clearInterval(_msTickTimer); }, 60000);
+}
+
+// Recenter: back to you if we know where you are, otherwise ask (this is a
+// tap, so the OS prompt is user-initiated); if that fails, back to the city.
+function mapRecenter(btn) {
+  if (!state.map) return;
+  track('map_recenter', { has_location: state.userLat != null });
+  if (state.userLat != null && state.userLng != null) {
+    if (typeof haptic === 'function') haptic('light');
+    state.map.flyTo([state.userLat, state.userLng], Math.max(state.map.getZoom(), 14), { duration: .6 });
+    if (!state._meMarker) state._meMarker = L.circleMarker([state.userLat, state.userLng], { radius: 7, color: '#fff', weight: 2, fillColor: '#FF6B4A', fillOpacity: 1 }).addTo(state.map);
+    else state._meMarker.setLatLng([state.userLat, state.userLng]);
+    return;
+  }
+  mapLocateMe(btn, () => state.map.flyTo(getCityCenter(state.city?.slug), 12, { duration: .6 }));
+}
+
 function buildMapSidebar() {
   document.getElementById('mapCards').innerHTML = state.filtered.map(v => `<div class="map-card" data-id="${v.id}" onclick="flyTo('${v.id}')"><div class="map-card-name">${esc(v.name)}</div><div class="map-card-hood">${esc(v.neighborhood||'')}</div><div class="map-card-when">${esc(getTodayHours(v))}</div></div>`).join('');
 }
