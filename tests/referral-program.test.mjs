@@ -12,7 +12,7 @@ const read = p => readFileSync(join(ROOT, p), 'utf8');
 let passed = 0, failed = 0; const failures = [];
 const check = (n, c) => { if (c) passed++; else { failed++; failures.push(n); } };
 
-const app = read('js/app.js'), db = read('js/db.js'), sql = read('sql/referral-program-20261208.sql');
+const app = read('js/app.js'), db = read('js/db.js'), sql = read('sql/referral-program-20261208.sql'), fix = read('sql/referral-signups-correction-20261208.sql');
 const ov = read('css/app/15-overhaul.css');
 const block = ov.slice(ov.lastIndexOf('/*', ov.indexOf('REFERRAL PROGRAM — Phase 8')));
 const css = block.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -23,8 +23,15 @@ check('badge column on the profile record', /alter table public\.profiles add co
 check('clients cannot set the badge themselves (guard trigger)', sql.includes('trg_guard_spotd_original') && sql.includes("current_setting('spotd.award', true)"));
 check('shares persisted server-side', sql.includes('create table if not exists public.referral_shares'));
 check('raffle entries: one per user per monthly period', /unique \(user_id, period\)/.test(sql) && sql.includes('referral_raffle_entries'));
-check('badge at 3 shares', /total_shares >= 3/.test(sql));
-check('raffle at 5 shares OR 5 referred signups this month', /month_shares >= 5 or month_signups >= 5/.test(sql));
+// 2026-12-08 correction: only confirmed signups count; shares earn nothing.
+const evalFix = fix.slice(fix.indexOf('function public._referral_evaluate'), fix.indexOf('revoke all on function public._referral_evaluate'));
+check('badge at 3 referred signups', /total_signups >= 3/.test(evalFix));
+check('raffle at 5 referred signups in the month', /month_signups >= 5/.test(evalFix) && /_referral_period_start\(\)/.test(evalFix));
+check('shares never award anything', !/referral_shares/.test(evalFix) && !/_referral_evaluate/.test(fix.slice(fix.indexOf('function public.record_referral_share'), fix.indexOf('function public.referral_program_state'))));
+check('confirmed signup = referral within 30 days of the account', /r\.signed_up_at <= u\.created_at \+ interval '30 days'/.test(fix));
+check('share-only credit removed', /delete from public\.referral_raffle_entries/.test(fix) && /set spotd_original_at = null[\s\S]*?_referral_signups\(p\.id\) < 3/.test(fix));
+check('raffle entries can only qualify by signups', /check \(qualified_by = 'signups'\)/.test(fix));
+check('state reports signups as the metric', /'metric',\s*'signups'/.test(fix) && !/'shares'/.test(fix.slice(fix.indexOf('function public.referral_program_state'))));
 check('a new referral re-evaluates the REFERRER', sql.includes('_referral_evaluate(new.referrer_id)') && sql.includes('after insert on public.referrals'));
 check('double taps within 20s count once', sql.includes("interval '20 seconds'"));
 check('share RPC needs a signed-in user', /record_referral_share[\s\S]*?if uid is null then raise exception/.test(sql));
@@ -44,7 +51,9 @@ check('public profiles load the badge column', /fetchPublicProfile[\s\S]*?creato
 
 // ── Profile UI ──
 check('card lives on the profile page', app.includes('${_referralCardHTML()}') && app.includes('id="refTile"'));
-check('card shows code, shares, signups, badge + raffle progress', ['refTileCode', 'rpShares', 'refTileCount', 'rpBadgeCount', 'rpRaffleCount'].every(id => app.includes(`id="${id}"`)));
+check('card shows code, signups (all-time + month), badge + raffle progress', ['refTileCode', 'refTileCount', 'rpMonthCount', 'rpBadgeCount', 'rpRaffleCount'].every(id => app.includes(`id="${id}"`)));
+check('card counters never use shares', !/st\.shares/.test(app) && !app.includes('id="rpShares"'));
+check('card copy: signups count, sharing alone does not', app.includes("sharing on its own doesn't") && app.includes('to sign up with your code to earn the orange check'));
 check('card uses the name "Spotd Original"', (app.match(/Spotd Original/g) || []).length >= 4);
 check('badge rendered next to the name on both profiles', app.includes("typeof spotdOriginalBadge === 'function' ? spotdOriginalBadge(p) : ''"));
 check('badge IS the orange verified check (same mark as officialBadge)', (() => {

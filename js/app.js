@@ -6758,11 +6758,13 @@ async function renderFriendLeaderboard(metric) {
 // REFERRAL PROGRAM — Phase 8 (2026-12-08)
 // Profile-only. No automatic popups anywhere: the card, the nudge line and
 // the "Were you referred?" field render inside the profile page.
-//   Spotd Original — 3 shares → the orange verified check next to your name
-//   Monthly raffle — 5 shares OR 5 friends joining this month → one entry
+// Credit = CONFIRMED SIGNUPS only (corrected 2026-12-08). Sharing is how the
+// code/link travels, but a share earns nothing by itself.
+//   Spotd Original — 3 referred signups → the orange verified check
+//   Monthly raffle — 5 referred signups in a calendar month → one entry
 //                    for a $100 gift card to a Spotd venue
-// Counts and awards live server-side (referral_program_state /
-// record_referral_share RPCs, sql/referral-program-20261208.sql).
+// Counts and awards live server-side (referral_program_state RPC,
+// sql/referral-program-20261208.sql + referral-signups-correction-20261208.sql).
 // ════════════════════════════════════════════════════════
 const RP_BADGE_AT = 3, RP_RAFFLE_AT = 5;
 const RP_NUDGE_KEY = 'spotd-ref-nudge-dismissed';
@@ -6790,7 +6792,7 @@ function _referralCardHTML() {
         <h3 class="rp-title" id="rpTitle">Invite friends</h3>
         <span class="rp-status" id="rpStatus" hidden>${_rpCheckSVG(14)} Spotd Original</span>
       </div>
-      <p class="rp-sub">Share your code. Shares and friends who join count toward the perks below.</p>
+      <p class="rp-sub">Share your code or link. Each friend who signs up with it counts toward the perks below; sharing on its own doesn't.</p>
       <div class="rp-code-row">
         <div class="rp-code"><span class="rp-label">Your code</span><strong id="refTileCode">—</strong></div>
         <button type="button" class="rp-share" id="rpShareBtn" onclick="openReferralShareSheet()">
@@ -6799,14 +6801,14 @@ function _referralCardHTML() {
         </button>
       </div>
       <div class="rp-stats">
-        <div class="rp-stat"><b id="rpShares">–</b><span>shares</span></div>
         <div class="rp-stat"><b id="refTileCount">–</b><span>friends joined</span></div>
+        <div class="rp-stat"><b id="rpMonthCount">–</b><span id="rpMonthLabel">this month</span></div>
       </div>
       <div class="rp-tier" id="rpTierBadge">
         <span class="rp-tier-ic">${_rpCheckSVG(22)}</span>
         <div class="rp-tier-body">
           <div class="rp-tier-name">Spotd Original</div>
-          <div class="rp-tier-desc" id="rpBadgeDesc">Share ${RP_BADGE_AT} times to get the orange check next to your name.</div>
+          <div class="rp-tier-desc" id="rpBadgeDesc">Get ${RP_BADGE_AT} friends to sign up with your code to earn the orange check next to your name.</div>
           <div class="rp-bar" aria-hidden="true"><i id="rpBadgeBar"></i></div>
         </div>
         <span class="rp-tier-count" id="rpBadgeCount">–</span>
@@ -6815,7 +6817,7 @@ function _referralCardHTML() {
         <span class="rp-tier-ic rp-tier-ic--gift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg></span>
         <div class="rp-tier-body">
           <div class="rp-tier-name">Monthly raffle</div>
-          <div class="rp-tier-desc" id="rpRaffleDesc">Win a $100 gift card to a Spotd venue: share ${RP_RAFFLE_AT} times or get ${RP_RAFFLE_AT} friends to join this month.</div>
+          <div class="rp-tier-desc" id="rpRaffleDesc">Get ${RP_RAFFLE_AT} friends to sign up with your code this month to enter the draw for a $100 gift card to a Spotd venue.</div>
           <div class="rp-bar" aria-hidden="true"><i id="rpRaffleBar"></i></div>
         </div>
         <span class="rp-tier-count" id="rpRaffleCount">–</span>
@@ -6850,32 +6852,33 @@ function _rpPaint(st) {
   if (!$('refTile')) return;
   if (!st) { const e = $('rpError'); if (e) e.hidden = false; return; }
   $('rpError').hidden = true;
-  const shares = Number(st.shares) || 0, signups = Number(st.signups) || 0;
-  const sharesM = Number(st.shares_month) || 0, signupsM = Number(st.signups_month) || 0;
+  // Only confirmed signups count (2026-12-08 correction): shares earn nothing.
+  const signups = Number(st.signups) || 0, signupsM = Number(st.signups_month) || 0;
   const badgeAt = Number(st.badge_at) || RP_BADGE_AT, raffleAt = Number(st.raffle_at) || RP_RAFFLE_AT;
   const month = _rpMonthName(st.period);
+  const friends = n => `${n} friend${n === 1 ? '' : 's'}`;
   if (st.code) $('refTileCode').textContent = st.code;
-  $('rpShares').textContent = String(shares);
   $('refTileCount').textContent = String(signups);
+  $('rpMonthCount').textContent = String(signupsM);
+  $('rpMonthLabel').textContent = `in ${month}`;
 
   const original = !!st.spotd_original_at;
   $('rpStatus').hidden = !original;
   $('rpTierBadge').classList.toggle('is-done', original);
-  $('rpBadgeBar').style.transform = `scaleX(${original ? 1 : Math.min(shares, badgeAt) / badgeAt})`;
-  $('rpBadgeCount').textContent = original ? 'Earned' : `${Math.min(shares, badgeAt)}/${badgeAt}`;
-  const left = Math.max(badgeAt - shares, 0);
+  $('rpBadgeBar').style.transform = `scaleX(${original ? 1 : Math.min(signups, badgeAt) / badgeAt})`;
+  $('rpBadgeCount').textContent = original ? 'Earned' : `${Math.min(signups, badgeAt)}/${badgeAt}`;
+  const left = Math.max(badgeAt - signups, 0);
   $('rpBadgeDesc').textContent = original
     ? "You're a Spotd Original. The orange check shows next to your name."
-    : `Share ${left} more time${left === 1 ? '' : 's'} to get the orange check next to your name.`;
+    : `${left === badgeAt ? `Get ${friends(badgeAt)}` : `${friends(left)} more`} to sign up with your code to earn the orange check next to your name.`;
 
   const entered = !!st.raffle_entered;
-  const best = Math.max(sharesM, signupsM);
   $('rpTierRaffle').classList.toggle('is-done', entered);
-  $('rpRaffleBar').style.transform = `scaleX(${entered ? 1 : Math.min(best, raffleAt) / raffleAt})`;
-  $('rpRaffleCount').textContent = entered ? 'Entered' : `${Math.min(best, raffleAt)}/${raffleAt}`;
+  $('rpRaffleBar').style.transform = `scaleX(${entered ? 1 : Math.min(signupsM, raffleAt) / raffleAt})`;
+  $('rpRaffleCount').textContent = entered ? 'Entered' : `${Math.min(signupsM, raffleAt)}/${raffleAt}`;
   $('rpRaffleDesc').textContent = entered
-    ? `You're in the ${month} raffle for a $100 gift card to a Spotd venue.`
-    : `Win a $100 gift card to a Spotd venue: share ${raffleAt} times or get ${raffleAt} friends to join in ${month}. So far: ${sharesM} share${sharesM === 1 ? '' : 's'}, ${signupsM} friend${signupsM === 1 ? '' : 's'}.`;
+    ? `You're in the ${month} draw for a $100 gift card to a Spotd venue.`
+    : `Get ${friends(raffleAt)} to sign up with your code in ${month} to enter the draw for a $100 gift card to a Spotd venue.`;
 
   const referred = !!st.has_referrer;
   $('rpReferred').hidden = referred;
@@ -6904,8 +6907,8 @@ async function renderReferralTile() {
   }
 }
 
-// Called after a counted share: repaint and, the first time the badge is
-// earned, put the orange check next to the name in the open profile.
+// Repaint from fresh state and, the first time the badge is earned (3
+// referred signups), put the orange check next to the name in the open profile.
 function _rpApplyState(st) {
   if (!st) return;
   const wasOriginal = !!(_rpState && _rpState.spotd_original_at);
@@ -6919,7 +6922,7 @@ function _rpApplyState(st) {
       name.insertAdjacentHTML('beforeend', spotdOriginalBadge({ spotd_original_at: st.spotd_original_at }));
       name.querySelector('.spotd-original-badge')?.classList.add('spotd-original-badge--new');
     }
-    track('spotd_original_earned', { shares: Number(st.shares) || 0 });
+    track('spotd_original_earned', { signups: Number(st.signups) || 0 });
     showToast("You're a Spotd Original");
   }
   if (st.raffle_entered && !wasEntered) {
@@ -7813,8 +7816,9 @@ async function submitComposer() {
 
 // One-tap share of the referral code. The message carries BOTH the link
 // (?ref=CODE, captured on landing and credited at signup) and the code in the
-// text, for people who type it in. Only a completed share is counted: a
-// cancelled share sheet counts nothing and copies nothing.
+// text, for people who type it in. Shares are logged (analytics only — they
+// earn nothing; only signups count). A cancelled share sheet logs nothing
+// and copies nothing.
 function referralShareText(code) {
   const link = `https://www.spotd.biz/?ref=${encodeURIComponent(code)}`;
   return {

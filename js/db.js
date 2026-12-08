@@ -2801,10 +2801,11 @@ function _referralClient() {
     : db;
 }
 
-// Program state for the profile card: { code, shares, shares_month, signups,
-// signups_month, has_referrer, spotd_original_at, period, raffle_entered,
-// badge_at, raffle_at }. Counts come from the DB (referral_shares, referrals);
-// awards (Spotd Original, monthly raffle) are made server-side. null on failure.
+// Program state for the profile card: { code, signups, signups_month,
+// has_referrer, spotd_original_at, period, raffle_entered, metric:'signups',
+// badge_at, raffle_at }. Only confirmed referred signups count (corrected
+// 2026-12-08); awards (Spotd Original at 3, monthly raffle at 5 in a month)
+// are made server-side. null on failure.
 async function fetchReferralProgramState() {
   if (!currentUser) return null;
   try {
@@ -2814,7 +2815,8 @@ async function fetchReferralProgramState() {
   } catch(e) { return null; }
 }
 
-// Count one completed share server-side. Returns the new program state.
+// Log one completed share server-side (analytics only: shares earn nothing).
+// Returns the program state.
 async function recordReferralShare(method, code) {
   if (!currentUser) return null;
   try {
