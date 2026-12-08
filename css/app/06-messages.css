@@ -71,10 +71,10 @@
   color: var(--muted);
   cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  transition: transform .15s;
+  transition: transform .15s, scale var(--motion-fast) var(--ease-out);
   box-shadow: var(--shadow);
 }
-.dm-back-btn:active { transform: scale(.88); }
+.dm-back-btn:active { scale: .98; }
 .dm-new-btn {
   width: 36px; height: 36px;
   background: var(--card);
@@ -83,10 +83,10 @@
   color: var(--muted);
   cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  transition: transform .15s;
+  transition: transform .15s, scale var(--motion-fast) var(--ease-out);
   box-shadow: var(--shadow);
 }
-.dm-new-btn:active { transform: scale(.88); }
+.dm-new-btn:active { scale: .98; }
 
 /* ── Screens ── */
 .dm-screen { flex:1; min-height:0; }
@@ -362,7 +362,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: transform .15s cubic-bezier(.34,1.56,.64,1), box-shadow .15s;
+  transition: transform .15s cubic-bezier(.34,1.56,.64,1), box-shadow .15s, scale var(--motion-fast) var(--ease-out);
   font-size: 0;
   box-shadow: var(--clay-md);
 }
@@ -374,7 +374,7 @@
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='22' y1='2' x2='11' y2='13'/%3E%3Cpolygon points='22 2 15 22 11 13 2 9 22 2'/%3E%3C/svg%3E") center/contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='22' y1='2' x2='11' y2='13'/%3E%3Cpolygon points='22 2 15 22 11 13 2 9 22 2'/%3E%3C/svg%3E") center/contain no-repeat;
 }
-.dm-send-btn:active { transform: scale(.85); box-shadow: 0 1px 6px rgba(255,107,74,0.2); }
+.dm-send-btn:active { scale: .98; box-shadow: 0 1px 6px rgba(255,107,74,0.2); }
 /* Text-style send button for picker footer */
 .dm-send-btn--text {
   width: auto; height: auto;
@@ -505,9 +505,9 @@
   font-weight: 700;
   font-family: 'DM Sans', sans-serif;
   cursor: pointer;
-  transition: transform .1s;
+  transition: transform .1s, scale var(--motion-fast) var(--ease-out);
 }
-.dm-invite-btn:active { transform: scale(.96); }
+.dm-invite-btn:active { scale: .98; }
 .dm-invite-btn svg { stroke: #fff; flex-shrink: 0; }
 
 /* ── Venue share card ── */
@@ -523,7 +523,7 @@
   transition: all .15s;
   max-width: 280px;
 }
-.dm-venue-card:active { transform: scale(.97); }
+.dm-venue-card:active { scale: .98; }
 .dm-venue-icon { font-size: 20px; flex-shrink: 0; }
 .dm-venue-info { flex: 1; min-width: 0; }
 .dm-venue-name {
@@ -610,10 +610,10 @@
   border: 2.5px solid rgba(255,255,255,0.4);
   cursor: pointer; font-size: 14px; font-weight: 800; color: white;
   display: flex; align-items: center; justify-content: center;
-  transition: transform .15s, box-shadow .15s;
+  transition: transform .15s, box-shadow .15s, scale var(--motion-fast) var(--ease-out);
   box-shadow: 0 2px 8px rgba(0,0,0,0.15);
 }
-.banner-color-swatch:active { transform: scale(0.9); }
+.banner-color-swatch:active { scale: .98; }
 
 /* ── SMS consent checkbox ── */
 .consent-row {

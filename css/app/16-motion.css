@@ -1,0 +1,109 @@
+/* ═══ 16 · MOTION & PRESS (2026-12-08 motion pass) ═══════════════════════
+   Loaded LAST. One press, one set of view transitions, all on the tokens in
+   tokens.css (--motion-fast/--motion/--motion-slow, --ease-out/--ease-in,
+   --dur-sheet/--dur-exit). Rules: transform/opacity (and the `scale`
+   property) only; exits faster than entrances; reduced-motion respected.
+
+   PRESS — every tappable card/button shrinks to .98 while pressed, using
+   the individual `scale` property so it composes with any positioning
+   transform instead of replacing it. Area files' own :active rules were
+   normalised to the same `scale: .98`, and their transitions gained
+   `scale var(--motion-fast) var(--ease-out)`. The :where() list below has
+   zero specificity, so it only fills in for elements with no press of their
+   own. Exception by owner request (2026-06-13): full-bleed social feed
+   posts (.sf-hero/.sf-wide/.sf-editorial) never press down — tap glimmer only. */
+:where(button, [role="button"], a.btn-primary, .card-hero, .card-std, .pf-row, .pf-lb-row,
+  .people-row, .feed-row, .dm-thread-main, .city-card, .pf-tagged-tile, .ckw-row,
+  .cp-row, .cp-pick-row, .cp-tag-row, .hood-pill, .pill, .notif-row, .mh-deal) {
+  transition: scale var(--motion-fast) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+:where(button, [role="button"], a.btn-primary, .card-hero, .card-std, .pf-row, .pf-lb-row,
+  .people-row, .feed-row, .dm-thread-main, .city-card, .pf-tagged-tile, .ckw-row,
+  .cp-row, .cp-pick-row, .cp-tag-row, .hood-pill, .pill, .notif-row, .mh-deal):not(:disabled):active {
+  scale: .98;
+}
+.sf-hero:active, .sf-wide:active, .sf-editorial:active { scale: none; }
+
+/* SHEETS — every overlay that holds a .sheet slides up on the shared
+   pattern (the overlay never fades or blurs; a ::before scrim fades and the
+   sheet slides on translate3d). Previously only .ovl-slide overlays did;
+   the rest faded the whole overlay with a scale "pop". #modalOverlay keeps
+   its own (identical) item-3 rules. */
+.overlay:has(> .sheet):not(#modalOverlay) {
+  background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none;
+  opacity: 1; will-change: auto; transition: visibility 0s var(--dur-exit);
+}
+.overlay.open:has(> .sheet):not(#modalOverlay) { opacity: 1; transition: visibility 0s 0s; }
+.overlay:has(> .sheet):not(#modalOverlay)::before {
+  content: ''; position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-standard);
+}
+.overlay.open:has(> .sheet):not(#modalOverlay)::before {
+  opacity: 1; transition: opacity var(--dur-sheet) var(--ease-standard);
+}
+.overlay:has(> .sheet):not(#modalOverlay) > .sheet {
+  z-index: 1; transform: translate3d(0,100%,0);
+  transition: transform var(--dur-exit) var(--ease-in);
+}
+.overlay.open:has(> .sheet):not(#modalOverlay) > .sheet {
+  transform: translate3d(0,0,0);
+  transition: transform var(--dur-sheet) var(--ease-out);
+}
+
+/* PROFILE PAGE — rises into place instead of a 150ms opacity cut. */
+.profile-page {
+  transform: translate3d(0,24px,0);
+  transition: opacity var(--motion) var(--ease-in), transform var(--motion) var(--ease-in), visibility 0s var(--motion);
+}
+.profile-page--open {
+  transform: none;
+  transition: opacity var(--motion-slow) var(--ease-out), transform var(--motion-slow) var(--ease-out), visibility 0s 0s;
+}
+
+/* SUB-PAGES (public profiles, find people, followers, activity) — slide in
+   from the right on --motion-slow, out on the faster --motion. */
+.sub-page { transition: transform var(--motion) var(--ease-in); }
+.sub-page--open { transition: transform var(--motion-slow) var(--ease-out); }
+
+/* MESSAGES — the tab rises in/out (was an instant visibility cut); a thread
+   slides in from the right; going back slides the inbox in from the left;
+   the picker rises. */
+.dm-tab {
+  opacity: 0; transform: translate3d(0,16px,0);
+  transition: opacity var(--motion) var(--ease-in), transform var(--motion) var(--ease-in), visibility 0s var(--motion);
+}
+.dm-tab.tab-open {
+  opacity: 1; transform: none;
+  transition: opacity var(--motion-slow) var(--ease-out), transform var(--motion-slow) var(--ease-out), visibility 0s 0s;
+}
+@keyframes dmThreadIn { from { opacity: 0; transform: translate3d(28px,0,0); } to { opacity: 1; transform: none; } }
+@keyframes dmInboxBack { from { opacity: 0; transform: translate3d(-20px,0,0); } to { opacity: 1; transform: none; } }
+@keyframes dmPickerIn { from { opacity: 0; transform: translate3d(0,16px,0); } to { opacity: 1; transform: none; } }
+#dmScreenConvo { animation: dmThreadIn var(--motion-slow) var(--ease-out); }
+#dmScreenPicker { animation: dmPickerIn var(--motion-slow) var(--ease-out); }
+#dmScreenInbox { animation: dmScreenFade var(--motion) var(--ease-out); }
+.dm-tab[data-dm-from="convo"] #dmScreenInbox,
+.dm-tab[data-dm-from="picker"] #dmScreenInbox { animation: dmInboxBack var(--motion) var(--ease-out); }
+/* Send: your bubble lifts into place from the compose bar. */
+@keyframes dmSendIn {
+  from { opacity: 0; transform: translate3d(0,14px,0) scale(.94); }
+  to   { opacity: 1; transform: none; }
+}
+.dm-msg--sending { animation: dmSendIn var(--motion) var(--ease-out); transform-origin: 100% 100%; }
+.dm-msg--sending .dm-bubble { transition: opacity var(--motion) var(--ease-out); }
+.dm-msg--pending .dm-bubble { opacity: .7; }
+
+@media (prefers-reduced-motion: reduce) {
+  *:active { scale: none !important; }
+  .overlay:has(> .sheet):not(#modalOverlay) > .sheet,
+  .overlay.open:has(> .sheet):not(#modalOverlay) > .sheet {
+    transform: none; transition: opacity var(--dur-fast) linear;
+  }
+  .overlay:has(> .sheet):not(#modalOverlay) > .sheet { opacity: 0; }
+  .overlay.open:has(> .sheet):not(#modalOverlay) > .sheet { opacity: 1; }
+  .profile-page, .profile-page--open, .dm-tab, .dm-tab.tab-open { transform: none; }
+  #dmScreenConvo, #dmScreenPicker, #dmScreenInbox, .dm-msg--sending,
+  .dm-tab[data-dm-from] #dmScreenInbox { animation: none; }
+  .sub-page, .sub-page--open { transition-duration: 1ms; }
+}

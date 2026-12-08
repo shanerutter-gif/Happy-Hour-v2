@@ -30,7 +30,7 @@
   background: var(--cp-glass, var(--bg2)); border: 1px solid var(--cp-glass-brd, transparent);
   color: var(--muted); box-shadow: none; line-height: 1;
 }
-.sheet-close--auto:active { transform: scale(.9); }
+.sheet-close--auto:active { scale: .98; }
 /* Venue sheet: ✕ floats over the hero photo (top-right); the ★ shifts left. */
 #venueSheet .sheet-close--auto { background: rgba(255,255,255,.9); color: #2A1F14; border: none; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 #venueSheet .modal-hero-fav { right: 60px; }
@@ -88,9 +88,9 @@
   display: inline-flex; align-items: center; gap: 5px; border: none; background: none; cursor: pointer;
   min-height: 44px; /* List/Map toggle measured 30px tall live (2026-10-15) — below the 44px HIG floor */
   padding: 7px 11px; border-radius: 11px; font-family: 'DM Sans', sans-serif; font-weight: 700; font-size: 12.5px; color: var(--muted);
-  transition: background .15s, color .15s, transform .15s var(--ease-bounce);
+  transition: background .15s, color .15s, transform .15s var(--ease-bounce), scale var(--motion-fast) var(--ease-out);
 }
-.vs-btn:active { transform: scale(.95); }
+.vs-btn:active { scale: .98; }
 .view-seg:not(.map-active) .vs-list, .view-seg.map-active .vs-map { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgba(42,31,20,.12); }
 .view-seg.map-active .vs-map { color: #FF6B4A; }
 .view-seg.vt-pop { animation: none; }
@@ -101,7 +101,7 @@
    that view, so dim and disable them rather than imply the selected sort applies. */
 #sortFilters.sort-disabled { opacity: .45; pointer-events: none; }
 .feed-more-btn { grid-column: 1 / -1; display: block; width: calc(100% - 40px); margin: 18px auto 8px; min-height: 44px; padding: 12px 20px; border: 1.5px solid var(--border2); border-radius: 999px; background: var(--card); color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; }
-.feed-more-btn:active { transform: scale(.98); }
+.feed-more-btn:active { scale: .98; }
 .feed-footer { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 16px 34px; }
 .feed-footer-txt { font-size: 13px; color: var(--muted); }
 
@@ -113,9 +113,9 @@
   width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--cp-glass-brd);
   background: var(--card); color: var(--ink); box-shadow: 0 6px 18px rgba(42,31,20,.18);
   display: flex; align-items: center; justify-content: center; cursor: pointer;
-  transition: transform .16s var(--ease-bounce);
+  transition: transform .16s var(--ease-bounce), scale var(--motion-fast) var(--ease-out);
 }
-.map-locate-fab:active { transform: scale(.92); }
+.map-locate-fab:active { scale: .98; }
 .map-locate-fab.locating svg { animation: spin 1s linear infinite; } /* keyframes defined earlier in this file */
 @media (min-width: 1200px) { .map-locate-fab { bottom: 24px; } }
 
@@ -254,7 +254,7 @@ img.np-stop-photo { object-fit: cover; display: block; }
 .bottom-nav-btn.active .bn-avatar { box-shadow: 0 0 0 2px var(--coral); }
 /* In-bar Post tab: coral gradient disc in the icon slot. */
 .bottom-nav-post:hover { filter: none; }
-.bottom-nav-post:active { transform: scale(0.92); box-shadow: none; }
+.bottom-nav-post:active { scale: .98; box-shadow: none; }
 .bn-post-ic {
   width: 24px; height: 24px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
@@ -304,7 +304,7 @@ img.np-stop-photo { object-fit: cover; display: block; }
 .wt-dot{width:7px;height:7px;border-radius:99px;background:var(--border2,rgba(42,31,20,.15));transition:width .3s,background .3s}
 .wt-dot.on{width:22px;background:var(--coral)}
 .wt-next{min-height:48px;padding:0 26px;border:0;border-radius:var(--r-pill,999px);background:linear-gradient(135deg,var(--coral),var(--amber));color:#fff;font:700 15px 'DM Sans',sans-serif;cursor:pointer;box-shadow:0 8px 22px rgba(255,107,74,.3)}
-.wt-next:active{transform:scale(.96)}
+.wt-next:active{scale: .98}
 .wt-example{position:absolute;top:-10px;left:12px;z-index:3;font:500 10px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase;background:var(--ink);color:var(--bg);padding:3px 8px;border-radius:99px}
 
 /* slide 1: real venue card */
@@ -410,7 +410,7 @@ img.np-stop-photo { object-fit: cover; display: block; }
   background: linear-gradient(135deg, var(--coral), var(--amber)); color: #fff;
   box-shadow: 0 4px 14px rgba(255,107,74,0.35), inset 0 1px 0 rgba(255,255,255,0.25);
 }
-.ck-post:not(:disabled):active { transform: scale(.94); }
+.ck-post:not(:disabled):active { scale: .98; }
 .ck-post:disabled { opacity: .7; }
 
 .ck-scroll { padding: 16px 16px max(40px, calc(env(safe-area-inset-bottom, 0px) + 32px)); }
@@ -471,9 +471,9 @@ img.np-stop-photo { object-fit: cover; display: block; }
   display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px;
   border-radius: 16px; border: 1.5px dashed var(--cp-glass-brd); cursor: pointer;
   position: relative; overflow: hidden;
-  transition: transform .18s var(--ease-bounce), background .15s ease, border-color .15s ease;
+  transition: transform .18s var(--ease-bounce), background .15s ease, border-color .15s ease, scale var(--motion-fast) var(--ease-out);
 }
-.ck-photo-pick:active { transform: scale(.985); background: rgba(255,107,74,.06); border-color: rgba(255,107,74,.4); }
+.ck-photo-pick:active { scale: .98; background: rgba(255,107,74,.06); border-color: rgba(255,107,74,.4); }
 .ck-photo-pick[hidden], .ck-preview[hidden] { display: none; }
 .ck-photo-ic {
   width: 42px; height: 42px; border-radius: 13px; flex: 0 0 auto; color: #fff;
@@ -498,7 +498,7 @@ img.np-stop-photo { object-fit: cover; display: block; }
   background: rgba(20,15,8,0.6); color: #fff; font-size: 13px; font-weight: 700;
 }
 .ck-preview-btn--x { width: 44px; padding: 0; justify-content: center; }
-.ck-preview-btn:active { transform: scale(.92); }
+.ck-preview-btn:active { scale: .98; }
 
 /* Who's with you — horizontal avatar strip */
 .ck-label {

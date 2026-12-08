@@ -42,10 +42,10 @@
     background: var(--coral); color: #fff; border: none; cursor: pointer;
     font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700;
     padding: 9px 18px; border-radius: 12px; margin: 0 4px;
-    box-shadow: var(--clay-sm); transition: filter .15s, transform .12s;
+    box-shadow: var(--clay-sm); transition: filter .15s, transform .12s, scale var(--motion-fast) var(--ease-out);
   }
   .desktop-nav-post:hover { filter: brightness(1.04); }
-  .desktop-nav-post:active { transform: scale(.96); }
+  .desktop-nav-post:active { scale: .98; }
 
   /* ── Hide the floating mobile pill nav on desktop ── */
   .bottom-nav { display: none !important; }

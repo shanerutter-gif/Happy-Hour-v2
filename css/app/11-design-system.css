@@ -74,7 +74,7 @@ h2,
 .ref-tile {
   transition: transform var(--motion-fast) var(--ease-spring),
               box-shadow var(--motion-fast) var(--ease-soft),
-              border-color var(--motion-fast) var(--ease-soft);
+              border-color var(--motion-fast) var(--ease-soft), scale var(--motion-fast) var(--ease-out);
 }
 .card:active,
 .card-hero:active,
@@ -84,7 +84,7 @@ h2,
 .pf-row:active,
 .pf-lb-row:active,
 .stry-tile:active {
-  transform: scale(0.985);
+  scale: .98;
 }
 
 /* ── Heart pop animation ──
@@ -309,10 +309,10 @@ h2,
   background: var(--bg2, #FAF7F2);
   color: var(--text, #1A1208);
   cursor: pointer;
-  transition: transform .12s, background .15s;
+  transition: transform .12s, background .15s, scale var(--motion-fast) var(--ease-out);
 }
 .post-result-btn:hover { background: var(--card, #fff); }
-.post-result-btn:active { transform: scale(.97); }
+.post-result-btn:active { scale: .98; }
 .post-result-btn--primary {
   background: var(--coral, #FF6B4A);
   color: #fff;
@@ -377,11 +377,11 @@ h2,
   background: var(--bg2, #FAF7F2);
   color: var(--text, #1A1208);
   cursor: pointer;
-  transition: transform .12s, background .15s;
+  transition: transform .12s, background .15s, scale var(--motion-fast) var(--ease-out);
   min-height: 44px; /* iOS tap target */
 }
 .confirm-modal-btn:hover { background: var(--card, #fff); }
-.confirm-modal-btn:active { transform: scale(.97); }
+.confirm-modal-btn:active { scale: .98; }
 .confirm-modal-btn--primary {
   background: var(--coral, #FF6B4A);
   color: #fff;
