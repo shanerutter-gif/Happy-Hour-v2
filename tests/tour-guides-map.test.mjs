@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { appCss } from './_app-css.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = (p) => readFileSync(join(ROOT, p), 'utf-8');
@@ -25,7 +26,7 @@ function check(name, cond, detail) {
 const tooltips = src('js/tooltips.js');
 const app = src('js/app.js');
 const indexHtml = src('index.html');
-const css = src('css/style.css');
+const css = appCss();
 
 // ═══════════════════════════════════════════════════════════════
 // 1. Map cluster tap = decluster-on-tap, no bottom sheet

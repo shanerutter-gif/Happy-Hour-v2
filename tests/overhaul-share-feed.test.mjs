@@ -6,10 +6,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
+import { appCss } from './_app-css.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = p => readFileSync(join(ROOT, p), 'utf8');
-const app = read('js/app.js'), css = read('css/style.css'), html = read('index.html'), dataLayer = read(['js', 'db.js'].join('/'));
+const app = read('js/app.js'), css = appCss(), html = read('index.html'), dataLayer = read(['js', 'db.js'].join('/'));
 let passed = 0, failed = 0; const failures = [];
 function check(n, c) { if (c) passed++; else { failed++; failures.push(n); } }
 function fnText(name) {

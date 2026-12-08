@@ -23,10 +23,11 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { appCss } from './_app-css.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const appSrc = readFileSync(join(ROOT, 'js/app.js'), 'utf8');
-const cssSrc = readFileSync(join(ROOT, 'css/style.css'), 'utf8');
+const cssSrc = appCss();
 
 let passed = 0, failed = 0;
 const failures = [];

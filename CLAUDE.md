@@ -440,7 +440,7 @@ Copying from a mainline file? Use the bare convention.
   branch native-only behaviors. Don't use `confirm()` — iOS WKWebView swallows it (PR #163).
 - **Coral primary:** `#FF6B4A`. **Background: warm cream `#F7F1EA`** (light theme `--bg`; `#F5EFE6` is the legacy hardcoded cream value). Dark theme bg `#0E0B09`. (A 2026-06-12 cool-white experiment `#F6F7F9` was shipped then **reverted** at Shane's request — see Recent decisions; revisit later.)
 - **Desktop layout:** mobile-first, with TWO desktop breakpoints, both in
-  self-contained blocks at the END of `css/style.css`:
+  self-contained blocks, now in `css/app/12-desktop.css`:
   - `@media (min-width:1024px)` — centres `.app-page` in a 1040px frame, shows
     the `.desktop-nav` (top nav, hidden below 1024px), hides the mobile
     `.bottom-nav`, and turns the feed into a 2-column grid via
@@ -461,6 +461,20 @@ Copying from a mainline file? Use the bare convention.
     `appPage.style.display=''` (not `'block'`) so the flex-column CSS isn't
     overridden by an inline style.
   Keep desktop overrides in those two blocks.
+- **CSS layout (2026-12-08 design-system pass):** `css/style.css` is now only an
+  `@import` MANIFEST, kept for the SEO/blog/SSR pages that link it. The styles
+  live in `css/tokens.css` (every colour/radius/spacing/motion custom property;
+  radii `--r-sm 10 / --r-md 14 / --r-lg 20 (= --r-card) / --r-pill`,
+  `--space-1..8` = 4/8/12/16/20/24/32/40, `--motion-fast 150 / --motion 220 /
+  --motion-slow 320`, sheet tokens `--dur-*`/`--ease-*`). The area files are
+  `css/app/01-base … 15-overhaul.css`, split by contiguous line ranges of the
+  old file, so cascade order = file order. `index.html` links tokens + the 15
+  parts directly, with no @import round trip. **New CSS goes at the end of the
+  matching area file (or `15-overhaul.css`). New tokens go only in
+  `tokens.css`. A new part file must be added to BOTH the manifest and
+  `index.html`, in order, with one shared `?v=`.** Tests read the app CSS via
+  `tests/_app-css.mjs` (`appCss()`); `tests/design-system.test.mjs` guards
+  this.
 
 ### File naming
 - **Kebab-case** for everything: `admin-enrich-venues.js`, `loops-event.js`, `business-landing.html`.
@@ -620,7 +634,7 @@ Weekend-events posts (time-sensitive, short shelf life): font fix + Article sche
 
 - 2026-11-07 · **More admin consolidation (not done).** (1) Users → Activity still has a **Site Traffic** mode that overlaps Analytics → Traffic; its unique part is **Visitor Journeys** (`ae_recent_journeys`/`ae_journey`). Move Journeys into the Traffic tab (or add a Journeys tab), then drop the Site Traffic mode from Activity; the 👁 Venues impressions mode could move next to Top Venues. (2) Review Queue (Requests / Claims / Listing Reviews) could become one hub with per-tab counters. (3) A "Content" hub for Site Copy / Blog Manager / Content Calendar / Email Builder / Asset Generator. (4) Dashboard + Project Board are both "what needs doing" — consider surfacing board due-soon on the dashboard only.
 
-- 2026-12-08 · **Design overhaul — the 10-item list (owner-approved, shipping in order).** ✅ 1) deal-first venue cards (deal headline, name second, Live now / Starts 4pm / Tonight chips from data only). ✅ 2) time-aware "Tonight" home replacing the flat Discover grid (Live now / Starting soon / Tonight's events / Near you / Saved; people rows real counts only). ✅ 3) venue sheet restructured around "is it worth going now?" (HH countdown, today's deals, real people layer, one Check-in + one Directions; hours/amenities/reviews/photos below) + slide-up sheet motion and motion tokens. 4) finish the glass design system — a tokens file, radii cut to 10/14/20/pill, split the ~400KB `style.css` per area, delete dead styles (its own later pass). ✅ 5) `--muted` 0.45→0.62 + keyboard/screen-reader accessible venue cards. ✅ 6) simplify the Share feed; the + button starts from a check-in. 7) ~~onboarding social-proof numbers~~ **CANCELLED by the owner — do NOT change onboarding; its social-proof numbers stay exactly as they are.** ✅ 8) a real marketing homepage at spotd.biz instead of dropping visitors into the app shell. ✅ 9) SEO pages restyled to look like the app WITHOUT changing SEO structure or URLs. ✅ 10) business landing + portal aligned, with a "your listing was seen N times" panel to sell Pro (needs an owner-scoped impressions RPC — see the 2026-11-07 business-portal impressions idea). Standing constraints for all items: no SEO structure/URL changes, no onboarding changes, no Supabase schema changes, tests green, ship via PR + merge, verify live, no invented numbers; motion per the 2026-12-08 motion-tokens decision (slide-up sheets, transform/opacity only) for any modal or sheet touched.
+- 2026-12-08 · **Design overhaul — the 10-item list (owner-approved, shipping in order).** ✅ 1) deal-first venue cards (deal headline, name second, Live now / Starts 4pm / Tonight chips from data only). ✅ 2) time-aware "Tonight" home replacing the flat Discover grid (Live now / Starting soon / Tonight's events / Near you / Saved; people rows real counts only). ✅ 3) venue sheet restructured around "is it worth going now?" (HH countdown, today's deals, real people layer, one Check-in + one Directions; hours/amenities/reviews/photos below) + slide-up sheet motion and motion tokens. ✅ 4) finish the glass design system — a tokens file, radii cut to 10/14/20/pill, split the ~400KB `style.css` per area, delete dead styles (its own later pass). ✅ 5) `--muted` 0.45→0.62 + keyboard/screen-reader accessible venue cards. ✅ 6) simplify the Share feed; the + button starts from a check-in. 7) ~~onboarding social-proof numbers~~ **CANCELLED by the owner — do NOT change onboarding; its social-proof numbers stay exactly as they are.** ✅ 8) a real marketing homepage at spotd.biz instead of dropping visitors into the app shell. ✅ 9) SEO pages restyled to look like the app WITHOUT changing SEO structure or URLs. ✅ 10) business landing + portal aligned, with a "your listing was seen N times" panel to sell Pro (needs an owner-scoped impressions RPC — see the 2026-11-07 business-portal impressions idea). Standing constraints for all items: no SEO structure/URL changes, no onboarding changes, no Supabase schema changes, tests green, ship via PR + merge, verify live, no invented numbers; motion per the 2026-12-08 motion-tokens decision (slide-up sheets, transform/opacity only) for any modal or sheet touched.
 
 Append-only. Any unimplemented idea surfaced in conversation goes here so
 future sessions can see what's been considered but not shipped. When an idea
@@ -651,6 +665,13 @@ ships, move it to "Recent decisions" with the PR or commit.
 ## Recent decisions
 
 Append-only architectural / vendor decisions. One line per entry.
+
+- 2026-12-08 · **Design overhaul item 4 / Phase 1 — design-system pass (refactor, no visual change).**
+  - **Tokens:** all token-only `:root`/`[data-theme]` blocks moved into `css/tokens.css` in their original order, plus new radius and spacing scales.
+  - **Split:** the ~432KB `style.css` is now 15 area files under `css/app/`, with `style.css` kept as an @import manifest (see Frontend conventions).
+  - **Dead styles deleted** (179 rules / 224 selectors): old feed skeletons `.skel-hero/compact/std/wrap/row`, old `.filter-panel`/`.fp-*`/`.filter-select`/`.fg-label`, old `.checkin-sheet*`/`.checkin-foot`/`.checkin-celebrate*`/`.tag-friend-chip*`, `.card-compact*`, `.sf-compact*`, old composer `.cp-opt*`/`.cp-tabs`/`.cp-type-tab`/`.cp-venue-*`/`.cp-tagsheet*`, `.sf-nudge*`, `.btf-feed*`, `.photo-submit/skip-btn`/`.photo-upload-area`, `.sf-fullscreen-btn`. Their classes only survive in uncalled JS (`compactCardHTML`, the 'compact' branch of `renderSocialItem`, the `openTagFriends` chain).
+  - **Visual check:** a headless computed-style diff (old vs new sheet, every element plus ::before/::after, 390/1280/1440px, light and dark, app screens and the blog/about pages) showed no differences beyond the new custom properties.
+  - **Not cleaned:** the minified `css/uplevel.css` still carries dead `.skel-*` rules.
 
 - 2026-12-08 · **Asset Generator: new "Event Promo — Big Type" template (`admin.html`, type value `event-big`).** Same look as Event Promo — full-bleed photo, dark scrim, coral all-caps kicker pill (the Date badge field), heavy white headline (Headline Size select), amber venue line, coral Spotd wordmark bottom-right (forced coral on every theme for this template) — but the Details/facts line renders at **54px bold white by default**, max 2 lines (`-webkit-line-clamp` + a `max-height:2.3em` fallback for html2canvas). A new **Details Size** select (`#ag-facts-size`: Large 48px / XL 54px, default XL) shows only for this template; render clamps any value to 46–56px. Bottom padding is 152px (logo 52 + 64 + 36 gap), so the facts block can never reach the wordmark (measured gap 29px to the logo box in headless Chromium, 1 and 2 line cases). It reuses the Event Promo inputs and the same uploaded background (`_agImgData['event']`). Existing templates untouched (`AG_ALL_FIELDS` is now de-duped, which changes no behaviour). Guard: `tests/asset-event-big-type.test.mjs` (26 checks).
 

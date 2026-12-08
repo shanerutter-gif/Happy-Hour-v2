@@ -1,0 +1,201 @@
+/* Spotd app styles — 03-social-basics.css
+   Streaks, deal alerts, tagged pills, photo check-ins.
+   Loaded in numeric order after css/tokens.css (see css/style.css). Order matters:
+   later files override earlier ones, so append new rules to the area they belong to
+   only if that keeps the cascade the same; otherwise add them to the last file. */
+
+/* ══════════════════════════════════════════════
+   WAVE 2: Streaks · Deal Alerts · Tag a Friend
+   ══════════════════════════════════════════════ */
+
+/* ── STREAK STAT ── */
+.streak-stat span { color: var(--teal); }
+.streak-banner {
+  position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+  background: var(--text); color: #fff;
+  border-radius: 40px; padding: 12px 22px;
+  font-size: 14px; font-weight: 700; font-family: "DM Sans", sans-serif;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+  z-index: 8000; white-space: nowrap;
+  animation: streakPop .4s cubic-bezier(.32,1.3,.6,1);
+  pointer-events: none;
+}
+@keyframes streakPop {
+  from { opacity:0; transform:translateX(-50%) scale(.7); }
+  to   { opacity:1; transform:translateX(-50%) scale(1); }
+}
+
+/* ── VENUE FOLLOW (deal alert) BUTTON ── */
+.venue-follow-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: transparent; border: 1.5px solid var(--border2);
+  color: var(--muted); border-radius: 8px;
+  padding: 8px 14px; font-size: 13px; font-weight: 600;
+  font-family: "DM Sans", sans-serif; cursor: pointer;
+  transition: all .18s; white-space: nowrap;
+}
+.venue-follow-btn.following {
+  background: rgba(255,107,74,0.08);
+  border-color: rgba(255,107,74,0.35);
+  color: var(--teal);
+}
+.venue-follow-btn:active { transform: scale(.96); }
+
+/* ── TAG FRIENDS SHEET ── */
+.tag-prompt-title {
+  font-family: "Cabinet Grotesk", sans-serif; font-size: 19px; font-weight: 700;
+  color: var(--ink); margin-bottom: 4px;
+}
+.tag-prompt-sub {
+  font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.5;
+}
+
+
+/* ── "with @anna, @ben" pill under feed item caption ── */
+.sf-tagged-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
+  margin-top: 6px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12.5px; line-height: 1.4;
+  color: var(--ink-60, var(--muted, #75695A));
+}
+.sf-tagged-prefix { opacity: .75; }
+.sf-tagged-name {
+  background: none; border: none; padding: 0;
+  font: inherit; font-weight: 700;
+  color: var(--coral, #FF6B4A);
+  cursor: pointer;
+  text-decoration: none;
+}
+.sf-tagged-name:hover { text-decoration: underline; }
+.sf-tagged-more { opacity: .7; font-size: 12px; }
+
+/* On hero card / immersive viewer the caption sits on a dark scrim, brighten it */
+.sf-hero-info .sf-tagged-row,
+.imv-info .sf-tagged-row { color: rgba(255,255,255,.85); }
+.sf-hero-info .sf-tagged-name,
+.imv-info .sf-tagged-name { color: #FFD6CC; }
+.imv-info .sf-tagged-row { margin-top: 6px; }
+
+/* ── Tagged photos grid on profile ── */
+.pf-tagged-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+}
+.pf-tagged-tile {
+  position: relative;
+  display: block; padding: 0; border: none;
+  background: var(--bg2, #FAF7F2);
+  border-radius: 10px; overflow: hidden;
+  aspect-ratio: 1 / 1;
+  cursor: pointer;
+  transition: transform .15s var(--ease-snap, ease);
+}
+.pf-tagged-tile:active { transform: scale(.97); }
+.pf-tagged-tile img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.pf-tagged-placeholder {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; font-size: 28px; opacity: .4;
+}
+.pf-tagged-meta {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 6px 8px 7px;
+  display: flex; flex-direction: column; gap: 1px;
+  background: linear-gradient(to top, rgba(0,0,0,.65), rgba(0,0,0,0));
+  color: #fff;
+  font-family: 'DM Sans', sans-serif;
+}
+.pf-tagged-by    { font-size: 11px; font-weight: 700; letter-spacing: -.1px; line-height: 1.2; }
+.pf-tagged-venue { font-size: 10.5px; font-weight: 500; opacity: .9; line-height: 1.2; }
+.tag-skip-btn {
+  display: block; width: 100%; text-align: center;
+  padding: 10px; font-size: 13px; color: var(--muted);
+  background: none; border: none; cursor: pointer;
+  font-family: "DM Sans", sans-serif;
+}
+.tag-skip-btn:hover { color: var(--text); }
+
+/* ══════════════════════════════════════════════
+   PHOTO CHECK-INS
+   ══════════════════════════════════════════════ */
+
+.ugc-photos-section { margin: 0 0 4px; }
+.ugc-photos-label {
+  font-size: 11px; font-weight: 700; letter-spacing: 1px;
+  text-transform: uppercase; color: var(--muted);
+  font-family: 'DM Sans', sans-serif; margin-bottom: 10px;
+  display: flex; align-items: center; gap: 8px;
+}
+.ugc-photos-strip {
+  display: flex; gap: 8px; overflow-x: auto;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  padding-bottom: 4px;
+}
+.ugc-photos-strip::-webkit-scrollbar { display: none; }
+.ugc-photo-thumb {
+  flex-shrink: 0; width: 96px; height: 96px;
+  border-radius: 10px; overflow: hidden; position: relative;
+  cursor: pointer; background: var(--bg2);
+}
+.ugc-photo-thumb img {
+  width: 100%; height: 100%; object-fit: cover;
+  transition: transform .2s;
+}
+.ugc-photo-thumb:active img { transform: scale(.97); }
+.ugc-photo-meta {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  background: linear-gradient(transparent, rgba(0,0,0,0.65));
+  padding: 18px 6px 5px;
+  font-size: 9px; color: rgba(255,255,255,0.9); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ugc-photo-delete {
+  position: absolute; top: 4px; right: 4px;
+  background: rgba(0,0,0,0.55); border: none; border-radius: 50%;
+  width: 22px; height: 22px; font-size: 11px; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; opacity: 0; transition: opacity .15s;
+}
+.ugc-photo-thumb:hover .ugc-photo-delete,
+.ugc-photo-thumb:focus-within .ugc-photo-delete { opacity: 1; }
+
+.photo-prompt-title {
+  font-family: 'Cabinet Grotesk', sans-serif; font-size: 19px; font-weight: 700;
+  color: var(--ink); margin-bottom: 4px;
+}
+.photo-prompt-sub {
+  font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.5;
+}
+.photo-upload-icon  { font-size: 32px; margin-bottom: 12px; }
+.photo-upload-hint  { font-size: 13px; color: var(--muted); }
+.photo-upload-hint strong { color: var(--teal); }
+.photo-source-btns  { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 4px; }
+.photo-source-btn   {
+  background: var(--card); border: 1.5px solid var(--border2); border-radius: 12px;
+  padding: 12px 20px; font-size: 15px; font-weight: 600; color: var(--text);
+  cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all .15s;
+  min-width: 140px;
+}
+.photo-source-btn:active { background: var(--bg2); transform: scale(.97); }
+.photo-upload-icon  { font-size: 32px; margin-bottom: 8px; }
+.photo-upload-hint  { font-size: 13px; color: var(--muted); }
+.photo-upload-hint strong { color: var(--teal); }
+.photo-preview-wrap {
+  position: relative; border-radius: 14px; overflow: hidden;
+  margin-bottom: 14px; background: var(--bg2); max-height: 240px; display: none;
+}
+.photo-preview-wrap img { width: 100%; max-height: 240px; object-fit: cover; display: block; }
+.photo-preview-remove {
+  position: absolute; top: 8px; right: 8px;
+  background: rgba(0,0,0,0.6); border: none; border-radius: 50%;
+  width: 30px; height: 30px; color: #fff; font-size: 14px;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.photo-caption-field {
+  width: 100%; padding: 10px 14px; border-radius: 10px;
+  border: 1.5px solid var(--border2); background: var(--card);
+  font-family: 'DM Sans', sans-serif; font-size: 14px; color: var(--text);
+  margin-bottom: 14px; outline: none; resize: none;
+}
+.photo-caption-field:focus { border-color: var(--teal); }

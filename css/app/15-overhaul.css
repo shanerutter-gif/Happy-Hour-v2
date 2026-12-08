@@ -1,0 +1,367 @@
+/* Spotd app styles — 15-overhaul.css
+   Design overhaul 2026-12: auto-zoom guard, cards, Tonight home, venue sheet, Share feed, marketing home, loader, filters sheet.
+   Loaded in numeric order after css/tokens.css (see css/style.css). Order matters:
+   later files override earlier ones, so append new rules to the area they belong to
+   only if that keeps the cascade the same; otherwise add them to the last file. */
+
+@supports (-webkit-touch-callout: none) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),
+  textarea, select { font-size: 16px !important; }
+}
+
+/* ═══════════════════════════════════════════════════════
+   OVERHAUL ITEM 5 — card accessibility (2026-12-08)
+   Each venue card's name is a real <button class="card-link"> so cards are
+   reachable by Tab and announced to screen readers ("Open <venue>…").
+   The whole card gets a visible coral ring while its link has keyboard focus.
+   ═══════════════════════════════════════════════════════ */
+.card-link{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;letter-spacing:inherit;line-height:inherit;text-align:inherit;text-transform:inherit;cursor:pointer;display:inline;-webkit-tap-highlight-color:transparent}
+.card-link:focus{outline:none}
+.card-link:focus-visible{outline:2px solid var(--coral);outline-offset:2px;border-radius:4px}
+.card-hero:has(.card-link:focus-visible),
+.card-std:has(.card-link:focus-visible) {outline:3px solid var(--coral);outline-offset:3px}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* ═══════════════════════════════════════════════════════
+   OVERHAUL ITEM 1 — deal-first cards (2026-12-08)
+   Headline = the deal (.card-std-headline / .card-hero-hero), venue name
+   second. Status chips: .st-chip--live (green) / --soon (amber) /
+   --tonight (violet). All values come from venue/event data only.
+   ═══════════════════════════════════════════════════════ */
+.st-chips{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 6px}
+.st-chip{display:inline-flex;align-items:center;gap:5px;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:700;line-height:1;padding:5px 9px;border-radius:var(--r-pill);white-space:nowrap;border:1px solid transparent}
+.st-chip--live{color:#15803d;background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.28)}
+.st-chip--live .st-dot{width:6px;height:6px;border-radius:50%;background:#22c55e;flex:none}
+.st-chip--live.hh-badge--ended{color:var(--muted);background:var(--bg2);border-color:transparent}
+.st-chip--live.hh-badge--ended .st-dot{background:var(--muted)}
+.st-chip--soon{color:#9a5a0b;background:rgba(232,148,58,.14);border-color:rgba(232,148,58,.32)}
+.st-chip--tonight{color:#6d4ad6;background:rgba(130,100,255,.12);border-color:rgba(130,100,255,.26)}
+[data-theme="dark"] .st-chip--live{color:#86efac;background:rgba(34,197,94,.15);border-color:rgba(34,197,94,.3)}
+[data-theme="dark"] .st-chip--soon{color:#fcd34d;background:rgba(245,158,11,.15);border-color:rgba(245,158,11,.3)}
+[data-theme="dark"] .st-chip--tonight{color:#c4b5fd;background:rgba(139,92,246,.16);border-color:rgba(139,92,246,.32)}
+.card-hero .st-chip--live{color:#86efac;background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.35)}
+.card-hero .st-chip--soon{color:#fcd34d;background:rgba(245,158,11,.18);border-color:rgba(245,158,11,.35)}
+.card-hero .st-chip--tonight{color:#ddd6fe;background:rgba(139,92,246,.22);border-color:rgba(139,92,246,.38)}
+.card-hero .st-chips{padding-right:96px}
+.card-std-headline{font-family:'Cabinet Grotesk','DM Sans',system-ui,sans-serif;font-size:16px;font-weight:800;line-height:1.22;letter-spacing:-.01em;color:var(--ink);margin:0 0 3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card-deal-ends{font-weight:600;color:var(--muted)}
+.card-std-headline + .card-std-name{font-size:13.5px;font-weight:600;color:var(--text);margin-bottom:2px}
+.card-hero-hero{padding-right:92px;margin-bottom:6px}
+.card-hero .card-deal-ends{color:rgba(247,241,230,.6);font-size:14px}
+.card-hero-name.card-hero-name--second{font-size:18px;line-height:1.2;padding-right:0;margin:4px 0 10px;color:rgba(247,241,230,.88)}
+
+/* ═══════════════════════════════════════════════════════
+   OVERHAUL ITEM 2 — "Tonight" home rows (2026-12-08)
+   ═══════════════════════════════════════════════════════ */
+.home-row{display:contents}
+.home-row-label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.home-row-sub{opacity:.7;text-transform:none;letter-spacing:0;font-weight:500}
+.home-row-empty{grid-column:1/-1;margin:0 4px 10px;padding:14px 16px;border-radius:var(--r-card);background:var(--card);border:1px dashed var(--ink-12);font-size:13.5px;line-height:1.45;color:var(--text)}
+.home-row-cta{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--coral);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.home-row-cta:disabled{opacity:.6;cursor:default}
+.home-row-more{grid-column:1/-1;justify-self:start;margin:2px 4px 14px;background:none;border:0;padding:8px 2px;min-height:var(--tap);font-family:'DM Sans',sans-serif;font-size:13.5px;font-weight:700;color:var(--coral);cursor:pointer}
+
+/* ═══════════════════════════════════════════════════════
+   MOTION TOKENS (design overhaul, 2026-12-08)
+   One set of durations + easings for sheets/modals/transitions. Animate
+   transform and opacity ONLY. New or touched sheets should use these.
+   ═══════════════════════════════════════════════════════ */
+
+
+/* ═══════════════════════════════════════════════════════
+   OVERHAUL ITEM 3 — venue sheet: clean slide-up bottom sheet
+   The overlay itself no longer animates opacity (that made the whole sheet
+   fade); only a ::before scrim fades, and the sheet slides on transform.
+   No backdrop-filter (blurring the feed behind is costly and not needed).
+   ═══════════════════════════════════════════════════════ */
+#modalOverlay{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;opacity:1;will-change:auto;transition:visibility 0s var(--dur-exit)}
+#modalOverlay.open{opacity:1;transition:visibility 0s 0s}
+#modalOverlay::before{content:'';position:absolute;inset:0;background:var(--scrim);opacity:0;transition:opacity var(--dur-exit) var(--ease-standard);pointer-events:none}
+#modalOverlay.open::before{opacity:1;transition:opacity var(--dur-sheet) var(--ease-standard)}
+#modalOverlay .sheet{z-index:1;transform:translate3d(0,100%,0);transition:transform var(--dur-exit) var(--ease-in)}
+#modalOverlay.open .sheet{transform:translate3d(0,0,0);transition:transform var(--dur-sheet) var(--ease-out)}
+@media (prefers-reduced-motion:reduce){
+  #modalOverlay .sheet,#modalOverlay.open .sheet{transform:none;transition:opacity var(--dur-fast) linear}
+  #modalOverlay .sheet{opacity:0}
+  #modalOverlay.open .sheet{opacity:1}
+}
+
+/* "Is it worth going now?" block */
+.vs-now{margin:14px 16px 6px;padding:16px;border-radius:var(--r-card);background:var(--bg2);display:flex;flex-direction:column;gap:10px}
+.vs-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;font-family:'Cabinet Grotesk','DM Sans',system-ui,sans-serif;font-size:18px;font-weight:800;line-height:1.2;color:var(--ink)}
+.vs-status .st-dot{width:9px;height:9px;border-radius:50%;background:#22c55e;flex:none}
+.vs-status--live .vs-status-main{color:#15803d}
+[data-theme="dark"] .vs-status--live .vs-status-main{color:#86efac}
+.vs-status--soon .vs-status-main{color:#9a5a0b}
+[data-theme="dark"] .vs-status--soon .vs-status-main{color:#fcd34d}
+.vs-status--none{font-size:16px}
+.vs-countdown{font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;color:var(--text);background:var(--card);border-radius:var(--r-pill);padding:4px 10px}
+.vs-ev{margin:0}
+.vs-label{font-family:'DM Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-top:2px}
+.vs-deals{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.vs-deals li{position:relative;padding-left:14px;font-size:14.5px;font-weight:600;line-height:1.35;color:var(--ink)}
+.vs-deals li::before{content:'';position:absolute;left:0;top:.55em;width:6px;height:6px;border-radius:50%;background:linear-gradient(135deg,var(--coral),var(--amber))}
+.vs-deals-empty,.vs-more-note{font-size:13px;color:var(--muted)}
+.vs-promo{margin:0}
+.vs-people{display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--ink-06)}
+.vs-people-count{font-size:14px;font-weight:700;color:var(--ink)}
+.vs-people-count--zero{font-weight:500;color:var(--text)}
+.vs-skel{display:inline-block;width:180px;height:12px;border-radius:6px;background:var(--card)}
+.vs-friends{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text)}
+.vs-friends:empty{display:none}
+.vs-friend-avatars{display:flex}
+.vs-friend{width:30px;height:30px;border-radius:50%;overflow:hidden;border:2px solid var(--bg2);margin-left:-6px;padding:0;background:var(--card);cursor:pointer;flex:none}
+.vs-friend:first-child{margin-left:0}
+.vs-friend img{width:100%;height:100%;object-fit:cover}
+.vs-ctas{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:4px}
+.vs-ctas .modal-checkin-cta{width:100%;min-height:54px;font-size:16px;margin:0}
+.vs-directions{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:54px;padding:0 18px;border-radius:16px;border:1.5px solid var(--ink-12);background:var(--card);color:var(--ink);font-family:'DM Sans',sans-serif;font-size:15px;font-weight:700;cursor:pointer;transition:transform var(--dur-fast) var(--ease-out)}
+.vs-directions:active{transform:scale(.97)}
+.modal-actions-grid--secondary{margin-top:6px}
+
+/* ════════════════════════════════════════════════════════════════
+   OVERHAUL ITEM 6 — Share feed: slim header, "Out tonight" strip,
+   check-in-first "Where are you?" sheet, composer as a slide-up sheet.
+   Motion: tokens only, transform/opacity only, exits faster.
+   ════════════════════════════════════════════════════════════════ */
+
+/* "Out tonight" strip */
+.ot-wrap { border-bottom: 1px solid var(--border2); }
+.ot-wrap .stry-strip { border-bottom: none; padding-top: 8px; }
+.ot-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 0; min-width: 0; }
+.ot-title {
+  font: 500 10px 'DM Mono', monospace; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); flex-shrink: 0;
+}
+.ot-sub { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ot-sub--empty { font-weight: 500; color: var(--muted); }
+.ot-tile { width: 68px; }
+.ot-tile .stry-name { max-width: 68px; }
+.ot-ring { padding: 2px; background: var(--border2); }
+.ot-tile--friends .ot-ring { background: linear-gradient(135deg, var(--coral), var(--amber)); }
+.ot-ring > img, .ot-ring > .ot-initial {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; border-radius: 50%; object-fit: cover;
+  border: 2px solid var(--card); background: var(--bg2);
+}
+.ot-initial { font: 800 20px 'Cabinet Grotesk', sans-serif; color: var(--coral); }
+.ot-count { font-size: 10.5px; font-weight: 700; color: var(--coral); line-height: 1; margin-top: -1px; }
+.ot-tile:focus-visible { outline: 2px solid var(--coral); outline-offset: 3px; border-radius: 12px; }
+
+/* Shared slide-up pattern for the composer, the post-check-in page and the
+   "Where are you?" sheet (same as #modalOverlay in item 3): the overlay
+   itself never fades or blurs; a ::before scrim fades and the panel slides. */
+#composerOverlay, .ck-overlay, .overlay.ovl-slide {
+  background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none;
+  opacity: 1; will-change: auto; transition: visibility 0s var(--dur-exit);
+}
+#composerOverlay.open, .ck-overlay.open, .overlay.ovl-slide.open { opacity: 1; transition: visibility 0s 0s; }
+#composerOverlay::before, .ck-overlay::before, .overlay.ovl-slide::before {
+  content: ''; position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-standard);
+}
+#composerOverlay.open::before, .ck-overlay.open::before, .overlay.ovl-slide.open::before {
+  opacity: 1; transition: opacity var(--dur-sheet) var(--ease-standard);
+}
+.overlay.ovl-slide .sheet { z-index: 1; transform: translate3d(0,100%,0); transition: transform var(--dur-exit) var(--ease-in); }
+.overlay.ovl-slide.open .sheet { transform: translate3d(0,0,0); transition: transform var(--dur-sheet) var(--ease-out); }
+
+/* Composer + post-check-in page: full-height bottom sheet, not a full-screen page */
+#composerOverlay .cp--full, .ck-overlay .cp--full {
+  inset: auto 0 0 0; top: calc(env(safe-area-inset-top, 0px) + 12px);
+  margin: 0 auto; max-width: 640px;
+  border-radius: 20px 20px 0 0; overflow: hidden; z-index: 1;
+  box-shadow: 0 -10px 40px rgba(20,12,4,.18);
+  opacity: 1; transform: translate3d(0,100%,0);
+  transition: transform var(--dur-exit) var(--ease-in);
+  will-change: transform;
+}
+#composerOverlay.open .cp--full, .ck-overlay.open .cp--full {
+  opacity: 1; transform: translate3d(0,0,0);
+  transition: transform var(--dur-sheet) var(--ease-out);
+}
+#composerOverlay .cp-header--full, .ck-overlay .cp-header--full { padding-top: 6px; }
+.cp-grab {
+  flex-shrink: 0; width: 38px; height: 5px; border-radius: 3px; margin: 8px auto 2px;
+  background: var(--border2); cursor: grab;
+}
+@media (min-width: 1024px) {
+  #composerOverlay .cp--full, .ck-overlay .cp--full { top: 5vh; border-radius: 20px 20px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #composerOverlay .cp--full, .ck-overlay .cp--full, .overlay.ovl-slide .sheet,
+  #composerOverlay.open .cp--full, .ck-overlay.open .cp--full, .overlay.ovl-slide.open .sheet {
+    transform: none; transition: opacity var(--dur-fast) linear;
+  }
+  #composerOverlay .cp--full, .ck-overlay .cp--full, .overlay.ovl-slide .sheet { opacity: 0; }
+  #composerOverlay.open .cp--full, .ck-overlay.open .cp--full, .overlay.ovl-slide.open .sheet { opacity: 1; }
+}
+
+/* "Where are you?" sheet */
+.ckw { padding-bottom: 0; height: 86vh; height: 86dvh; max-height: 86dvh; overflow: hidden; }
+.ckw-hint { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.ckw-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  background: transparent; border: none; cursor: pointer; padding: 9px 8px; border-radius: 14px;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-standard);
+}
+.ckw-row:active { transform: scale(.985); background: var(--bg2); }
+.ckw-row:focus-visible { outline: 2px solid var(--coral); outline-offset: -2px; }
+.ckw-thumb {
+  width: 46px; height: 46px; flex-shrink: 0; border-radius: 12px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; background: var(--bg2); color: var(--coral);
+}
+.ckw-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ckw-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ckw-name { font: 700 15px 'DM Sans', sans-serif; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ckw-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.ckw-act {
+  flex-shrink: 0; padding: 7px 12px; border-radius: var(--r-pill, 999px);
+  font: 700 12px 'DM Sans', sans-serif; color: #fff;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+}
+.ckw-row--in .ckw-act { background: var(--bg2); color: var(--text); }
+.ckw-loc {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 8px); margin: 4px 4px 6px;
+  padding: 11px; border-radius: 14px; border: 1.5px dashed var(--border2); background: transparent;
+  font: 600 13px 'DM Sans', sans-serif; color: var(--text); cursor: pointer;
+}
+.ckw-foot {
+  flex-shrink: 0; padding: 10px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border2); background: var(--card); text-align: center;
+}
+.ckw-just-post {
+  border: none; background: transparent; cursor: pointer; padding: 8px 12px;
+  font: 600 14px 'DM Sans', sans-serif; color: var(--muted);
+}
+.ckw-just-post:active { color: var(--text); }
+.ot-empty {
+  flex: 0 1 auto; align-self: center; display: flex; flex-direction: column; gap: 2px;
+  font-size: 13px; line-height: 1.35; color: var(--muted); padding-right: 8px; min-width: 0; white-space: normal;
+}
+.ot-empty b { color: var(--text); font-weight: 700; }
+.ckw-row { position: relative; overflow: hidden; }
+
+/* ═══════════════════════════════════════════════════════════════
+   MARKETING HOME (design overhaul item 8) — the signed-out "/" landing.
+   Live proof strip + real "tonight" deal cards (js/app.js MARKETING HOME).
+   Motion: transform/opacity only, motion tokens, reduced-motion safe.
+   ═══════════════════════════════════════════════════════════════ */
+.mh-cta-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 18px}
+.mh-cta{font-family:'DM Sans',sans-serif;font-size:15px;font-weight:700;border-radius:var(--r-pill);padding:13px 22px;min-height:46px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;transition:transform var(--dur-fast) var(--ease-out),opacity var(--dur-fast) var(--ease-out)}
+.mh-cta:active{transform:scale(.96)}
+.mh-cta--primary{border:none;color:#fff;background:linear-gradient(135deg,var(--coral),var(--amber));box-shadow:0 8px 22px rgba(255,107,74,.28)}
+.mh-cta--ghost{color:var(--ink);background:transparent;border:1px solid var(--border2);font-weight:600}
+.mh-proof{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 22px;max-width:520px}
+.mh-proof-item{background:var(--card);border:1px solid var(--border2);border-radius:14px;padding:12px 12px 11px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.mh-proof-num{font-family:'Cabinet Grotesk',sans-serif;font-weight:900;font-size:22px;line-height:1;letter-spacing:-.5px;color:var(--ink);min-height:22px;transition:opacity var(--dur-base) var(--ease-out)}
+.mh-proof-lbl{font-size:11px;line-height:1.3;color:var(--muted)}
+#mhProofLive{background:linear-gradient(135deg,var(--coral),var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent}
+.mh-proof:not(.mh-proof--ready) #mhProofLive{opacity:0}
+
+.mh-city-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -24px 16px;padding:2px 24px}
+.mh-city-chips::-webkit-scrollbar{display:none}
+.mh-chip{flex:0 0 auto;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--border2);border-radius:var(--r-pill);padding:8px 14px;min-height:38px;cursor:pointer;transition:transform var(--dur-fast) var(--ease-out)}
+.mh-chip:active{transform:scale(.95)}
+.mh-chip.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,var(--coral),var(--amber))}
+.mh-deals{display:grid;grid-template-columns:1fr;gap:10px;min-height:120px}
+@media (min-width:640px){.mh-deals{grid-template-columns:1fr 1fr}}
+.mh-deal{display:flex;gap:12px;align-items:stretch;text-align:left;width:100%;background:var(--card);border:1px solid var(--border2);border-radius:14px;padding:10px;cursor:pointer;font:inherit;color:inherit;animation:mhRise var(--dur-base) var(--ease-out) both;transition:transform var(--dur-fast) var(--ease-out)}
+.mh-deal:nth-child(2){animation-delay:40ms}.mh-deal:nth-child(3){animation-delay:80ms}.mh-deal:nth-child(4){animation-delay:120ms}
+.mh-deal:active{transform:scale(.98)}
+.mh-deal-ph{flex:0 0 76px;height:76px;border-radius:10px;overflow:hidden;background:linear-gradient(135deg,var(--coral),var(--amber))}
+.mh-deal-img{width:100%;height:100%;object-fit:cover;display:block}
+.mh-deal-body{min-width:0;display:flex;flex-direction:column;gap:5px;justify-content:center}
+.mh-deal-body .st-chip{align-self:flex-start}
+.mh-deal-text{font-family:'Cabinet Grotesk',sans-serif;font-weight:800;font-size:16px;line-height:1.2;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mh-deal-venue{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mh-deals-loading,.mh-deals-empty{font-size:14px;color:var(--muted);padding:18px 2px;line-height:1.5}
+.mh-see-all{margin-top:14px;background:none;border:none;padding:8px 0;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:700;color:var(--coral);cursor:pointer}
+@keyframes mhRise{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.mh-deal{animation:none}.mh-cta,.mh-chip,.mh-deal{transition:none}}
+
+/* ═══════════════════════════════════════
+   BRANDED LOADER (fix A, 2026-12-08) — first-load state of the venue feed,
+   replacing the feed-shaped skeleton blocks. spotdLoaderHTML() in js/app.js.
+   Transform/opacity only, motion tokens, reduced-motion fallback.
+   ═══════════════════════════════════════ */
+.spotd-loader{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;min-height:min(56vh,440px);padding:40px 24px;animation:spotdLoaderIn var(--dur-base) var(--ease-out) both}
+.spotd-loader-mark{position:relative;width:96px;height:96px;display:flex;align-items:center;justify-content:center}
+.spotd-loader-pin{position:relative;z-index:2;width:44px;height:55px;filter:drop-shadow(0 6px 14px rgba(255,107,74,.35));transform-origin:50% 100%;animation:spotdPinDrop 520ms var(--ease-out) both,spotdPinBob 1600ms var(--ease-standard) 520ms infinite}
+.spotd-loader-shadow{position:absolute;z-index:1;left:50%;bottom:14px;width:30px;height:7px;margin-left:-15px;border-radius:50%;background:rgba(42,31,20,.18);animation:spotdShadow 1600ms var(--ease-standard) 520ms infinite}
+[data-theme="dark"] .spotd-loader-shadow{background:rgba(0,0,0,.45)}
+.spotd-loader-ring{position:absolute;z-index:0;left:50%;bottom:10px;width:64px;height:20px;margin-left:-32px;border-radius:50%;border:2px solid var(--coral);opacity:0;transform:scale(.3);animation:spotdRing 1600ms var(--ease-out) 520ms infinite}
+.spotd-loader-ring--2{animation-delay:1320ms}
+.spotd-loader-label{font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;color:var(--muted);text-align:center;letter-spacing:-.01em;animation:spotdLabel 1600ms var(--ease-standard) 520ms infinite}
+@keyframes spotdLoaderIn{from{opacity:0}to{opacity:1}}
+@keyframes spotdPinDrop{from{opacity:0;transform:translate3d(0,-18px,0)}to{opacity:1;transform:none}}
+@keyframes spotdPinBob{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-9px,0)}}
+@keyframes spotdShadow{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.72);opacity:.55}}
+@keyframes spotdRing{0%{opacity:.55;transform:scale(.3)}100%{opacity:0;transform:scale(1.5)}}
+@keyframes spotdLabel{0%,100%{opacity:1}50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){
+  .spotd-loader,.spotd-loader-pin,.spotd-loader-shadow{animation:none}
+  .spotd-loader-ring{display:none}
+  .spotd-loader-label{animation:spotdLabel 2400ms linear infinite}
+}
+
+/* ═══════════════════════════════════════
+   VENUE SHEET HERO PERSISTENCE + CHECK-IN CTA (fix B, 2026-12-08)
+   ═══════════════════════════════════════ */
+/* Once the photo has loaded, the slide/wrap also paints it as a background
+   (_heroImgLoaded in js/app.js) and the "no photo" placeholder is removed,
+   so an iOS repaint gap after scrolling the sheet shows the photo, never
+   the coral pin + neighborhood. The photo filter is dropped from the hero
+   img so it isn't promoted to its own filter layer WebKit can purge. */
+.modal-hero-wrap.hero-bg,.modal-hero-slide.hero-bg{background-size:cover;background-position:center;background-repeat:no-repeat}
+.modal-hero-wrap.has-photo .modal-hero-empty{display:none}
+#modalContent .modal-hero-wrap img{filter:none}
+/* Check-in CTA: same shape, size, weight and alignment as Directions next to
+   it (was a left-aligned pill, 16px text, 14px icon), with a slightly deeper
+   gradient + soft text shadow so the white label reads on the amber end. */
+.vs-ctas .modal-checkin-cta{justify-content:center;gap:8px;border-radius:16px;padding:0 18px;font-size:15px;font-weight:700;line-height:1;letter-spacing:-.01em;white-space:nowrap;min-width:0;background:linear-gradient(rgba(120,40,8,.12),rgba(120,40,8,.12)),linear-gradient(135deg,var(--coral),var(--amber));text-shadow:0 1px 2px rgba(90,30,5,.35);box-shadow:0 4px 14px var(--coral-glow)}
+.vs-ctas .modal-checkin-cta .icn{width:18px;height:18px;flex-shrink:0}
+.vs-ctas .modal-checkin-cta,.vs-directions{transition:transform var(--dur-fast) var(--ease-out),opacity var(--dur-fast) var(--ease-out)}
+.vs-ctas .modal-checkin-cta:active{transform:scale(.97);opacity:.92}
+
+/* ═══════════════════════════════════════
+   FILTERS SHEET (filters overhaul, 2026-12-08) — #filterOverlay/#filterPanel.
+   Slide-up bottom sheet on the shared .ovl-slide pattern (scrim fades, sheet
+   slides on transform with --dur-sheet/--ease-out in, --dur-exit/--ease-in
+   out). The sheet is the scroller; the header and the "Show N spots" footer
+   are sticky inside it, so the header is never clipped and swipe-down only
+   starts from the top (attachSwipeDismiss checks sheet.scrollTop).
+   Every control is a wrapping chip — labels never truncate.
+   ═══════════════════════════════════════ */
+.fsheet{padding:0;max-width:560px;max-height:88vh;max-height:88dvh;border-radius:20px 20px 0 0;display:block;overscroll-behavior:contain;-webkit-user-select:none;user-select:none}
+.fs-head{position:sticky;top:0;z-index:3;background:var(--card);padding:8px 16px 10px;border-bottom:1px solid var(--ink-06)}
+.fs-grab.sheet-handle{margin:0 auto 8px}
+.fs-head-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:44px}
+.fs-title{font-family:'Cabinet Grotesk',sans-serif;font-weight:900;font-size:19px;letter-spacing:-.02em;color:var(--ink);text-align:center;white-space:nowrap}
+.fs-reset,.fs-done{min-height:44px;padding:0 6px;background:none;border:none;font-family:'DM Sans',sans-serif;font-size:15px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity var(--dur-fast) var(--ease-out)}
+.fs-reset{justify-self:start;color:var(--muted);font-weight:600}
+.fs-done{justify-self:end;color:var(--coral);font-weight:700}
+.fs-reset:active,.fs-done:active{opacity:.55}
+.fs-body{padding:14px 16px 8px;display:flex;flex-direction:column;gap:20px}
+.fs-quick{display:flex;flex-direction:column;gap:10px}
+.fsheet .happening-toggle{width:100%;flex:none;min-height:48px;border-radius:14px;font-size:14px;box-shadow:none;border:1.5px solid rgba(255,107,74,.3);background:var(--card)}
+.fsheet .happening-toggle.active{background:linear-gradient(135deg,var(--coral),var(--amber));border-color:transparent;color:#fff}
+.fsheet .plan-night-cta{margin:0;border-radius:14px;padding:12px 14px;box-shadow:0 6px 18px rgba(255,107,74,.22)}
+.fs-sec{display:flex;flex-direction:column;gap:10px}
+.fs-label{font-family:'DM Sans',sans-serif;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.fs-chips{display:flex;flex-wrap:wrap;gap:8px}
+.fsheet .fs-chips .pill{flex:0 0 auto;min-height:36px;padding:0 14px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid transparent;color:var(--text);font-size:14px;font-weight:600;line-height:1;box-shadow:none;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;-webkit-backdrop-filter:none;backdrop-filter:none;transition:background var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out),transform var(--dur-fast) var(--ease-out)}
+.fsheet .fs-chips .pill:active{transform:scale(.96)}
+.fsheet .fs-chips .pill.active{background:linear-gradient(135deg,var(--coral),var(--amber));color:#fff;border-color:transparent;font-weight:700;box-shadow:none}
+.fsheet .fs-chips .pill .icn,.fsheet .am-ic{display:inline-flex;flex-shrink:0}
+.fsheet .am-ic .icn{width:15px;height:15px}
+.fs-today{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--coral);margin-left:2px}
+.fsheet .pill.active .fs-today{color:rgba(255,255,255,.9)}
+.fs-more{min-height:36px;padding:0 6px;background:none;border:none;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:700;color:var(--coral);cursor:pointer}
+.fs-foot{position:sticky;bottom:0;z-index:3;background:var(--card);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ink-06)}
+.fs-apply{width:100%;min-height:52px;border:none;border-radius:16px;background:linear-gradient(rgba(120,40,8,.12),rgba(120,40,8,.12)),linear-gradient(135deg,var(--coral),var(--amber));color:#fff;font-family:'DM Sans',sans-serif;font-size:16px;font-weight:700;letter-spacing:-.01em;text-shadow:0 1px 2px rgba(90,30,5,.35);box-shadow:0 6px 18px var(--coral-glow);cursor:pointer;transition:transform var(--dur-fast) var(--ease-out),opacity var(--dur-fast) var(--ease-out)}
+.fs-apply:active{transform:scale(.98);opacity:.92}
+[data-theme="dark"] .fsheet .fs-chips .pill:not(.active){background:rgba(255,255,255,.07);color:var(--text)}
+[data-theme="dark"] .fsheet .happening-toggle:not(.active){background:transparent}
+@media (prefers-reduced-motion:reduce){.fsheet .fs-chips .pill,.fs-apply{transition:none}}

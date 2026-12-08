@@ -3,13 +3,14 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { appCss } from './_app-css.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = p => readFileSync(join(ROOT, p), 'utf8');
 let passed = 0, failed = 0; const failures = [];
 const check = (n, c) => { if (c) passed++; else { failed++; failures.push(n); } };
 
-const wt = read('js/welcome-tour.js'), db = read('js/db.js'), app = read('js/app.js'), consent = read('js/consent.js'), idx = read('index.html'), css = read('css/style.css');
+const wt = read('js/welcome-tour.js'), db = read('js/db.js'), app = read('js/app.js'), consent = read('js/consent.js'), idx = read('index.html'), css = appCss();
 
 check('index.html loads welcome-tour.js after tooltips.js', /tooltips\.js\?v=[^"]+"><\/script>\s*<script defer src="js\/welcome-tour\.js/.test(idx));
 check('db.js flags email signups before the session starts', /_markWelcomePending\(\);\s*const res = await authSignIn/.test(db));

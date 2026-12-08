@@ -2,10 +2,11 @@
 // homepage whose proof comes from live data only. Guards: no invented people
 // or numbers, routing/deep links untouched, motion rules respected.
 import { readFileSync } from 'node:fs';
+import { appCss } from './_app-css.mjs';
 
 const html = readFileSync('index.html', 'utf8');
 const app = readFileSync('js/app.js', 'utf8');
-const css = readFileSync('css/style.css', 'utf8');
+const css = appCss();
 const home = html.slice(html.indexOf('<div id="homePage"'), html.indexOf('<!-- /homePage -->'));
 
 let pass = 0, fail = 0; const failures = [];
@@ -50,7 +51,7 @@ check('reduced-motion fallback', block.includes('prefers-reduced-motion:reduce')
 check('no backdrop-filter on the repeated cards', !/\.mh-deal[^{]*\{[^}]*backdrop-filter/.test(block));
 // At least the item-8 bump (later fixes bump further).
 const ver = f => (html.match(new RegExp(f.replace('.', '\\.') + '\\?v=(\\d{8}[a-z])')) || [])[1] || '';
-check('cache bumped', ver('app.js') >= '20261208g' && ver('style.css') >= '20261208g');
+check('cache bumped', ver('app.js') >= '20261208g' && ver('tokens.css') >= '20261208g');
 
 console.log(`overhaul-marketing-home: ${pass} passed, ${fail} failed`);
 if (fail) { console.log('FAILURES:\n - ' + failures.join('\n - ')); process.exit(1); }
