@@ -177,14 +177,12 @@ img.np-stop-photo { object-fit: cover; display: block; }
 .card-hero-fav,
 .card-std-fav,
 .sheet-close,
-.sf-hero-avatar,
-.pf-banner-edit { position: relative; }
+.sf-hero-avatar { position: relative; }
 .card-hero-fav::before,
 .card-std-fav::before,
 .sheet-close::before,
 .modal-hero-fav::before,
-.sf-hero-avatar::before,
-.pf-banner-edit::before {
+.sf-hero-avatar::before {
   content: ''; position: absolute; inset: -8px; border-radius: inherit;
 }
 .card-hero-fav { position: absolute; }

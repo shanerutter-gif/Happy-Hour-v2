@@ -1231,19 +1231,7 @@ button:not([disabled]),
   box-shadow: 0 4px 14px rgba(255,107,74,.3);
 }
 
-/* ── Profile streak pill ── */
-.pf-streak {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 3px 8px;
-  background: rgba(255,107,74,.10);
-  color: #FF6B4A;
-  border-radius: 999px;
-  font-family: 'DM Sans', sans-serif;
-  font-weight: 700; font-size: 11px;
-  vertical-align: middle;
-  position: relative; top: -1px;
-}
+
 
 /* ── Friend leaderboard ── */
 .pf-lb-section {

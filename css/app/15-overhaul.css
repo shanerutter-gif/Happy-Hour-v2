@@ -365,3 +365,140 @@
 [data-theme="dark"] .fsheet .fs-chips .pill:not(.active){background:rgba(255,255,255,.07);color:var(--text)}
 [data-theme="dark"] .fsheet .happening-toggle:not(.active){background:transparent}
 @media (prefers-reduced-motion:reduce){.fsheet .fs-chips .pill,.fs-apply{transition:none}}
+
+/* ═══ PROFILE v2 (redesign 2026-12-08) ═══════════════════════════════════
+   One header card for both profiles (cover → overlapping avatar → name →
+   bio → inline stats → one row of badges → action row), venue-photo rows,
+   and ONE button system (.pfb): primary = coral filled, secondary = ghost.
+   Everything uses tokens.css; motion is transform/opacity only. */
+.pfb {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 40px; padding: 0 18px; min-width: 0;
+  border-radius: var(--r-pill);
+  font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700;
+  line-height: 1; white-space: nowrap; cursor: pointer;
+  border: 1.5px solid transparent;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
+}
+.pfb:active { transform: scale(.97); }
+.pfb svg { width: 16px; height: 16px; flex-shrink: 0; }
+.pfb--primary { background: var(--coral); color: #fff; border-color: var(--coral); }
+.pfb--secondary { background: transparent; color: var(--ink); border-color: rgba(42,31,20,.18); }
+[data-theme="dark"] .pfb--secondary { border-color: rgba(255,255,255,0.18); }
+.pfb--icon { width: 40px; padding: 0; flex: 0 0 40px; }
+/* Follow toggles in place (toggleFollowUser adds .following) → secondary look */
+.pfb.pub-follow-btn { width: auto; margin: 0; padding: 0 18px; border-radius: var(--r-pill); box-shadow: none; background: var(--coral); }
+.pfb.pub-follow-btn:active { transform: scale(.97); box-shadow: none; }
+.pfb.pub-follow-btn.following { box-shadow: none; background: transparent; color: var(--ink); border-color: rgba(42,31,20,.18); }
+[data-theme="dark"] .pfb.pub-follow-btn.following { border-color: rgba(255,255,255,0.18); }
+
+.pf2 {
+  margin: 8px 16px 14px;
+  background: var(--card);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(42,31,20,.06), 0 8px 24px rgba(42,31,20,.06);
+}
+[data-theme="dark"] .pf2 { box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 28px rgba(0,0,0,.35); }
+.pf2-cover {
+  position: relative; height: 128px;
+  background: linear-gradient(135deg, var(--coral), var(--amber));
+}
+.pf2-cover--empty { opacity: .9; }
+.pf2-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf2-cover-edit {
+  position: absolute; right: 10px; bottom: 10px;
+  width: 34px; height: 34px; border-radius: var(--r-pill);
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.45); color: #fff; border: 0; cursor: pointer;
+}
+.pf2-body { padding: 0 18px 18px; text-align: left; }
+.pf2-avatar {
+  position: relative;
+  width: 88px; height: 88px; margin-top: -44px; margin-bottom: 10px;
+  border-radius: 50%; border: 4px solid var(--card);
+  background: var(--bg2); overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.pf2-avatar--own { cursor: pointer; overflow: visible; }
+.pf2-avatar > img, .pf2-avatar > .initials-avatar {
+  width: 100%; height: 100%; border-radius: 50%; object-fit: cover;
+}
+.pf2-avatar--own > img, .pf2-avatar--own > .initials-avatar { overflow: hidden; }
+.pf2-avatar-cam {
+  position: absolute; right: -2px; bottom: -2px;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--coral); color: #fff; border: 2px solid var(--card);
+  display: flex; align-items: center; justify-content: center;
+}
+.pf2-name {
+  font-family: 'Cabinet Grotesk', sans-serif; font-size: 22px; font-weight: 800;
+  color: var(--ink); margin: 0; line-height: 1.2;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.pf2-handle { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.pf2-streak {
+  display: inline-flex; margin-top: 8px; padding: 4px 10px;
+  border-radius: var(--r-pill); font-size: 12px; font-weight: 700;
+  background: rgba(255,107,74,.12); color: var(--coral);
+}
+.pf2-bio {
+  margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--text);
+  white-space: pre-line;
+}
+.pf2-bio--empty {
+  display: inline-flex; padding: 0; background: none; border: 0;
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--coral); cursor: pointer;
+}
+.pf2-stats {
+  display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 8px; margin-top: 12px;
+}
+.pf2-stat {
+  padding: 4px 0; background: none; border: 0; cursor: pointer; white-space: nowrap;
+  font: inherit; font-size: 13px; color: var(--muted);
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+.pf2-stat:disabled { cursor: default; opacity: 1; }
+.pf2-stat:not(:disabled):active { opacity: .6; }
+.pf2-stat b { color: var(--ink); font-weight: 800; margin-right: 2px; }
+.pf2-badges-wrap { margin-top: 12px; display: flex; align-items: flex-start; gap: 8px; }
+.pf2-badges {
+  flex: 1; min-width: 0;
+  display: flex; flex-wrap: wrap; gap: 6px;
+  max-height: 32px; overflow: hidden;
+}
+.pf2-badges-wrap--open .pf2-badges { max-height: none; }
+.pf2-badges .pf-badge {
+  height: 32px; display: inline-flex; align-items: center; gap: 5px;
+  padding: 0 12px; border-radius: var(--r-pill);
+  font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 700;
+  border: 0; cursor: pointer; white-space: nowrap;
+}
+.pf2-badges-more {
+  flex-shrink: 0; height: 32px; padding: 0 4px;
+  background: none; border: 0; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 700; color: var(--coral); white-space: nowrap;
+}
+.pf2-actions { display: flex; gap: 10px; margin-top: 16px; }
+.pf2-actions .pfb { flex: 1; }
+.pf2-actions .pfb--icon { flex: 0 0 40px; }
+.pf2-actions:empty { display: none; }
+
+/* Venue-photo rows (check-ins, reviews, saved spots) */
+.pf-row-thumb {
+  position: relative; flex-shrink: 0;
+  width: 52px; height: 52px; border-radius: var(--r-md);
+  overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, rgba(255,107,74,0.14), rgba(255,133,102,0.06));
+  color: var(--coral);
+}
+.pf-row-thumb img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+}
+.pf-row:has(.pf-row-thumb) { padding: 10px 12px 10px 10px; align-items: center; }
+
+.pf-empty--error .pf-retry { margin-top: 14px; }
+.pf-empty .pfb { margin-top: 14px; }

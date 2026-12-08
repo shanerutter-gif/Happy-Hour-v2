@@ -36,7 +36,6 @@ html { touch-action: manipulation; }
 .dm-thread-avatar .initials-avatar { width: 100%; height: 100%; font-size: 18px; }
 .pub-avatar .initials-avatar { width: 100%; height: 100%; font-size: 24px; }
 .lb-avatar .initials-avatar { width: 100%; height: 100%; font-size: 14px; }
-.pf-avatar .initials-avatar { width: 100%; height: 100%; font-size: 28px; }
 
 /* Prevent iOS auto-zoom on input focus (requires font-size >= 16px) */
 input, textarea, select { font-size: 16px; }

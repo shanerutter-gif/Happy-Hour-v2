@@ -1522,7 +1522,8 @@ async function fetchTaggedPostsForUser(userId, limit = 30) {
       .eq('tagged_user_id', userId)
       .order('created_at', { ascending: false })
       .limit(limit);
-    if (error) { console.warn('fetchTaggedPostsForUser error', error); return []; }
+    // null = the read FAILED (the Tagged tab shows a retry, not "not tagged")
+    if (error) { console.warn('fetchTaggedPostsForUser error', error); return null; }
     const rows = (data || []).filter(r => r.post);
     // Hydrate tagger + venue
     const userIds = [...new Set(rows.flatMap(r => [r.tagged_by, r.post.user_id]).filter(Boolean))];
@@ -1541,7 +1542,7 @@ async function fetchTaggedPostsForUser(userId, limit = 30) {
       venue:      vMap[r.post.venue_id] || null,
       post:       r.post,
     }));
-  } catch (e) { console.warn('fetchTaggedPostsForUser error', e); return []; }
+  } catch (e) { console.warn('fetchTaggedPostsForUser error', e); return null; }
 }
 
 // Bulk fetch tags for a list of photo posts, hydrated with tagged profiles.
@@ -2142,11 +2143,13 @@ async function toggleSavePost(postId, postType) {
 async function fetchMySavedPosts(limit = 60) {
   if (!currentUser) return [];
   try {
-    const { data: saves } = await db.from('post_saves')
+    const { data: saves, error: savesErr } = await db.from('post_saves')
       .select('post_id, post_type, created_at')
       .eq('user_id', currentUser.id)
       .order('created_at', { ascending: false })
       .limit(limit);
+    // null = the read FAILED (Saved posts shows a retry, not "No saved posts")
+    if (savesErr) { console.warn('fetchMySavedPosts error', savesErr); return null; }
     if (!saves || !saves.length) return [];
 
     // Pull photo posts in one shot (the only post-type with rich content today)
@@ -2203,7 +2206,7 @@ async function fetchMySavedPosts(limit = 60) {
         savedAt:      s.created_at,
       };
     }).filter(Boolean);
-  } catch(e) { console.error('fetchMySavedPosts:', e); return []; }
+  } catch(e) { console.error('fetchMySavedPosts:', e); return null; }
 }
 
 async function toggleLike(postId, postType, userId) {
@@ -2559,12 +2562,14 @@ async function fetchSocialFeed(citySlug, followingIds = [], limit = 60) {
 // ── CURATED LISTS ─────────────────────────────────────
 async function fetchUserLists(userId) {
   try {
-    const { data } = await db.from('user_lists')
+    // null = the read FAILED (the Lists tab shows a retry, not "No lists yet")
+    const { data, error } = await db.from('user_lists')
       .select('*, list_items(count)')
       .eq('user_id', userId)
       .order('updated_at', { ascending: false });
+    if (error) { console.warn('fetchUserLists error', error); return null; }
     return data || [];
-  } catch(e) { return []; }
+  } catch(e) { console.warn('fetchUserLists error', e); return null; }
 }
 
 async function createList(title, description, emoji) {

@@ -16,20 +16,29 @@ html {
 /* Tighten display typography — Cabinet Grotesk wants less line-height
    than the browser default, and slightly negative letter-spacing for
    tabular density at large sizes. */
-h1, h2, .sf-hero-venue, .sf-ed-title, .pf-name, .modal-hero-name, .s-name {
+h1,
+h2,
+.sf-hero-venue,
+.sf-ed-title,
+.modal-hero-name,
+.s-name {
   letter-spacing: -0.018em;
   line-height: 1.12;
 }
 
 /* Body copy: enforce a comfortable reading rhythm. */
-.sf-hero-caption, .sf-ed-body p, .modal-deal-item, .pf-bio, .vt-text {
+.sf-hero-caption,
+.sf-ed-body p,
+.modal-deal-item,
+.vt-text {
   line-height: 1.5;
 }
 
 /* Tabular numerals for stat-style numbers — keeps counts in lockstep
    instead of dancing as users like/comment. */
-.pf-snum, .kpi-value, .stat,
-.pf-lb-score, .pf-streak,
+.kpi-value,
+.stat,
+.pf-lb-score,
 .sf-actions span {
   font-variant-numeric: tabular-nums;
 }
@@ -175,9 +184,9 @@ h1, h2, .sf-hero-venue, .sf-ed-title, .pf-name, .modal-hero-name, .s-name {
 /* ── Subtler card shadow — keep clay character but reduce weight ──
    The existing clay shadow stack is heavy; on smaller cards it reads
    as 'puffy'. Trim 30% on every-day cards. */
-.sf-hero, .sf-editorial,
+.sf-hero,
+.sf-editorial,
 .ref-tile,
-.pf-card,
 .pf-lb-section {
   box-shadow:
     3px 3px 12px rgba(42,31,20,0.07),
@@ -187,7 +196,6 @@ h1, h2, .sf-hero-venue, .sf-ed-title, .pf-name, .modal-hero-name, .s-name {
 [data-theme="dark"] .sf-hero,
 [data-theme="dark"] .sf-editorial,
 [data-theme="dark"] .ref-tile,
-[data-theme="dark"] .pf-card,
 [data-theme="dark"] .pf-lb-section {
   box-shadow:
     3px 3px 12px rgba(0,0,0,0.4),

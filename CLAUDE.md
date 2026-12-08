@@ -666,6 +666,15 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Profile redesign (Phase 2): one layout for your own and other people's profiles.**
+  - **Header card:** `_pfHeaderHTML(o)` in the "PROFILE v2" block before `renderProfile` in `js/app.js` renders the cover photo (`.pf2-cover`, coral→amber gradient when there's no header photo), an avatar overlapping it, the name, @handle, bio, one inline stats row (`.pf2-stat`: check-ins · reviews · following · followers; own-profile ids `stat-following`/`stat-followers` kept), badges capped to ONE row, and an action row. Only the action row differs between profiles.
+  - **Badges:** clipped at `max-height:32px`; `_pfFitBadges` reveals "View all N" only when they overflow, and `_pfToggleBadges` expands them.
+  - **Buttons:** one system, `.pfb` (40px, pill) with `.pfb--primary` (coral filled) and `.pfb--secondary` (ghost). Own profile: Edit profile (secondary, opens settings) + Invite friends (primary). Others: Follow (primary; `.following` restyles it as secondary in place, `id="pub-follow-btn"` kept) + Message (secondary).
+  - **Rows:** check-in, review and saved rows lead with the venue PHOTO (`_pfThumbHTML`, `.pf-row-thumb`). Venues outside the loaded city get it from one batched `venues` read in `_pfHydrateThumbs`, which also fixes "Unknown Spot" names; there's a pin/star tile fallback.
+  - **Tri-state tabs (no fake-empty):** `fetchTaggedPostsForUser`, `fetchUserLists` and `fetchMySavedPosts` (`js/db.js`) now return `null` on a failed read. `loadMyTaggedPosts`, `loadPubTaggedPosts`, `loadMyLists` and `renderSavedPosts` render skeleton → `_pfErrorHTML` (with Try again) → genuine empty. The `sofia-profile-*-masquerade` patches named in the brief were not found anywhere, so this was built from scratch on the existing load-failure-gate pattern.
+  - **Clean-up:** old `.pf-card/.pf-stats/.pf-banner/.pf-avatar/.pf-name/.pf-bio/.pf-badges/.pf-streak/.pf-row-icon` CSS deleted (dead). The upload handlers now target `.pf2-avatar-cam` and the cover.
+  - Guard: `tests/profile-redesign.test.mjs` (40 checks). Cache: CSS/app.js/db.js → `?v=20261208k`.
+
 - 2026-12-08 · **Design overhaul item 4 / Phase 1 — design-system pass (refactor, no visual change).**
   - **Tokens:** all token-only `:root`/`[data-theme]` blocks moved into `css/tokens.css` in their original order, plus new radius and spacing scales.
   - **Split:** the ~432KB `style.css` is now 15 area files under `css/app/`, with `style.css` kept as an @import manifest (see Frontend conventions).
