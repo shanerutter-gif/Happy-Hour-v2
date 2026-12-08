@@ -28,6 +28,17 @@ const TITLE_META_OVERRIDES = {
   'bondst': {
     title: 'BondST NoHo NYC: Sushi & Japanese Restaurant at 6 Bond St | Spotd',
     meta: 'BondST in NoHo, New York — the original Bond Street sushi spot at 6 Bond St. Dinner & lounge nightly from 5:30pm: sushi, sashimi & cocktails in a NoHo townhouse. Hours, reviews & check-ins on Spotd.'
+  },
+  // Added 2026-12-08 (next page in the queue: highest-impression zero-click
+  // venue pages, one at a time). Facts verified 2026-12-08 against the
+  // venue's own site (bythesea.co): 1300 Orange Ave, Coronado; Mediterranean-
+  // inspired seafood; open Wed–Mon from 4pm, closed Tue. The venue publishes
+  // no happy hour and its record has has_happy_hour: false — no HH claim.
+  // Kill rule: <5 clicks by day 14 (2026-12-22) at >=400 impressions in that
+  // window gets reverted.
+  'by-the-sea': {
+    title: 'By The Sea Coronado: Mediterranean Seafood at 1300 Orange Ave | Spotd',
+    meta: 'By The Sea in Coronado, San Diego — Mediterranean-inspired seafood & coastal dining at 1300 Orange Ave. Open Wed–Mon from 4pm, closed Tue, full bar. Hours, reviews & check-ins on Spotd.'
   }
 };
 
