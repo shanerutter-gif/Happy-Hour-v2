@@ -669,6 +669,12 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Fix: Discover check-in button rendered as a full-width gray pill.**
+  - **Root cause was NOT caching.** PR #340 removed the old `.ref-tile` CSS from `css/app/10-features.css` by deleting a contiguous range. The in-card check-in block (`.card-std-checkin` / `.card-hero-going-btn`: coral→amber pill, `align-self:flex-start`, the charcoal `.joined` state and the 44px `::before` hit area) sat between two `.ref-tile` blocks, so it was deleted too. With no rule, the button stretched across the flex column with the native gray look.
+  - Caching was checked and ruled out: `sw.js` only does push (no fetch cache), CSS is served `max-age=0, must-revalidate`, and every CSS link already carries `?v=`.
+  - **Fix:** restored the exact block from `a6cb2ff^`. CSS → `?v=20261208v`.
+  - **Rule:** never remove CSS by slicing between two markers. Delete selector by selector and check what else was in the range.
+  - Guard: `tests/checkin-button-style.test.mjs`. It fails on the broken state, checks the rules exist, and checks that every CSS link is cache-busted with one shared `?v=`.
 - 2026-12-08 · **Admin: Analytics hub → 🎁 Referrals tab** (`admin-referrals.js`; added to `SCRIPT_TAGS` before the hub and to the hub's `TABS`).
   - **Totals:** codes issued, referred signups (all time / last 30 days), referrers, Spotd Originals, and this month's raffle entries.
   - **Per-user table:** user + email, code, referred signups (all time / this month), Spotd Original Y/N with date, raffle entries, last referral. It has search, an "only with signups" filter and CSV export.
