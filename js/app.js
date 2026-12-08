@@ -3994,7 +3994,7 @@ function _feedShowMore() {
   const chunk = _feedRest.parts.splice(0, FEED_BATCH).join('');
   const btn = document.getElementById('feedMoreBtn');
   if (_feedRest.mode === 'std') {
-    const row = grid.querySelector('.card-std-row');
+    const row = grid.querySelector('.card-std-row--all') || grid.querySelector('.card-std-row');
     if (row) row.insertAdjacentHTML('beforeend', chunk);
     else if (btn) btn.insertAdjacentHTML('beforebegin', chunk);
     else grid.insertAdjacentHTML('beforeend', chunk);
@@ -4020,6 +4020,124 @@ function _feedArmObserver() {
     { rootMargin: '1200px 0px' });
   _feedObserver.observe(btn);
 }
+// ══════════════════════════════════════════════════════════
+// "TONIGHT" HOME (design overhaul item 2, 2026-12-08)
+// Replaces the hero/compact/standard Discover tiers in the default
+// (unfiltered, non-search, mobile) view with time-aware rows built from the
+// item-1 deal-first card: Live now · Starting soon · Tonight's events ·
+// Checked in tonight · Near you · Saved, then the full "All spots" list.
+// Every row is derived from venue/event data or real check-in counts. The
+// app has few users and near-zero organic check-ins, so the people row only
+// appears when a real count is > 0 — never a placeholder or invented number.
+// ══════════════════════════════════════════════════════════
+const HOME_ROW_CAP = 3;
+let _homeRows = {};
+function _isTonightHomeView() {
+  const f = state.filters;
+  return !isTwoPane() && !state.happeningNow && !state.favFilterOn
+    && !f.day && !f.area && !f.type && !(f.amenities && f.amenities.length)
+    && !(f.search && f.search.trim());
+}
+function _homeRowHTML(key, title, sub, list, nextDelay, opts = {}) {
+  _homeRows[key] = list;
+  const shown = list.slice(0, opts.cap || HOME_ROW_CAP);
+  const more = list.length - shown.length;
+  let h = `<section class="home-row" id="homeRow-${key}" aria-labelledby="homeRowT-${key}">`
+    + `<div class="feed-label home-row-label" id="homeRowT-${key}">${title}${sub ? ` <span class="home-row-sub">· ${sub}</span>` : ''}</div>`;
+  if (!shown.length) {
+    h += `<div class="home-row-empty">${opts.empty || ''}</div>`;
+  } else {
+    h += `<div class="card-std-row home-row-cards">` + shown.map(v => standardCardHTML(v, nextDelay(40))).join('') + `</div>`;
+    if (more > 0) {
+      h += opts.seeAll
+        ? `<button type="button" class="home-row-more" onclick="${opts.seeAll}">See all ${list.length} →</button>`
+        : `<button type="button" class="home-row-more" onclick="_homeRowMore('${key}',this)">Show ${more} more</button>`;
+    }
+  }
+  return h + `</section>`;
+}
+function _homeRowMore(key, btn) {
+  const list = _homeRows[key] || [];
+  const row = document.querySelector(`#homeRow-${key} .home-row-cards`);
+  if (!row) return;
+  row.insertAdjacentHTML('beforeend', list.slice(HOME_ROW_CAP).map(v => standardCardHTML(v, false)).join(''));
+  if (btn) btn.remove();
+  try { window.spotdImpScan && window.spotdImpScan(); } catch (e) {}
+  track('home_row_more', { row: key, count: list.length });
+}
+function homeUseLocation(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Locating…'; }
+  _getCurrentPosition(pos => {
+    state.userLat = pos.coords.latitude; state.userLng = pos.coords.longitude;
+    try { localStorage.setItem('spotd-location-granted', 'yes'); localStorage.setItem('spotd-user-location', JSON.stringify({ lat: state.userLat, lng: state.userLng, at: Date.now() })); } catch (e) {}
+    track('home_near_you_location', { granted: true });
+    renderCards();
+  }, () => {
+    if (btn) { btn.disabled = false; btn.textContent = 'Use my location'; }
+    showToast('Location access denied — enable it in settings');
+  }, { timeout: 8000 });
+}
+function _tonightHomeHTML(venues, nextDelay) {
+  _homeRows = {};
+  const { min } = hhNow();
+  let h = '';
+
+  // Live now — ending soonest first. Empty state says when deals start.
+  const live = venues.map(v => [v, hhActive(v)]).filter(x => x[1])
+    .sort((a, b) => a[1].remaining - b[1].remaining).map(x => x[0]);
+  const nextStart = live.length ? null : _nextHHStartToday();
+  h += _homeRowHTML('live', '<span class="hh-live-dot"></span>Live now', live.length ? 'happy hour on, ending soonest first' : '', live, nextDelay, {
+    seeAll: 'toggleHappeningNow()',
+    empty: nextStart !== null ? `No happy hours on right now. First deals start at ${_fmtHHClock(nextStart)} today.` : 'No happy hours on right now.',
+  });
+
+  // Starting soon — the next 3 hours, earliest first.
+  const soon = venues.map(v => [v, hhNextStartToday(v)]).filter(x => x[1] !== null && x[1] - min <= 180)
+    .sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  if (soon.length) h += _homeRowHTML('soon', 'Starting soon', 'next 3 hours', soon, nextDelay);
+
+  // Tonight's events — events rows linked to a venue that run today.
+  const evs = venues.filter(v => tonightEvent(v));
+  if (evs.length) h += _homeRowHTML('events', "Tonight's events", 'trivia, music, karaoke & more', evs, nextDelay);
+
+  // Checked in tonight — REAL counts only; the row is omitted at zero.
+  const busy = venues.filter(v => (state.goingCounts[v.id] || 0) > 0)
+    .sort((a, b) => (state.goingCounts[b.id] || 0) - (state.goingCounts[a.id] || 0));
+  if (busy.length) h += _homeRowHTML('checkins', 'Checked in tonight', 'where Spotd users are', busy, nextDelay);
+
+  // Near you — distance-sorted when we have a fix, otherwise an opt-in.
+  if (state.userLat != null && state.userLng != null) {
+    const near = venues.filter(v => v.lat != null && v.lng != null)
+      .map(v => [v, haversine(state.userLat, state.userLng, v.lat, v.lng)])
+      .filter(x => x[1] <= 2).sort((a, b) => a[1] - b[1]).slice(0, 12).map(x => x[0]);
+    h += _homeRowHTML('near', 'Near you', 'within 2 miles', near, nextDelay, {
+      empty: 'Nothing within 2 miles of you in this city yet.',
+    });
+  } else {
+    h += _homeRowHTML('near', 'Near you', '', [], nextDelay, {
+      empty: `See the spots closest to you. <button type="button" class="home-row-cta" onclick="homeUseLocation(this)">Use my location</button>`,
+    });
+  }
+
+  // Saved — the user's own favourites in this city.
+  const saved = currentUser ? venues.filter(v => isFavorite(v.id)) : [];
+  h += _homeRowHTML('saved', 'Saved', '', saved, nextDelay, {
+    seeAll: 'openFavView()',
+    empty: currentUser
+      ? 'Tap ☆ on any spot to keep it here.'
+      : `<button type="button" class="home-row-cta" onclick="openAuth('signin','favorite')">Sign in</button> to save spots for later.`,
+  });
+
+  // All spots — the full list in the chosen sort, batched as before.
+  h += `<div class="feed-label home-row-label">All spots <span class="home-row-sub">· ${venues.length}</span></div>`;
+  h += `<div class="card-std-row card-std-row--all">`;
+  const parts = venues.map(v => standardCardHTML(v, nextDelay(40)));
+  h += parts.slice(0, FEED_BATCH).join('');
+  if (parts.length > FEED_BATCH) _feedRest = { parts: parts.slice(FEED_BATCH), mode: 'std', footer: '' };
+  h += `</div>`;
+  return h;
+}
+
 // ═══════════════════════════════════════════════════════
 // FEED REDESIGN — Mixed layout render pipeline
 // Venues only — events are never standalone cards; they surface on their venue
@@ -4115,41 +4233,15 @@ function _renderCardsNow() {
     const _flatParts = venues.map((v, i) => standardCardHTML(v, nextDelay(25), i === 0));
     html += _flatParts.slice(0, FEED_BATCH).join('');
     if (_flatParts.length > FEED_BATCH) _feedRest = { parts: _flatParts.slice(FEED_BATCH), mode: 'flat', footer: '' };
+  } else if (_isTonightHomeView()) {
+    // ── "Tonight" home (design overhaul item 2) ──
+    html += _tonightHomeHTML(venues, nextDelay);
   } else {
-    // ── Hero cards ──
-    // Wrapped in .card-hero-row so desktop can lay heroes out multi-column.
-    // On mobile the wrapper is display:contents (see style.css), so the cards
-    // behave exactly as direct children — rendering is identical to before.
-    if (heroes.length) {
-      html += `<div class="feed-label">🔥 Hot right now <span style="opacity:.65;text-transform:none;letter-spacing:0">· most checked-in tonight</span></div>`;
-      html += `<div class="card-hero-row">`;
-      heroes.forEach((v, i) => {
-        html += heroCardHTML(v, nextDelay(80), i);
-      });
-      html += `</div>`;
-    }
-
-    // ── Compact grid ──
-    if (compactVenues.length) {
-      html += `<div class="feed-label">${heroes.length ? 'Near you' : 'Today\'s happy hours'}</div>`;
-      for (let i = 0; i < compactVenues.length; i += 2) {
-        html += `<div class="card-compact-row">`;
-        html += compactCardHTML(compactVenues[i], nextDelay(60));
-        if (compactVenues[i + 1]) {
-          html += compactCardHTML(compactVenues[i + 1], nextDelay(60));
-        }
-        html += `</div>`;
-      }
-    }
-
-    // ── Standard rows ──
-    // Wrapped in .card-std-row so desktop can lay these out multi-column.
-    // On mobile the wrapper is display:contents (see style.css), so rendering
-    // is identical to before.
-    if (standardVenues.length) {
-      html += `<div class="feed-label">More spots</div>`;
+    // ── Filtered browse: one flat list in the chosen sort order ──
+    if (venues.length) {
+      html += `<div class="feed-label">${venues.length} ${venues.length === 1 ? 'spot' : 'spots'}</div>`;
       html += `<div class="card-std-row">`;
-      const _stdParts = standardVenues.map(v => standardCardHTML(v, nextDelay(40)));
+      const _stdParts = venues.map(v => standardCardHTML(v, nextDelay(40)));
       html += _stdParts.slice(0, FEED_BATCH).join('');
       if (_stdParts.length > FEED_BATCH) _feedRest = { parts: _stdParts.slice(FEED_BATCH), mode: 'std', footer: '' };
       html += `</div>`;
