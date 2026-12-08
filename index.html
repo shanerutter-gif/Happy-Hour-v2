@@ -83,7 +83,7 @@
 <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"></noscript>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<link rel="stylesheet" href="css/style.css?v=20261208e"><link rel="stylesheet" href="css/uplevel.css?v=20260922c"><link rel="stylesheet" href="css/creator.css?v=20261005a">
+<link rel="stylesheet" href="css/style.css?v=20261208f"><link rel="stylesheet" href="css/uplevel.css?v=20260922c"><link rel="stylesheet" href="css/creator.css?v=20261005a">
 <style>
 .card-claim { padding: 4px 16px 12px; }
 .claim-link { font-size: 12px; color: rgba(42,31,20,0.4); text-decoration: none; }
@@ -432,7 +432,7 @@
     <nav class="desktop-nav" id="desktopNav" aria-label="Primary">
       <button class="desktop-nav-btn active" onclick="bottomNavFeed(this)">Discover</button>
       <button class="desktop-nav-btn" onclick="bottomNavSocial(this)">Share</button>
-      <button class="desktop-nav-post" onclick="openComposer()" aria-label="New post" title="New post">+ Post</button>
+      <button class="desktop-nav-post" onclick="openCheckinStart()" aria-label="Check in or post" title="Check in or post">+ Check in</button>
       <button class="desktop-nav-btn desktop-nav-profile" onclick="bottomNavProfile(this)">Profile</button>
       <!-- "More" dropdown: reach the marketing/about/legal pages from inside the
            app (they're otherwise only linked from the landing page footer). -->
@@ -805,13 +805,13 @@ function dismissAppDownload() {
 
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3"></script>
 <script defer src="js/consent.js?v=20261107a"></script>
-<script defer src="js/db.js?v=20261107a"></script>
+<script defer src="js/db.js?v=20261208f"></script>
 <script defer src="js/onboarding.js?v=20261106a"></script>
 <script defer src="js/push.js?v=20260408a"></script>
 <script defer src="js/icons.js?v=20260716a"></script>
 <script defer src="js/creator.js?v=20261005a"></script>
 <script defer src="js/schedule.js?v=20261017a"></script>
-<script defer src="js/app.js?v=20261208e"></script>
+<script defer src="js/app.js?v=20261208f"></script>
 <script defer src="js/tooltips.js?v=20260916b"></script>
 <script defer src="js/welcome-tour.js?v=20261107a"></script>
 <script defer src="js/impressions.js?v=20261107a"></script>
@@ -844,9 +844,6 @@ if (window.spotdNative) {
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           <span class="social-notif-dot" id="socialDmDot" style="display:none"></span>
         </button>
-        <button class="social-refresh-btn" onclick="openFindPeople()" title="Find people">
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        </button>
         <button class="social-refresh-btn" onclick="openSocialNotifications()" title="Notifications" id="socialNotifBtn">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <span class="social-notif-dot" id="socialNotifDot" style="display:none"></span>
@@ -857,7 +854,7 @@ if (window.spotdNative) {
       <div class="social-sub-tabs-inner">
         <button class="social-sub-tab active" id="socialSubFollowing" onclick="switchSocialTab('following')">Following</button>
         <button class="social-sub-tab" id="socialSubPublic" onclick="switchSocialTab('public')">Public</button>
-        <button class="social-sub-tab" id="socialSubTrending" onclick="switchSocialTab('trending')">🔥 Trending</button>
+        <button class="social-sub-tab" id="socialSubTrending" onclick="switchSocialTab('trending')">Trending</button>
       </div>
     </div>
     <div class="social-ptr" id="socialPtr" aria-hidden="true">

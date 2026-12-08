@@ -1114,6 +1114,10 @@ async function fetchCheckInCounts(citySlug, date) {
       const { data, error } = await db.from('check_ins')
         .select('venue_id')
         .eq('city_slug', citySlug).eq('date', date)
+        // User-attributed rows only (design overhaul item 6): rows with no
+        // user_id are demo/seed count-fuel and must never inflate a shown
+        // count — same rule as fetchTodayCheckInsWithProfiles + the feed.
+        .not('user_id', 'is', null)
         .order('id', { ascending: true })
         .range(from, from + PAGE - 1);
       if (error) throw error;
