@@ -27,12 +27,12 @@ check('map slide still shows the config count', html.includes('id="obScreen1Titl
 
 // ── Step map ──
 const screens = [...html.matchAll(/<div class="ob-screen ob-screen--(?:active|next)[^"]*" id="(\w+)"/g)].map(m => m[1]);
-check('9 steps in order, no auth wall', JSON.stringify(screens) === JSON.stringify(
-  ['obScreen0', 'obScreenCity', 'obScreen1', 'obScreen2', 'obScreen3', 'obScreen4', 'obScreenSocial', 'obScreenLocation', 'obScreenAlerts']));
-check('no sign-in wall in onboarding', !html.includes('id="obScreen5"') && !html.includes('obGuestSkip()'));
-check('9 progress dots', (html.slice(html.indexOf('id="obDots"'), html.indexOf('Screen 0: Opener')).match(/class="ob-dot/g) || []).length === 9);
-check('totalScreens = 9 and OB_STEP names match', /totalScreens: 9,/.test(ob)
-  && /const OB_STEP_NAMES = \['opener', 'city', 'map', 'vibe', 'neighborhood', 'attribution', 'social', 'location', 'alerts'\];/.test(ob));
+check('10 steps in order; the account step is last (hotfix 2026-12-08)', JSON.stringify(screens) === JSON.stringify(
+  ['obScreen0', 'obScreenCity', 'obScreen1', 'obScreen2', 'obScreen3', 'obScreen4', 'obScreenSocial', 'obScreenLocation', 'obScreenAlerts', 'obScreenAccount']));
+check('old sign-up wall gone (the account step is skippable)', !html.includes('id="obScreen5"') && !html.includes('obGuestSkip()'));
+check('10 progress dots', (html.slice(html.indexOf('id="obDots"'), html.indexOf('Screen 0: Opener')).match(/class="ob-dot/g) || []).length === 10);
+check('totalScreens = 10 and OB_STEP names match', /totalScreens: 10,/.test(ob)
+  && /const OB_STEP_NAMES = \['opener', 'city', 'map', 'vibe', 'neighborhood', 'attribution', 'social', 'location', 'alerts', 'account'\];/.test(ob));
 check('last step finishes into the app (no cap at the last screen)', /if \(n >= obState\.totalScreens\) \{ obFinishFlow\(\); return; \}/.test(ob));
 
 // ── (a) Opener over live data ──
@@ -40,7 +40,7 @@ check('opener enters the city behind the overlay', /function _obOpenOverLiveCity
 check('3 real deals from loaded venues (hhActive / hhNextStartToday)', /const OB_LIVE_ROWS = 3;/.test(ob) && /hhActive\(v\)/.test(ob) && /hhNextStartToday\(v\)/.test(ob));
 check('count is the exact live (or starts-later) count', /p\.live \+ '<\/span> happy hour' \+ \(p\.live === 1 \? '' : 's'\) \+ ' on right now in '/.test(ob));
 check('no fake rows: empty state renders nothing', /if \(!p\.rows\.length\) \{ _obSetLiveCopy\(\{ empty: true \}\); return; \}/.test(ob) && /\.ob-live-deals\.ob-ld--empty \{ display: none; \}|\.ob-live-deals:empty, \.ob-live-deals\.ob-ld--empty \{ display: none; \}/.test(css));
-check('opener panel is glass over the live feed', /#onboardingOverlay\.ob-overlay--live \{/.test(css) && /\.ob-opener-panel \{[^}]*backdrop-filter: var\(--glass-blur\)/.test(css));
+check('opener is a full-screen takeover; its live deals sit on one glass card', !/ob-overlay--live \{/.test(css) && /#onboardingOverlay \.ob-live-deals\.ob-ld--ready \{[^}]*backdrop-filter: var\(--glass-blur\)/.test(css));
 
 // Run the deal picker on fake venues
 {
@@ -73,9 +73,9 @@ check('answer survives until a later-session signup', /sessionStorage\.setItem\(
 
 // ── (c) Location priming ──
 check('onboarding location step: purpose line + Not now', html.includes('Your location only sorts spots by distance — it stays on your phone.') && /onclick="obLocationNotNow\(\)">Not now/.test(html));
-check('automatic OS ask is primed first, never during onboarding', /const _primeThenRequest = \(\) => \{\s*if \(window\.__obActive\) return;\s*openLocationPrime\(\(\) => _requestLocation\('prime'\)\);/.test(app)
+check('automatic OS ask is primed first, never during onboarding', /const _primeThenRequest = \(\) => \{\s*if \(window\.__obActive\) return;\s*openLocationPrime\(\(done\) => _requestLocation\('prime', done\)\);/.test(app)
   && (app.match(/_primeThenRequest\(\);/g) || []).length === 2);
-check('primer skipped when the browser already decided', /if \(r\.state === 'granted'\) \{ onAllow\(\); return; \}\s*if \(r\.state === 'denied'\) return;/.test(app));
+check('primer skipped when the browser already decided', /if \(r\.state === 'granted'\) \{ onAllow\(\(\) => \{\}\); return; \}\s*if \(r\.state === 'denied'\) return;/.test(app));
 check('Not now keeps the every-3rd-open re-ask', /function locationPrimeChoice[\s\S]*?localStorage\.setItem\('spotd-location-deny-count', '0'\)/.test(app));
 
 // ── (d) Deferred sign-in ──
@@ -106,7 +106,7 @@ check('first check-in timed once from onboarding start', /_trackFirstCheckin\(ve
 check('no hard-coded colours or radii', !/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css)
   && [...css.matchAll(/border(?:-[a-z]+)*-radius\s*:\s*([^;]+);/g)].every(m => /^(0|var\(--r-[a-z]+\)( var\(--r-[a-z]+\) 0 0)?)$/.test(m[1].trim())));
 const blurred = [...css.matchAll(/([^{}]+)\{[^}]*backdrop-filter:\s*var\(--glass-blur\)/g)].map(m => m[1].trim());
-check('blur only on single surfaces (opener panel, gate / priming sheets)', blurred.length === 2 && blurred.every(s => /ob-opener-panel|gate-sheet/.test(s)));
+check('blur only on single surfaces (opener deals card, gate / priming sheets)', blurred.length === 2 && blurred.every(s => /ob-live-deals|gate-sheet/.test(s)));
 
 console.log(`onboarding-phase6: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

@@ -470,17 +470,19 @@ function renderNav(user) {
 }
 
 function renderBottomNav(user) {
-  if (!user) {
-    // No user — hide nav if it exists
+  // Browse-first (Phase 6): guests browsing a city get the tab bar too —
+  // only the marketing landing (no city) has none.
+  if (!user && !state.city) {
     const bar = document.getElementById('bottomNav');
     if (bar) bar.style.display = 'none';
     return;
   }
-  // Build initials for profile avatar
-  const fullName = user.user_metadata?.full_name || '';
-  const initials = fullName
+  // Build initials for profile avatar (a person icon for guests)
+  const fullName = user?.user_metadata?.full_name || '';
+  const initials = !user ? '' : fullName
     ? fullName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
     : '?';
+  const guestAvatar = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
 
   let bar = document.getElementById('bottomNav');
   if (!bar) {
@@ -503,13 +505,16 @@ function renderBottomNav(user) {
         <span>Check in</span>
       </button>
       <button class="bottom-nav-btn" id="bnProfile" onclick="bottomNavProfile(this)">
-        <div class="bn-avatar" id="bnAvatarCircle">${initials}<span class="bn-dot" id="bnProfileBadge" style="display:none"></span></div>
+        <div class="bn-avatar${user ? '' : ' bn-avatar--guest'}" id="bnAvatarCircle">${user ? initials : guestAvatar}<span class="bn-dot" id="bnProfileBadge" style="display:none"></span></div>
         <span id="bnProfileLabel">Profile</span>
       </button>`;
     document.body.appendChild(bar);
   } else {
     const avatar = document.getElementById('bnAvatarCircle');
-    if (avatar) avatar.textContent = initials;
+    if (avatar) {
+      avatar.classList.toggle('bn-avatar--guest', !user);
+      avatar.innerHTML = (user ? initials : guestAvatar) + '<span class="bn-dot" id="bnProfileBadge" style="display:none"></span>';
+    }
   }
   bar.style.display = 'flex';
   // Place the sliding highlight capsule under the active tab. Retry a few
@@ -775,6 +780,7 @@ function bottomNavFeed(btn) {
 
 function bottomNavSocial(btn) {
   if(typeof haptic==='function')haptic('light');
+  if (!currentUser) { openAuth('signin', 'social'); return; }
   track('tab_change', { tab: 'share' });
   _setActiveNavBtn(btn);
   _navHideAll('social');
@@ -791,6 +797,7 @@ function bottomNavNews(btn) {
 
 function bottomNavProfile(btn) {
   if(typeof haptic==='function')haptic('light');
+  if (!currentUser) { openAuth('signin', 'profile'); return; }
   track('tab_change', { tab: 'profile' });
   _setActiveNavBtn(btn);
   _navHideAll('profile');
@@ -2945,8 +2952,8 @@ async function enterCity(slug, name, stateCode) {
     if (nearBtn) nearBtn.classList.add('active');
   }
 
-  function _requestLocation(via) {
-    if (!navigator.geolocation && !_isCapacitorNative()) { _defaultToAZ(); return; }
+  function _requestLocation(via, done) {
+    if (!navigator.geolocation && !_isCapacitorNative()) { _defaultToAZ(); if (done) done('unavailable'); return; }
     _activateNearest();
     if (nearBtn) { nearBtn.innerHTML = `${ICN.pin} Locating…`; nearBtn.disabled = true; }
     _getCurrentPosition(
@@ -2959,24 +2966,26 @@ async function enterCity(slug, name, stateCode) {
         try { localStorage.setItem('spotd-user-location', JSON.stringify({ lat: state.userLat, lng: state.userLng, at: Date.now() })); } catch(e) {}
         if (nearBtn) { nearBtn.innerHTML = `${ICN.pin} Nearest`; nearBtn.disabled = false; }
         applyFilters();
+        if (done) done('granted');
       },
       (err) => {
         track('location_permission', { result: (err && err.code === 1) ? 'denied' : 'unavailable', via: via || 'auto' });
         localStorage.setItem('spotd-location-deny-count', '0');
         if (nearBtn) { nearBtn.innerHTML = `${ICN.pin} Nearest`; nearBtn.disabled = false; }
         _defaultToAZ();
+        if (done) done((err && err.code === 1) ? 'denied' : 'unavailable');
       },
       { timeout: 6000 }
     );
   }
 
   // Onboarding's location step (and the priming sheet) ask through this.
-  window.spotdRequestLocation = (via) => _requestLocation(via);
+  window.spotdRequestLocation = (via, done) => _requestLocation(via, done);
   // The OS prompt is always primed first (one purpose line, "Not now").
   // While onboarding is open its own location step does the priming.
   const _primeThenRequest = () => {
     if (window.__obActive) return;
-    openLocationPrime(() => _requestLocation('prime'));
+    openLocationPrime((done) => _requestLocation('prime', done));
   };
 
   if (locationGranted) {
@@ -3000,7 +3009,12 @@ async function enterCity(slug, name, stateCode) {
     // Then fetch fresh GPS in background and re-sort — but not on every city
     // switch: a fix from the last 20 minutes is plenty for "nearest", and each
     // request can surface a permission dialog. Nearest/Locate-me always refresh.
-    if (Date.now() - cachedAt > 20 * 60 * 1000) _requestLocation();
+    // Never during onboarding: on iOS even a granted app can show the web
+    // view's per-site prompt, and it must not land on an unrelated step.
+    if (Date.now() - cachedAt > 20 * 60 * 1000) {
+      if (window.__obActive) window._obDeferredLocate = () => _requestLocation('auto');
+      else _requestLocation();
+    }
   } else {
     // Not yet granted — check if we should ask on this open
     const denyCount = parseInt(localStorage.getItem('spotd-location-deny-count'), 10);
@@ -5763,6 +5777,8 @@ const ACCOUNT_GATE = {
   favorite: { trigger: 'save',    title: 'Save it for later',          sub: 'A free account keeps your saved spots in one list, on every device.' },
   checkin:  { trigger: 'checkin', title: 'Check in and share your night', sub: 'A free account lets you check in, add a photo and tag the friends you’re with.' },
   follow:   { trigger: 'follow',  title: 'Follow and stay in the loop',  sub: 'A free account lets you follow people, venues and neighborhoods and see their check-ins.' },
+  social:   { trigger: 'share',   title: 'See what your friends are up to', sub: 'A free account shows check-ins from people you follow and lets you share your night.' },
+  profile:  { trigger: 'profile', title: 'Save spots and plan with friends', sub: 'A free account keeps your saved spots, check-ins and friends in one place.' },
 };
 function openAccountGate(context) {
   const g = ACCOUNT_GATE[context];
@@ -5776,7 +5792,7 @@ function openAccountGate(context) {
   ov.innerHTML = `
     <div class="sheet sheet--no-x gate-sheet" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
       <div class="sheet-handle"></div>
-      <div class="gate-icon gate-icon--${g.trigger}" aria-hidden="true">${g.trigger === 'save' ? icn('star', 26) : g.trigger === 'checkin' ? icn('pin', 26) : icn('users', 26)}</div>
+      <div class="gate-icon gate-icon--${g.trigger}" aria-hidden="true">${g.trigger === 'save' ? icn('star', 26) : g.trigger === 'checkin' ? icn('pin', 26) : g.trigger === 'profile' ? icn('heart', 26) : icn('users', 26)}</div>
       <div class="gate-title" id="gateTitle">${esc(g.title)}</div>
       <p class="gate-sub">${esc(g.sub)}</p>
       <div class="gate-actions">
@@ -5832,7 +5848,7 @@ function openLocationPrime(onAllow) {
         <div class="gate-title" id="locPrimeTitle">See what's closest to you</div>
         <p class="gate-sub">Your location only sorts spots by distance — it stays on your phone.</p>
         <div class="gate-actions">
-          <button type="button" class="gate-primary" onclick="locationPrimeChoice('allow')">Allow location</button>
+          <button type="button" class="gate-primary" onclick="locationPrimeChoice('allow')">Share my location</button>
           <button type="button" class="gate-notnow" onclick="locationPrimeChoice('not_now')">Not now</button>
         </div>
       </div>`;
@@ -5844,7 +5860,7 @@ function openLocationPrime(onAllow) {
   try {
     if (navigator.permissions && navigator.permissions.query) {
       navigator.permissions.query({ name: 'geolocation' }).then(r => {
-        if (r.state === 'granted') { onAllow(); return; }
+        if (r.state === 'granted') { onAllow(() => {}); return; }
         if (r.state === 'denied') return;
         ask();
       }).catch(ask);
@@ -5856,10 +5872,20 @@ function openLocationPrime(onAllow) {
 function locationPrimeChoice(choice) {
   track('location_prime_choice', { choice, surface: 'app' });
   const ov = document.getElementById('locPrimeOverlay');
-  if (ov) dismissOverlay(ov);
   const fn = window._locPrimeAllow; window._locPrimeAllow = null;
-  if (choice === 'allow' && typeof fn === 'function') fn();
-  else try { localStorage.setItem('spotd-location-deny-count', '0'); } catch (e) {}
+  if (choice === 'allow' && typeof fn === 'function') {
+    // Ask in the same tap so the app-level and per-site prompts arrive
+    // back-to-back over this sheet; close it once the OS has answered.
+    const btn = ov && ov.querySelector('.gate-primary');
+    if (btn) { btn.disabled = true; btn.textContent = 'Waiting for permission…'; }
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; if (ov) dismissOverlay(ov); };
+    fn(close);
+    setTimeout(close, 25000);
+    return;
+  }
+  if (ov) dismissOverlay(ov);
+  try { localStorage.setItem('spotd-location-deny-count', '0'); } catch (e) {}
 }
 
 // (e) Alert preferences. Each switch says what it sends and how often — and
@@ -8784,6 +8810,12 @@ function closeOverlay(id) {
   // closeProfile): a programmatic close unwinds the entry so the next
   // browser-back goes to the real previous page, not a stale sheet state.
   if (id === 'modalOverlay' && _modalHistoryPushed) { _modalHistoryPushed = false; history.back(); }
+}
+// Body scroll is locked while any overlay is open (presentOverlay /
+// openOverlay). Call this wherever an overlay leaves the DOM without going
+// through closeOverlay/dismissOverlay, and at onboarding finish.
+function releaseScrollLockIfIdle() {
+  if (!document.querySelector('.overlay.open')) document.body.style.overflow = '';
 }
 function dismissOverlay(el) {
   if (!el) return;
@@ -11840,6 +11872,10 @@ function confirmAge(isOldEnough) {
     localStorage.setItem('spotd-age-verified', '1');
     const overlay = document.getElementById('ageGateOverlay');
     if (overlay) overlay.remove();
+    // presentOverlay() locked body scroll; removing the node doesn't undo
+    // it. With browse-first onboarding the user lands on the page-scrolled
+    // feed, where this left every scroll dead (Shane, 2026-12-08).
+    releaseScrollLockIfIdle();
   } else {
     document.getElementById('ageGateOverlay').querySelector('.sheet').innerHTML = `
       <div style="font-size:40px;margin-bottom:8px">🚫</div>

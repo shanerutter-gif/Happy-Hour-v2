@@ -666,6 +666,23 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Onboarding hotfix after Phase 6 (Shane, on device).**
+  - **P0-1 (dead end after onboarding):** two root causes.
+    - (a) The **age gate** (`checkAgeGate` → `presentOverlay`) locks `body.style.overflow`, and `confirmAge` removed the node without unlocking. It was harmless while new users landed on the self-scrolling marketing homepage; browse-first lands them on the page-scrolled feed, so scroll went dead. The new `releaseScrollLockIfIdle()` unlocks only when no `.overlay.open` remains, and is called from `confirmAge` and on onboarding finish (`_obReleasePage`).
+    - (b) `renderBottomNav(null)` **hid the tab bar for every guest**. Now it hides only on the marketing landing (`!user && !state.city`); guests get a person-icon profile slot, and **Share/Profile open the account gate** (new `social` / `profile` entries in `ACCOUNT_GATE`).
+    - **Rule: any overlay removed without `closeOverlay`/`dismissOverlay` must call `releaseScrollLockIfIdle()`.**
+  - **P0-2 (account step):** new last step `account` (10 steps; `OB_STEP.account = 9`), framed "Save spots and plan with friends", fully skippable ("Not now"). It offers Sign in with Apple / Google / **email code**, plus a "Use a password instead" fallback.
+    - The email code is a new `/api/auth` mode pair: `otp_send` → GoTrue `/auth/v1/otp` (creates the user) and `otp_verify` → `/auth/v1/verify`. On the client, `authSendEmailCode` / `authVerifyEmailCode` in `js/db.js` adopt the session like a password sign-in, and a new account runs the signup bookkeeping.
+    - **The 6-digit code only appears if Supabase's Magic Link email template includes `{{ .Token }}`** (Dashboard → Auth → Email Templates); the link in it signs in either way.
+    - Signing in anywhere in onboarding finishes it (`obComplete` → `obFinishFlow`, `action: signed_in`). The deferred save / check-in / follow gates stay.
+  - **P1-3:** the opener is a full-viewport takeover again: the opaque overlay, no glass panel floating over the app chrome. The real deals sit on one glass card; the `.ob-overlay--live` mode is removed.
+  - **P1-4 (location timing):**
+    - "Share my location" calls geolocation inside the tap, and the step stays up ("Waiting for permission…") until the OS answers, with a 25s safety. On iOS the app-level and per-site prompts then arrive back-to-back over that step.
+    - The alerts step likewise waits for the push answer before moving to the account step.
+    - `enterCity`'s background location refresh is deferred while onboarding is open (`window._obDeferredLocate`).
+    - The in-app primer does the same in-tap ask.
+  - Guard: `tests/onboarding-hotfix.test.mjs` (28 checks, including a real-Chromium run that walks the whole flow as a fresh user and asserts the tab bar is visible and scroll is restored). Cache → `?v=20261208q` (Phase 7's paused branch used `p`).
+
 - 2026-12-08 · **Onboarding functional rework (Phase 6): browse-first, with the social-proof numbers untouched.**
   - **Built from:** the brief's summary. The teardown plan at `~/workspace/goals/.../5ish-functional-teardown-2026-12-08.md` wasn't reachable from the cloud session.
   - **Hard constraint kept:** OB_CITY_CONFIG, the headline pools, the `liveCount` seed and the city/map/vibe/neighborhood/social slides are byte-identical to before. The opener keeps its copy and its "65 happy-hour deals tonight" pill.
