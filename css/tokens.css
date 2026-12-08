@@ -130,9 +130,35 @@
   --r-sm:10px; --r-md:14px; --r-lg:20px;
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
   --space-5:20px; --space-6:24px; --space-7:32px; --space-8:40px;
-  --r-xs:4px;
-  --on-accent:#fff; /* text/icons on coral fills */   /* joined corners inside a chat-bubble group */
+  --r-xs:4px;   /* joined corners inside a chat-bubble group */
+  --on-accent:#fff; /* text/icons on coral fills */
+  --live:#22c55e;   /* "happy hour on now" green (matches .st-chip--live) */
   /* Bottom padding a scroll list needs so the floating tab bar
      (64px, 8px above the safe area) never covers its last row. */
   --nav-clear:calc(64px + 8px + env(safe-area-inset-bottom, 0px) + var(--space-4));
+}
+
+/* Liquid Glass material (2026-12-08, standing direction — see CLAUDE.md).
+   Frosted translucent surface + backdrop blur + a top-edge highlight + soft
+   shadow. Spotd's colours stay; this is a material, not a reskin.
+   BLUR ONLY on surfaces that exist once or a few times on screen (sheets, the
+   tab bar, floating buttons, header chips). Anything repeated per row/card/post
+   in a scrolling list uses --glass-tint + highlight + shadow, never the blur. */
+:root, [data-theme="light"] {
+  --glass-fill:        rgba(255,250,244,0.70);
+  --glass-fill-strong: rgba(255,250,244,0.84);
+  --glass-tint:        rgba(255,255,255,0.58);   /* no-blur glass for repeated items */
+  --glass-blur:        blur(22px) saturate(1.7);
+  --glass-border:      rgba(255,255,255,0.60);
+  --glass-highlight:   inset 0 1px 0 rgba(255,255,255,0.75);
+  --glass-shadow:      0 12px 32px -14px rgba(42,31,20,0.30), 0 2px 6px rgba(42,31,20,0.07);
+}
+[data-theme="dark"] {
+  --glass-fill:        rgba(30,24,18,0.62);
+  --glass-fill-strong: rgba(30,24,18,0.80);
+  --glass-tint:        rgba(255,255,255,0.07);
+  --glass-blur:        blur(22px) saturate(1.5);
+  --glass-border:      rgba(255,255,255,0.10);
+  --glass-highlight:   inset 0 1px 0 rgba(255,255,255,0.12);
+  --glass-shadow:      0 12px 32px -14px rgba(0,0,0,0.70), 0 2px 6px rgba(0,0,0,0.30);
 }

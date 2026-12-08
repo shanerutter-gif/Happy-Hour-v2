@@ -87,6 +87,7 @@ check('tour: localStorage key unchanged (no re-tour)',
   tooltips.includes("const TT_KEY = 'spotd-tooltips-done'"));
 // Every step target must exist in the current DOM sources.
 check('tour: #searchBox exists', indexHtml.includes('id="searchBox"'));
+check('tour: #ccBubble exists (search step target)', indexHtml.includes('id="ccBubble"'));
 check('tour: #filterToggle exists', indexHtml.includes('id="filterToggle"'));
 check('tour: #viewToggle exists', indexHtml.includes('id="viewToggle"'));
 check('tour: card classes exist', app.includes('card-hero') && app.includes('card-compact') && app.includes('card-std'));

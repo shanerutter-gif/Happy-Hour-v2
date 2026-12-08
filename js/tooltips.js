@@ -7,11 +7,11 @@
 const TT_KEY = 'spotd-tooltips-done';
 const TT_STEPS = [
   {
-    target: '#searchBox',
+    target: '#ccBubble',
     title: 'Find Your Spot',
-    text: 'Search bars, restaurants, deals, or neighborhoods.',
+    text: 'Tap the spyglass to search bars, deals or neighborhoods \u2014 or pick a quick filter.',
     emoji: '\uD83D\uDD0D',
-    pos: 'below',
+    pos: 'above',
   },
   {
     target: '#filterToggle',
