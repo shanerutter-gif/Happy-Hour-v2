@@ -83,7 +83,7 @@
 <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"></noscript>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<link rel="stylesheet" href="css/style.css?v=20261208h"><link rel="stylesheet" href="css/uplevel.css?v=20260922c"><link rel="stylesheet" href="css/creator.css?v=20261005a">
+<link rel="stylesheet" href="css/style.css?v=20261208i"><link rel="stylesheet" href="css/uplevel.css?v=20260922c"><link rel="stylesheet" href="css/creator.css?v=20261005a">
 <style>
 .card-claim { padding: 4px 16px 12px; }
 .claim-link { font-size: 12px; color: rgba(42,31,20,0.4); text-decoration: none; }
@@ -470,64 +470,70 @@
       </button>
     </div>
     <div class="chips-row" id="chipsRow"></div>
-    <div class="filter-panel" id="filterPanel">
-      <div class="fp-inner">
-        <div class="fp-header">
-          <div class="fp-title">Filters</div>
-          <div class="fp-header-right">
-            <button class="fp-clear-all" onclick="clearAllFilters()">Reset</button>
-            <button class="fp-done" onclick="toggleFilters()">Done</button>
-          </div>
+  </div>
+
+  <!-- FILTERS — slide-up bottom sheet (filters overhaul, 2026-12-08). Lives
+       outside .controls: that sticky bar has a backdrop-filter, which would
+       make it the containing block for a fixed sheet. Every control id the
+       filter code uses is kept (happeningToggle, planNightCta, sortFilters +
+       sort-*, dayFilters/areaFilters/typeFilters, amenityFilters,
+       favFilterGroup/favFilterBtn); the three selects became chip rows. -->
+  <div class="overlay ovl-slide filter-overlay" id="filterOverlay" onclick="if(event.target===this)closeFilters()">
+    <div class="sheet sheet--no-x fsheet" id="filterPanel" role="dialog" aria-modal="true" aria-labelledby="fsTitle">
+      <div class="fs-head">
+        <div class="sheet-handle fs-grab"></div>
+        <div class="fs-head-row">
+          <button type="button" class="fs-reset" onclick="clearAllFilters()">Reset</button>
+          <div class="fs-title" id="fsTitle">Filters</div>
+          <button type="button" class="fs-done" onclick="closeFilters()">Done</button>
         </div>
-        <div class="fp-row-planner">
+      </div>
+      <div class="fs-body">
+        <div class="fs-quick">
           <!-- "Happening now" is a filter, so it lives with the filters (the
-               active-chip row still shows a clearable 🟢 chip while it's on). -->
+               active-chip row still shows a clearable chip while it's on). -->
           <button class="happening-toggle" id="happeningToggle" onclick="toggleHappeningNow()" aria-pressed="false">
             <span class="happening-dot"></span>
             <svg class="ht-ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
             <span class="ht-label">Happening now</span>
           </button>
-          <button class="plan-night-cta" id="planNightCta" onclick="toggleFilters();openNightPlanner()">
+          <button class="plan-night-cta" id="planNightCta" onclick="closeFilters();openNightPlanner()">
             <span class="pnc-emoji">🌙</span>
             <span class="pnc-text"><span class="pnc-title">Plan my night out</span><span class="pnc-sub">Build a bar crawl in seconds</span></span>
             <span class="pnc-go">›</span>
           </button>
         </div>
-        <div class="fp-row-sort">
-          <div class="fg-label">Sort</div>
-          <div class="filter-scroll" id="sortFilters">
+        <section class="fs-sec">
+          <div class="fs-label">Sort</div>
+          <div class="fs-chips" id="sortFilters">
             <button class="pill active" id="sort-name" onclick="setSort('name',this)">A–Z</button>
             <button class="pill" id="sort-distance" onclick="setSort('distance',this)">Nearest</button>
             <button class="pill" id="sort-default" onclick="setSort('default',this)">Featured</button>
           </div>
-        </div>
-        <div class="fp-row-selects">
-          <div class="fp-select-col" id="fgDay">
-            <div class="fg-label">Day</div>
-            <select class="filter-select" id="dayFilters" onchange="setFilterFromSelect('day', this)">
-              <option value="">Any</option>
-            </select>
-          </div>
-          <div class="fp-select-col">
-            <div class="fg-label">Area</div>
-            <select class="filter-select" id="areaFilters" onchange="setFilterFromSelect('area', this)">
-              <option value="">Any</option>
-            </select>
-          </div>
-          <div class="fp-select-col" id="fgType">
-            <div class="fg-label">Type</div>
-            <select class="filter-select" id="typeFilters" onchange="setFilterFromSelect('type', this)">
-              <option value="">Any</option>
-            </select>
-          </div>
-        </div>
-        <div class="fp-row-amenities">
-          <div class="fg-label">Amenities</div>
-          <div class="fp-amenity-scroll" id="amenityFilters"></div>
-        </div>
-        <div class="fp-row-saved" id="favFilterGroup" style="display:none">
-          <button class="pill" id="favFilterBtn" onclick="toggleFavFilter()">★ Saved Only</button>
-        </div>
+        </section>
+        <section class="fs-sec" id="fgDay">
+          <div class="fs-label">Day</div>
+          <div class="fs-chips" id="dayFilters"></div>
+        </section>
+        <section class="fs-sec">
+          <div class="fs-label">Area</div>
+          <div class="fs-chips" id="areaFilters"></div>
+        </section>
+        <section class="fs-sec" id="fgType">
+          <div class="fs-label">Type</div>
+          <div class="fs-chips" id="typeFilters"></div>
+        </section>
+        <section class="fs-sec">
+          <div class="fs-label">Amenities</div>
+          <div class="fs-chips" id="amenityFilters"></div>
+        </section>
+        <section class="fs-sec" id="favFilterGroup" style="display:none">
+          <div class="fs-label">Saved</div>
+          <div class="fs-chips"><button class="pill" id="favFilterBtn" onclick="toggleFavFilter()">★ Saved only</button></div>
+        </section>
+      </div>
+      <div class="fs-foot">
+        <button type="button" class="fs-apply" id="fsApply" onclick="closeFilters()">Done</button>
       </div>
     </div>
   </div>
@@ -795,7 +801,7 @@ function dismissAppDownload() {
 <script defer src="js/icons.js?v=20260716a"></script>
 <script defer src="js/creator.js?v=20261005a"></script>
 <script defer src="js/schedule.js?v=20261017a"></script>
-<script defer src="js/app.js?v=20261208h"></script>
+<script defer src="js/app.js?v=20261208i"></script>
 <script defer src="js/tooltips.js?v=20260916b"></script>
 <script defer src="js/welcome-tour.js?v=20261107a"></script>
 <script defer src="js/impressions.js?v=20261107a"></script>

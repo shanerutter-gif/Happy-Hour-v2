@@ -651,6 +651,28 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Filters overhaul: the Discover Filters panel is now a slide-up bottom sheet with chip rows and a "Show N spots" button.** It replaces the old absolute dropdown `.filter-panel` inside `.controls`, which had a clipped header, `<select>`s that truncated ("All neighb…") and heavy emoji amenity blocks.
+  - **Markup (`index.html`).**
+    - `#filterOverlay` (`.overlay.ovl-slide.filter-overlay`) wraps `#filterPanel` (`.sheet.sheet--no-x.fsheet`, the scroller).
+    - It sits OUTSIDE `.controls`, whose backdrop-filter would become the containing block for a fixed sheet. `openFilters()` also moves it under `<body>`.
+    - Inside: a sticky `.fs-head` (Reset · Filters · Done, 44px tap targets), `.fs-body` and a sticky `.fs-foot` holding `#fsApply`.
+    - Swipe-down only starts at scrollTop 0 (`attachSwipeDismiss`); backdrop tap and Done also close it.
+  - **Every control id is kept:** `happeningToggle`, `planNightCta` (now `closeFilters();openNightPlanner()`), `sortFilters` + `sort-*`, `dayFilters`/`areaFilters`/`typeFilters` (now `.fs-chips` chip rows, not selects), `amenityFilters`, `favFilterGroup`/`favFilterBtn`.
+  - **JS (`js/app.js`).**
+    - `buildFilterPills`/`buildTypeFilters` render the day chips (Any + Sun…Sat, a "Today" tag), the area chips and the type chips (Any + `HH_TYPES`).
+    - Area chips show the top `FS_AREA_TOP=10` areas by venue count (alphabetised) plus the selected one, with "Show all N areas" / "Show fewer" via `_fsToggleAreas`. SD has 78 areas.
+    - Amenity chips use the `ICN` line icon and keep class `.amenity-card` plus `data-key`.
+    - `setFilterChip(key, btn)` replaces `setFilterFromSelect`, which is left defined but unused. It applies the same state, toggles off when the active chip is tapped again, and calls `applyFilters/updateChips/updateDot`.
+    - `syncFilterControls()` (called from `updateDot`) is the single state→DOM sync for every chip. It also fixed a latent bug: clearing day/area/type from the chips row never reset the old select.
+    - `_fsUpdateCount()` runs at the end of `applyFilters` and shows "Show N spots" / "Show N happy hours on now" / "No spots match — show anyway" from `state.filtered.length`. That is the exact list the feed renders, so the count is never invented. It shows plain "Done" until venues load.
+    - `toggleFilters()` is now an open/close switch over `openFilters()` / `closeFilters()`. `_closeFilterSheet(silent)` runs on `enterCity`.
+    - **Reset no longer closes the sheet:** it clears everything and leaves the new count visible. All filter state and logic is otherwise unchanged.
+  - **Onboarding compat (onboarding untouched):** `obApplyPicksToFeed` still reads `#areaFilters.options` and sets `.value`, as it did when Area was a `<select>`. `buildFilterPills` defines an `options` getter (`['', ...areas]`) and a no-op `value` setter on the chip container. Onboarding sets `state.filters.area` itself, and `syncFilterControls` lights the chip.
+  - **CSS:** the "FILTERS SHEET" block at the end of `css/style.css`, everything scoped under `.fsheet` so the global `.pill` is untouched. Motion comes from the shared `.ovl-slide` tokens.
+  - **Now dead (for item 4):** the old `.filter-panel*`, `.fp-*`, `.filter-select`, the 2-col `.amenity-card` block styles, and the desktop ≥1024 filter-dropdown overrides.
+  - Guard: `tests/filters-sheet.test.mjs` (29 checks).
+  - Cache: `style.css`/`app.js` → `?v=20261208i`.
+
 - 2026-12-08 · **Fix A: branded first-load loader. Fix B: venue-sheet hero photo persists across scrolling, and the Check In CTA now matches Directions.**
   - **Fix A.**
     - `enterCity` used to paint feed-shaped `.skel-*` blocks into `#cardsGrid`. It now paints `spotdLoaderHTML(cityName)` (`js/app.js`, "BRANDED LOADER" block, which replaced the dead `renderFeedSkeleton`).

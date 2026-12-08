@@ -9682,3 +9682,44 @@ img.np-stop-photo { object-fit: cover; display: block; }
 .vs-ctas .modal-checkin-cta .icn{width:18px;height:18px;flex-shrink:0}
 .vs-ctas .modal-checkin-cta,.vs-directions{transition:transform var(--dur-fast) var(--ease-out),opacity var(--dur-fast) var(--ease-out)}
 .vs-ctas .modal-checkin-cta:active{transform:scale(.97);opacity:.92}
+
+/* ═══════════════════════════════════════
+   FILTERS SHEET (filters overhaul, 2026-12-08) — #filterOverlay/#filterPanel.
+   Slide-up bottom sheet on the shared .ovl-slide pattern (scrim fades, sheet
+   slides on transform with --dur-sheet/--ease-out in, --dur-exit/--ease-in
+   out). The sheet is the scroller; the header and the "Show N spots" footer
+   are sticky inside it, so the header is never clipped and swipe-down only
+   starts from the top (attachSwipeDismiss checks sheet.scrollTop).
+   Every control is a wrapping chip — labels never truncate.
+   ═══════════════════════════════════════ */
+.fsheet{padding:0;max-width:560px;max-height:88vh;max-height:88dvh;border-radius:20px 20px 0 0;display:block;overscroll-behavior:contain;-webkit-user-select:none;user-select:none}
+.fs-head{position:sticky;top:0;z-index:3;background:var(--card);padding:8px 16px 10px;border-bottom:1px solid var(--ink-06)}
+.fs-grab.sheet-handle{margin:0 auto 8px}
+.fs-head-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:44px}
+.fs-title{font-family:'Cabinet Grotesk',sans-serif;font-weight:900;font-size:19px;letter-spacing:-.02em;color:var(--ink);text-align:center;white-space:nowrap}
+.fs-reset,.fs-done{min-height:44px;padding:0 6px;background:none;border:none;font-family:'DM Sans',sans-serif;font-size:15px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity var(--dur-fast) var(--ease-out)}
+.fs-reset{justify-self:start;color:var(--muted);font-weight:600}
+.fs-done{justify-self:end;color:var(--coral);font-weight:700}
+.fs-reset:active,.fs-done:active{opacity:.55}
+.fs-body{padding:14px 16px 8px;display:flex;flex-direction:column;gap:20px}
+.fs-quick{display:flex;flex-direction:column;gap:10px}
+.fsheet .happening-toggle{width:100%;flex:none;min-height:48px;border-radius:14px;font-size:14px;box-shadow:none;border:1.5px solid rgba(255,107,74,.3);background:var(--card)}
+.fsheet .happening-toggle.active{background:linear-gradient(135deg,var(--coral),var(--amber));border-color:transparent;color:#fff}
+.fsheet .plan-night-cta{margin:0;border-radius:14px;padding:12px 14px;box-shadow:0 6px 18px rgba(255,107,74,.22)}
+.fs-sec{display:flex;flex-direction:column;gap:10px}
+.fs-label{font-family:'DM Sans',sans-serif;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.fs-chips{display:flex;flex-wrap:wrap;gap:8px}
+.fsheet .fs-chips .pill{flex:0 0 auto;min-height:36px;padding:0 14px;border-radius:var(--r-pill);background:var(--bg2);border:1px solid transparent;color:var(--text);font-size:14px;font-weight:600;line-height:1;box-shadow:none;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;-webkit-backdrop-filter:none;backdrop-filter:none;transition:background var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out),transform var(--dur-fast) var(--ease-out)}
+.fsheet .fs-chips .pill:active{transform:scale(.96)}
+.fsheet .fs-chips .pill.active{background:linear-gradient(135deg,var(--coral),var(--amber));color:#fff;border-color:transparent;font-weight:700;box-shadow:none}
+.fsheet .fs-chips .pill .icn,.fsheet .am-ic{display:inline-flex;flex-shrink:0}
+.fsheet .am-ic .icn{width:15px;height:15px}
+.fs-today{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--coral);margin-left:2px}
+.fsheet .pill.active .fs-today{color:rgba(255,255,255,.9)}
+.fs-more{min-height:36px;padding:0 6px;background:none;border:none;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:700;color:var(--coral);cursor:pointer}
+.fs-foot{position:sticky;bottom:0;z-index:3;background:var(--card);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ink-06)}
+.fs-apply{width:100%;min-height:52px;border:none;border-radius:16px;background:linear-gradient(rgba(120,40,8,.12),rgba(120,40,8,.12)),linear-gradient(135deg,var(--coral),var(--amber));color:#fff;font-family:'DM Sans',sans-serif;font-size:16px;font-weight:700;letter-spacing:-.01em;text-shadow:0 1px 2px rgba(90,30,5,.35);box-shadow:0 6px 18px var(--coral-glow);cursor:pointer;transition:transform var(--dur-fast) var(--ease-out),opacity var(--dur-fast) var(--ease-out)}
+.fs-apply:active{transform:scale(.98);opacity:.92}
+[data-theme="dark"] .fsheet .fs-chips .pill:not(.active){background:rgba(255,255,255,.07);color:var(--text)}
+[data-theme="dark"] .fsheet .happening-toggle:not(.active){background:transparent}
+@media (prefers-reduced-motion:reduce){.fsheet .fs-chips .pill,.fs-apply{transition:none}}

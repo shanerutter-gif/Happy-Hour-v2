@@ -2845,7 +2845,7 @@ async function enterCity(slug, name, stateCode) {
   resetHappeningNow();
   state.filtered = [];
   document.getElementById('searchBox').value = '';
-  document.getElementById('filterPanel').classList.remove('open');
+  _closeFilterSheet(true);
   document.getElementById('filterDot').classList.remove('show');
   document.getElementById('filterToggle').classList.remove('active');
   document.getElementById('chipsRow').innerHTML = '';
@@ -3041,54 +3041,127 @@ function setShowFilter(val, btn) {
 
 // ── FILTERS ────────────────────────────────────────────
 function buildFilterPills() {
-  // Days — populate select
+  // Day — chip row (was a <select>): Any + Sun…Sat, today marked.
   const df = document.getElementById('dayFilters');
-  df.innerHTML = '<option value="">All days</option>';
-  DAYS.forEach(d => {
-    const opt = document.createElement('option');
-    opt.value = d; opt.textContent = d + (d === TODAY ? ' ★' : '');
-    df.appendChild(opt);
-  });
+  if (df) df.innerHTML = _fsAnyChip('day') + DAYS.map(d =>
+    `<button type="button" class="pill" data-fv="${esc(d)}" onclick="setFilterChip('day',this)">${esc(d)}${d === TODAY ? '<span class="fs-today">Today</span>' : ''}</button>`).join('');
 
-  // Neighborhoods — venues only (events surface on their venue, not standalone)
-  const areas = [...new Set(state.venues.map(v => v.neighborhood).filter(Boolean))].sort();
+  // Area — venues only (events surface on their venue, not standalone).
+  // The busiest areas show first; the rest sit behind "Show all N areas" so
+  // the sheet stays short. Labels are never truncated (chips wrap).
+  const counts = new Map();
+  state.venues.forEach(v => { if (v.neighborhood) counts.set(v.neighborhood, (counts.get(v.neighborhood) || 0) + 1); });
+  const areas = [...counts.keys()].sort();
+  _fsAreaAll = areas;
+  _fsAreaTop = [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, FS_AREA_TOP).map(e => e[0]);
+  _fsAreaExpanded = false;
   const af = document.getElementById('areaFilters');
-  af.innerHTML = '<option value="">All neighborhoods</option>';
-  areas.forEach(a => {
-    const opt = document.createElement('option');
-    opt.value = a; opt.textContent = a;
-    af.appendChild(opt);
-  });
+  if (af) {
+    // Compatibility shim: onboarding (js/onboarding.js obApplyPicksToFeed,
+    // which must not change) still reads areaFilters.options / sets .value
+    // from the days it was a <select>. Expose the same shape.
+    if (!af._fsShim) {
+      af._fsShim = true;
+      Object.defineProperty(af, 'options', { configurable: true, get: () => ['', ..._fsAreaAll].map(v => ({ value: v })) });
+      Object.defineProperty(af, 'value', { configurable: true, get: () => state.filters.area || '', set: () => {} });
+    }
+    _renderAreaChips();
+  }
 
   buildTypeFilters();
 }
 
+const FS_AREA_TOP = 10;
+let _fsAreaAll = [], _fsAreaTop = [], _fsAreaExpanded = false;
+function _fsAnyChip(key) {
+  return `<button type="button" class="pill" data-fv="" onclick="setFilterChip('${key}',this)">Any</button>`;
+}
+function _renderAreaChips() {
+  const af = document.getElementById('areaFilters');
+  if (!af) return;
+  const cur = state.filters.area;
+  let list = _fsAreaExpanded || _fsAreaAll.length <= FS_AREA_TOP + 2 ? _fsAreaAll : _fsAreaTop.slice().sort();
+  if (cur && !list.includes(cur)) list = [...list, cur].sort();
+  const more = _fsAreaAll.length > list.length
+    ? `<button type="button" class="fs-more" onclick="_fsToggleAreas()">Show all ${_fsAreaAll.length} areas</button>`
+    : (_fsAreaExpanded && _fsAreaAll.length > FS_AREA_TOP + 2 ? `<button type="button" class="fs-more" onclick="_fsToggleAreas()">Show fewer</button>` : '');
+  af.innerHTML = _fsAnyChip('area') + list.map(a =>
+    `<button type="button" class="pill" data-fv="${esc(a)}" onclick="setFilterChip('area',this)">${esc(a)}</button>`).join('') + more;
+  syncFilterControls();
+}
+function _fsToggleAreas() {
+  if (typeof haptic === 'function') haptic('light');
+  _fsAreaExpanded = !_fsAreaExpanded;
+  _renderAreaChips();
+}
+
 function buildTypeFilters() {
-  const tf = document.getElementById('typeFilters');
-  const currentType = state.filters.type;
-  tf.innerHTML = '<option value="">All types</option>';
   // Venue types only. Event types (Trivia, Live Music, …) are discovered via the
   // amenity filter, since events surface on their venue rather than as cards.
-  const types = HH_TYPES;
-  types.forEach(t => {
-    const opt = document.createElement('option');
-    opt.value = t; opt.textContent = t;
-    if (t === currentType) opt.selected = true;
-    tf.appendChild(opt);
-  });
+  const tf = document.getElementById('typeFilters');
+  if (tf) tf.innerHTML = _fsAnyChip('type') + HH_TYPES.map(t =>
+    `<button type="button" class="pill" data-fv="${esc(t)}" onclick="setFilterChip('type',this)">${esc(t)}</button>`).join('');
 
-  // Amenity cards (2-col grid, emoji + label)
+  // Amenities — compact chips with a line icon (was 2-col emoji blocks).
+  // Class stays .amenity-card: the suggestion/chip-removal code syncs on it.
   const af = document.getElementById('amenityFilters');
   if (af) {
     af.innerHTML = '';
     AMENITIES.forEach(a => {
       const btn = document.createElement('button');
-      btn.className = 'amenity-card' + (state.filters.amenities.includes(a.key) ? ' active' : '');
-      btn.innerHTML = `<span class="am-emoji">${a.emoji}</span><span class="am-label">${a.label}</span>`;
+      btn.type = 'button';
+      btn.className = 'pill amenity-card' + (state.filters.amenities.includes(a.key) ? ' active' : '');
+      btn.dataset.key = a.key;
+      btn.setAttribute('aria-pressed', String(state.filters.amenities.includes(a.key)));
+      btn.innerHTML = `<span class="am-ic" aria-hidden="true">${icn(a.icon, 15)}</span><span class="am-label">${a.label}</span>`;
       btn.onclick = () => toggleAmenityFilter(a.key, btn);
       af.appendChild(btn);
     });
   }
+  syncFilterControls();
+}
+
+// Chip-row replacement for setFilterFromSelect: Any clears, a value sets it,
+// tapping the active value clears it (same state + side effects as before).
+function setFilterChip(key, btn) {
+  if (typeof haptic === 'function') haptic('light');
+  const val = btn.dataset.fv || null;
+  state.filters[key] = state.filters[key] === val ? null : val;
+  applyFilters(); updateChips(); updateDot();
+}
+
+// Make every control in the Filters sheet reflect state (single source of
+// truth). Runs from updateDot(), which every filter change already calls,
+// so chips, onboarding's area pick, chip-row ✕ removals and Reset all stay
+// in step without each path touching the DOM itself.
+function syncFilterControls() {
+  [['day', 'dayFilters'], ['area', 'areaFilters'], ['type', 'typeFilters']].forEach(([k, id]) => {
+    const cur = state.filters[k] || '';
+    document.querySelectorAll(`#${id} .pill[data-fv]`).forEach(b => {
+      const on = b.dataset.fv === cur;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  });
+  document.querySelectorAll('#amenityFilters .amenity-card').forEach(b => {
+    const on = state.filters.amenities.includes(b.dataset.key);
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  document.getElementById('favFilterBtn')?.classList.toggle('active', !!state.favFilterOn);
+}
+
+// "Show N spots" — the real count of what applyFilters just produced
+// (state.filtered, the exact list the feed renders). No venues loaded yet →
+// plain "Done", never a placeholder number.
+function _fsUpdateCount() {
+  const btn = document.getElementById('fsApply');
+  if (!btn) return;
+  if (!state.venues || !state.venues.length) { btn.textContent = 'Done'; return; }
+  const n = state.filtered.length;
+  btn.textContent = n === 0 ? 'No spots match — show anyway'
+    : state.happeningNow ? `Show ${n} happy hour${n === 1 ? '' : 's'} on now`
+    : `Show ${n} spot${n === 1 ? '' : 's'}`;
 }
 
 function mkPill(label, onclick) {
@@ -3128,7 +3201,7 @@ function clearAllFilters() {
   document.querySelectorAll('#amenityFilters .amenity-card.active').forEach(b => b.classList.remove('active'));
   document.getElementById('chipsRow').innerHTML = '';
   document.getElementById('favFilterBtn')?.classList.remove('active');
-  applyFilters(); updateDot(); toggleFilters(); renderSuggestions();
+  applyFilters(); updateChips(); updateDot(); renderSuggestions();
 }
 
 function setFilterFromSelect(key, selectEl) {
@@ -3184,6 +3257,7 @@ function clearFilter(key) {
 function updateDot() {
   const has = state.filters.day || state.filters.area || state.filters.type || state.filters.amenities.length || state.favFilterOn;
   document.getElementById('filterDot').classList.toggle('show', !!has);
+  syncFilterControls();
   updateClearBtn();
   document.getElementById('filterToggle').classList.toggle('active', !!has);
 }
@@ -4221,6 +4295,7 @@ function applyFilters() {
   }
 
   renderCards();
+  _fsUpdateCount();
   // Keep the map markers in sync whenever the map is on screen — either the
   // toggled map view (mobile) or the always-on desktop two-pane right pane.
   if (state.map && (state.view === 'map' || isTwoPane())) updateMapMarkers();
@@ -4336,11 +4411,37 @@ function setSort(val, btn) {
   }
 }
 
+// Filters is a slide-up bottom sheet (filters overhaul, 2026-12-08): same
+// overlay/sheet pattern and motion tokens as the venue sheet (.ovl-slide),
+// swipe-down + backdrop tap + Done close it. state.filtersOpen mirrors it.
 function toggleFilters() {
-  if(typeof haptic==='function')haptic('light');
-  state.filtersOpen = !state.filtersOpen;
-  document.getElementById('filterPanel').classList.toggle('open', state.filtersOpen);
-  document.getElementById('filterToggle').classList.toggle('active', state.filtersOpen || !!(state.filters.day || state.filters.area || state.filters.type));
+  const ov = document.getElementById('filterOverlay');
+  if (ov && ov.classList.contains('open')) closeFilters(); else openFilters();
+}
+function openFilters() {
+  if (typeof haptic === 'function') haptic('light');
+  const ov = document.getElementById('filterOverlay');
+  if (!ov) return;
+  // Fixed overlays must not sit under a transformed / backdrop-filtered
+  // ancestor (it would become their containing block): live under <body>.
+  if (ov.parentNode !== document.body) document.body.appendChild(ov);
+  syncFilterControls();
+  _fsUpdateCount();
+  const sheet = document.getElementById('filterPanel');
+  if (sheet) sheet.scrollTop = 0;
+  state.filtersOpen = true;
+  document.getElementById('filterToggle').classList.add('active');
+  openOverlay('filterOverlay');
+  track('filters_opened');
+}
+function closeFilters() { _closeFilterSheet(false); }
+function _closeFilterSheet(silent) {
+  const ov = document.getElementById('filterOverlay');
+  state.filtersOpen = false;
+  document.getElementById('filterToggle')?.classList.toggle('active', !!(state.filters.day || state.filters.area || state.filters.type || state.filters.amenities.length || state.favFilterOn));
+  if (!ov || !ov.classList.contains('open')) return;
+  if (!silent && typeof haptic === 'function') haptic('light');
+  closeOverlay('filterOverlay');
 }
 
 // ── CARDS ──────────────────────────────────────────────
