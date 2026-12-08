@@ -864,3 +864,96 @@
 [data-theme="dark"] .blog-newsletter-input { background: var(--bg2); border-color: var(--border2); color: var(--text); }
 [data-theme="dark"] .blog-share-btn { background: var(--card); border-color: var(--border2); }
 [data-theme="dark"] .blog-tag-btn--active { background: var(--card2); color: var(--text); border-color: var(--border2); }
+
+/* ═══════════════════════════════════════════════════════════════
+   SEO PAGES — APP LOOK (design overhaul item 9)
+   Visual-only layer for /happy-hour/*, /spots, /spots/<slug>, the blog
+   index + posts (all load this file). NO markup, heading, meta, JSON-LD or
+   content changes: every rule here only restyles existing classes.
+   The renderers (api/happy-hour.js, api/spots.js, api/spots-directory.js)
+   ship their own inline <style> AFTER this file, so overrides of their
+   classes are prefixed with `html body` to win on specificity.
+   Tokens come from css/style.css (--coral/--amber, --r-pill, --dur-*,
+   --ease-*). Motion: press feedback only, transform/opacity, tokens,
+   no page-entrance animations (they would delay LCP on search landings).
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Shared chrome ── */
+html body .blog-nav-cta{background:linear-gradient(135deg,var(--coral),var(--amber));border-radius:var(--r-pill);padding:8px 16px;box-shadow:0 4px 14px rgba(255,107,74,.25);transition:transform var(--dur-fast) var(--ease-out),opacity var(--dur-fast) var(--ease-out)}
+html body .blog-nav-cta:hover{opacity:.92}
+html body .blog-nav-cta:active{transform:scale(.96)}
+html body .blog-nav-link{border-radius:var(--r-pill)}
+
+/* Primary CTAs share the app's coral→amber gradient pill */
+html body .spot-cta:not(.spot-cta-sec),
+html body .blog-cta-btn,
+html body .blog-newsletter-btn{background:linear-gradient(135deg,var(--coral),var(--amber));color:#fff;border:none;box-shadow:0 8px 22px rgba(255,107,74,.26)}
+html body .spot-cta{border-radius:var(--r-pill);transition:transform var(--dur-fast) var(--ease-out),opacity var(--dur-fast) var(--ease-out)}
+html body .spot-cta:active,html body .blog-cta-btn:active,html body .blog-newsletter-btn:active{transform:scale(.97);opacity:1}
+html body .spot-cta-sec{background:var(--card);color:var(--coral);border:1px solid var(--border2);box-shadow:none}
+
+/* Chips = the app's filter pills (active = gradient) */
+html body .hh-chip,
+html body .dir-jump,
+html body .blog-filter-btn,
+html body .blog-tag-btn{border-radius:var(--r-pill);transition:transform var(--dur-fast) var(--ease-out)}
+html body .dir-jump{color:var(--ink);background:var(--card);border:1px solid var(--border2)}
+html body .hh-chip:active,html body .dir-jump:active,html body .blog-filter-btn:active,html body .blog-tag-btn:active{transform:scale(.95)}
+html body .hh-chip--on,
+html body .blog-filter-btn--active{background:linear-gradient(135deg,var(--coral),var(--amber));color:#fff;border-color:transparent}
+html body .hh-chip--on span{color:rgba(255,255,255,.85)}
+
+/* Section labels = the app's small-caps label (DM Mono isn't loaded on
+   these pages; DM Sans caps keeps the look without a new font request) */
+html body .hh-filter-label,
+html body .spot-info-label{font-family:'DM Sans',sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+/* ── /happy-hour/<city>: deal-first venue cards ──
+   The deal line is moved to the top with flex `order` (visual only — the
+   DOM order, link text and indexable content are unchanged) and styled as
+   the app's .card-std-headline; the name becomes the second line. A
+   stretched ::after on the existing name link makes the whole card tappable. */
+html body .hh-list{gap:10px}
+html body .hh-venue{position:relative;border-radius:14px;box-shadow:none;padding:14px 16px;gap:3px;transition:transform var(--dur-fast) var(--ease-out)}
+html body .hh-venue:has(.hh-venue-name:active){transform:scale(.98)}
+html body .hh-venue-deal{order:-1;font-family:'Cabinet Grotesk','DM Sans',system-ui,sans-serif;font-size:16px;font-weight:800;line-height:1.22;letter-spacing:-.01em;color:var(--ink);margin:0 0 2px}
+html body .hh-venue-name{font-family:'DM Sans',sans-serif;font-size:13.5px;font-weight:600;color:var(--text)}
+html body .hh-venue:not(:has(.hh-venue-deal)) .hh-venue-name{font-family:'Cabinet Grotesk',sans-serif;font-size:16px;font-weight:800;color:var(--ink)}
+html body .hh-venue-name::after{content:'';position:absolute;inset:0;border-radius:inherit}
+html body .hh-venue:hover .hh-venue-name{color:var(--coral)}
+html body .hh-venue-rating{align-self:flex-start;font-size:11px;padding:4px 8px;border-radius:var(--r-pill);background:var(--coral-dim);margin-top:4px}
+html body .hh-venue-meta{line-height:1.4}
+html body .hh-count{font-family:'DM Sans',sans-serif;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+
+/* ── /spots directory ── */
+html body .dir-item{position:relative}
+html body .dir-link::after{content:'';position:absolute;inset:0}
+html body .dir-item:hover .dir-link{color:var(--coral)}
+
+/* ── /spots/<slug>: venue page in the app's venue-sheet look ── */
+html body .spot-hero{border-radius:20px}
+html body .spot-card,
+html body .spot-review{border-radius:14px;box-shadow:none}
+html body .spot-deal{border-radius:12px;box-shadow:none;align-items:center}
+/* The first deal under the section heading leads, like "Today's deals" */
+html body .spot-section-title + .spot-deal{padding:16px;border-color:rgba(255,107,74,.28);background:linear-gradient(135deg,rgba(255,107,74,.08),rgba(232,148,58,.06)),var(--card)}
+html body .spot-section-title + .spot-deal .spot-deal-text{font-family:'Cabinet Grotesk','DM Sans',system-ui,sans-serif;font-size:17px;font-weight:800;line-height:1.25;color:var(--ink)}
+html body .spot-tag{background:var(--card);color:var(--ink);border:1px solid var(--border2);border-radius:var(--r-pill)}
+html body .spot-promo{border-radius:14px}
+html body .spot-nearby-card{position:relative;border-radius:14px;box-shadow:none;transition:transform var(--dur-fast) var(--ease-out)}
+html body .spot-nearby-card:active{transform:scale(.97)}
+
+/* ── Blog ── */
+html body .blog-card{border-radius:14px;transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-base) var(--ease-out)}
+html body .blog-card:active{transform:scale(.98)}
+html body .blog-card-tag{border-radius:var(--r-pill)}
+html body .blog-faq-item{background:var(--card);border:1px solid var(--border2);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+html body .blog-faq{border-top:none;padding-top:0}
+html body .blog-toc,html body .blog-newsletter,html body .blog-author{border-radius:14px}
+
+@media (hover:hover){
+  html body .hh-venue:hover,html body .spot-nearby-card:hover{border-color:rgba(255,107,74,.35)}
+}
+@media (prefers-reduced-motion:reduce){
+  html body .hh-venue,html body .spot-nearby-card,html body .blog-card,html body .spot-cta,html body .hh-chip,html body .dir-jump,html body .blog-nav-cta{transition:none}
+}
