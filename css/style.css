@@ -9370,3 +9370,31 @@ img.np-stop-photo { object-fit: cover; display: block; }
 .card-link:focus-visible{outline:2px solid var(--coral);outline-offset:2px;border-radius:4px}
 .card-hero:has(.card-link:focus-visible),.card-compact:has(.card-link:focus-visible),.card-std:has(.card-link:focus-visible){outline:3px solid var(--coral);outline-offset:3px}
 .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* ═══════════════════════════════════════════════════════
+   OVERHAUL ITEM 1 — deal-first cards (2026-12-08)
+   Headline = the deal (.card-std-headline / .card-hero-hero), venue name
+   second. Status chips: .st-chip--live (green) / --soon (amber) /
+   --tonight (violet). All values come from venue/event data only.
+   ═══════════════════════════════════════════════════════ */
+.st-chips{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 6px}
+.st-chip{display:inline-flex;align-items:center;gap:5px;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:700;line-height:1;padding:5px 9px;border-radius:var(--r-pill);white-space:nowrap;border:1px solid transparent}
+.st-chip--live{color:#15803d;background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.28)}
+.st-chip--live .st-dot{width:6px;height:6px;border-radius:50%;background:#22c55e;flex:none}
+.st-chip--live.hh-badge--ended{color:var(--muted);background:var(--bg2);border-color:transparent}
+.st-chip--live.hh-badge--ended .st-dot{background:var(--muted)}
+.st-chip--soon{color:#9a5a0b;background:rgba(232,148,58,.14);border-color:rgba(232,148,58,.32)}
+.st-chip--tonight{color:#6d4ad6;background:rgba(130,100,255,.12);border-color:rgba(130,100,255,.26)}
+[data-theme="dark"] .st-chip--live{color:#86efac;background:rgba(34,197,94,.15);border-color:rgba(34,197,94,.3)}
+[data-theme="dark"] .st-chip--soon{color:#fcd34d;background:rgba(245,158,11,.15);border-color:rgba(245,158,11,.3)}
+[data-theme="dark"] .st-chip--tonight{color:#c4b5fd;background:rgba(139,92,246,.16);border-color:rgba(139,92,246,.32)}
+.card-hero .st-chip--live{color:#86efac;background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.35)}
+.card-hero .st-chip--soon{color:#fcd34d;background:rgba(245,158,11,.18);border-color:rgba(245,158,11,.35)}
+.card-hero .st-chip--tonight{color:#ddd6fe;background:rgba(139,92,246,.22);border-color:rgba(139,92,246,.38)}
+.card-hero .st-chips{padding-right:96px}
+.card-std-headline{font-family:'Cabinet Grotesk','DM Sans',system-ui,sans-serif;font-size:16px;font-weight:800;line-height:1.22;letter-spacing:-.01em;color:var(--ink);margin:0 0 3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card-deal-ends{font-weight:600;color:var(--muted)}
+.card-std-headline + .card-std-name{font-size:13.5px;font-weight:600;color:var(--text);margin-bottom:2px}
+.card-hero-hero{padding-right:92px;margin-bottom:6px}
+.card-hero .card-deal-ends{color:rgba(247,241,230,.6);font-size:14px}
+.card-hero-name.card-hero-name--second{font-size:18px;line-height:1.2;padding-right:0;margin:4px 0 10px;color:rgba(247,241,230,.88)}

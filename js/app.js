@@ -3075,6 +3075,123 @@ function hhBadgeHTML(v) {
     + `<span class="hh-badge-dot"></span>${HH_CLOCK_SVG}`
     + `<span class="hh-badge-txt">Ends in ${fmtHHRemaining(r.remaining)}</span></div>`;
 }
+// ══════════════════════════════════════════════════════════
+// DEAL-FIRST CARDS (design overhaul item 1, 2026-12-08)
+// The card headline is the venue's DEAL, shortened from deals[] as stored
+// ("$5 Sapporo, $6 sake shots" · ends 6pm); the venue name sits second. A
+// status chip is derived from existing data only:
+//   • "Live now"   — hhActive(v): today's happy-hour window (deals[] time
+//                    range + days[]) contains now, operating-hours guarded
+//   • "Starts 4pm" — a happy-hour window starts later today (same guards)
+//   • "Tonight · Trivia 7pm" — an events row for this venue runs today
+// Nothing is computed that the data doesn't state: no counts, no ratings.
+// ══════════════════════════════════════════════════════════
+const _DEAL_PRICE_RE = /\$\s?\d|\d+\s?%\s?off|half[- ]?(off|price)|\bbogo\b|\b\d+\s?off\b|\b2[- ]?for[- ]?1\b/i;
+const _DEAL_NOT_RE = /\bcover\b|bottle service|reservation|prix fixe|tasting menu|omakase/i;
+const _NO_HH_RE = /\bno\b.{0,18}happy\s?hour/i;
+const _DEAL_DAYN = '(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\\.?';
+const _DEAL_TIME = '\\d{1,2}(?::\\d{2})?\\s*(?:[ap]\\.?m\\.?)?';
+const _DEAL_STRIP_RES = [
+  new RegExp('\\b(?:open|' + _DEAL_TIME + ')\\s*(?:[-–—]|to|until|til)\\s*(?:close|' + _DEAL_TIME + ')', 'gi'),
+  new RegExp('\\b' + _DEAL_DAYN + '\\s*(?:[-–—]|to)\\s*' + _DEAL_DAYN, 'gi'),
+  /\b(?:daily|every\s?day|everyday|weekdays|weeknights|all day)\b/gi,
+];
+// Shorten one stored deal line for a headline: drop parentheticals, a
+// "Happy hour Mon–Fri 3–6pm:" prefix, and day/time text (the chip carries
+// timing). Falls back to the cleaned line if stripping would gut it.
+function _shortDeal(line) {
+  let s = String(line).replace(/\([^)]*\)/g, ' ');
+  const c = s.indexOf(':');
+  if (c > -1 && _DEAL_PRICE_RE.test(s.slice(c + 1))) s = s.slice(c + 1);
+  s = s.split(/\s[·•|]\s|;\s/)[0];
+  if (_DEAL_PRICE_RE.test(s)) {
+    let t = s; _DEAL_STRIP_RES.forEach(re => { t = t.replace(re, ' '); });
+    t = t.replace(/\b(?:during|from|on|at)\s*(?=[,.]|$)/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,:–—-]+|[\s,:;.–—-]+$/g, '').trim();
+    if (t.length >= 4 && _DEAL_PRICE_RE.test(t)) s = t;
+  }
+  s = s.replace(/\s+/g, ' ').trim().replace(/[,:;.\s]+$/, '');
+  if (s.length > 64) s = s.slice(0, 62).replace(/\s+\S*$/, '').replace(/[,:;\s]+$/, '') + '…';
+  return s ? s[0].toUpperCase() + s.slice(1) : '';
+}
+// Headline deal text, or '' when the venue has no deal to lead with (a
+// "no happy hour" note, or deals[] that are only menu/vibe notes).
+function cardDealText(v) {
+  if (v._dealText !== undefined) return v._dealText;
+  const lines = (v.deals || []).filter(d => typeof d === 'string' && d.trim());
+  let out = '';
+  if (lines.length && !lines.some(l => _NO_HH_RE.test(l))) {
+    const price = lines.find(l => _DEAL_PRICE_RE.test(l) && !_DEAL_NOT_RE.test(l));
+    if (price) out = _shortDeal(price);
+    else if (/happy\s?hour|\bhh\b/i.test(lines[0])) out = 'Happy hour';
+  }
+  v._dealText = out;
+  return out;
+}
+// Earliest happy-hour start still ahead TODAY for this venue (city-tz
+// minutes), or null. Same trust guards as hhActive.
+function hhNextStartToday(v) {
+  const { day, min } = hhNow();
+  const open = venueOpenWindow(v);
+  if (open === 'closed') return null;
+  const openLen = open ? open.end - open.start : 0;
+  let best = null;
+  for (const w of parseHHWindows(v)) {
+    if (!w.days.has(day) || w.start <= min) continue;
+    if (open && w.start < open.start) continue;
+    if (open && openLen >= 8 * 60 && (Math.min(w.end, open.end) - Math.max(w.start, open.start)) >= 0.9 * openLen) continue;
+    if (best === null || w.start < best) best = w.start;
+  }
+  return best;
+}
+// An events row at this venue that runs today and hasn't finished, or null.
+// Returns { type, start } where start is a display clock ('7pm') or ''.
+function tonightEvent(v) {
+  const evs = venueEvents(v);
+  if (!evs.length) return null;
+  const { day, min } = hhNow();
+  for (const e of evs) {
+    const days = (e.days || []).map(_hhDayName);
+    if (!days.includes(day)) continue;
+    const w = e.hours ? parseHHWindow(String(e.hours)) : null;
+    if (w && w.end <= 1440 && min >= w.end) continue; // already over tonight
+    const m = String(e.hours || '').match(/^\s*(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m/i);
+    const start = m ? `${+m[1]}${m[2] && m[2] !== '00' ? ':' + m[2] : ''}${m[3].toLowerCase()}m` : '';
+    return { type: e.event_type || e.name || 'Event', start };
+  }
+  return null;
+}
+// Card status for rows + chips: 'live' | 'soon' | 'tonight' | null.
+function cardStatus(v) {
+  const live = hhActive(v);
+  if (live) return { kind: 'live', end: hhNow().min + live.remaining };
+  const next = hhNextStartToday(v);
+  const ev = tonightEvent(v);
+  if (next !== null) return { kind: 'soon', start: next, ev };
+  if (ev) return { kind: 'tonight', ev };
+  return null;
+}
+function cardStatusChipsHTML(v) {
+  const st = cardStatus(v);
+  if (!st) return '';
+  const chips = [];
+  if (st.kind === 'live') {
+    chips.push(`<span class="st-chip st-chip--live" data-vid="${v.id}"><span class="st-dot"></span><span class="st-chip-lbl">Live now</span></span>`);
+  } else if (st.kind === 'soon') {
+    chips.push(`<span class="st-chip st-chip--soon">Starts ${_fmtHHClock(st.start % 1440)}</span>`);
+  }
+  const ev = st.ev || (st.kind === 'live' ? tonightEvent(v) : null);
+  if (ev) chips.push(`<span class="st-chip st-chip--tonight">Tonight · ${esc(ev.type)}${ev.start ? ' ' + ev.start : ''}</span>`);
+  return `<div class="st-chips">${chips.join('')}</div>`;
+}
+// Headline HTML: deal text (+ " · ends 6pm" while live). When the venue has
+// no deal, the name is the headline and the caller skips the name line.
+function cardHeadlineHTML(v, cls) {
+  const deal = cardDealText(v);
+  if (!deal) return '';
+  const st = hhActive(v);
+  const ends = st ? `<span class="card-deal-ends" data-ends-for="${v.id}"> · ends ${_fmtHHClock((hhNow().min + st.remaining) % 1440)}</span>` : '';
+  return `<div class="${cls}">${esc(deal)}${ends}</div>`;
+}
 // Ticker keeps the visible countdowns fresh and drops just-ended venues from
 // the focused "Happening now" view. Only runs while that view is active.
 let _hhTicker = null;
@@ -3083,7 +3200,7 @@ function stopHHTicker() { if (_hhTicker) { clearInterval(_hhTicker); _hhTicker =
 function _hhTick() {
   _hhNowAt = 0; // force a fresh "now"
   let anyEnded = false;
-  document.querySelectorAll('.hh-badge[data-vid]').forEach(el => {
+  document.querySelectorAll('.hh-badge[data-vid], .st-chip--live[data-vid]').forEach(el => {
     const v = state.venues.find(x => x.id === el.dataset.vid);
     const r = v && hhActive(v);
     const txt = el.querySelector('.hh-badge-txt');
@@ -3091,6 +3208,8 @@ function _hhTick() {
       anyEnded = true;
       el.classList.add('hh-badge--ended'); el.classList.remove('hh-badge--soon');
       if (txt) txt.textContent = 'Just ended';
+      const lbl = el.querySelector('.st-chip-lbl'); if (lbl) lbl.textContent = 'Just ended';
+      document.querySelectorAll(`[data-ends-for="${CSS.escape(String(el.dataset.vid))}"]`).forEach(x => x.remove());
     } else {
       if (txt) txt.textContent = 'Ends in ' + fmtHHRemaining(r.remaining);
       el.classList.toggle('hh-badge--soon', r.remaining <= 15);
@@ -4175,9 +4294,13 @@ function heroCardHTML(v, delay, idx = 0) {
   if (v.owner_verified) badges.push(`<span class="badge badge-verified">✓</span>`);
 
   // Statement: lead deal -> big price + dish; next two join the sub-line
-  const dealList = (v.deals || []).filter(Boolean), subDeals = dealList.slice(1, 3).map(d => esc(d)).join(' · ');
-     const heroM = dealList[0]? String(dealList[0]).trim().match(/^(\$[\d,.]+(?:\s*[–-]\s*\$?[\d,.]+)?)\s+(.*)$/): null;
-  const heroDeal = heroM ? { price: heroM[1], text: heroM[2] } : (dealList[0] ? { price: '', text: String(dealList[0]).trim() } : null);
+  // Deal-first (overhaul item 1): the headline is the shortened lead deal;
+  // a leading "$5" splits out as the big price.
+  const dealTxt = cardDealText(v);
+  const heroM = dealTxt ? dealTxt.match(/^(\$[\d,.]+(?:\s*[–-]\s*\$?[\d,.]+)?)\s+(?!off\b)(.*)$/i) : null;
+  const heroDeal = heroM ? { price: heroM[1], text: heroM[2] } : (dealTxt ? { price: '', text: dealTxt } : null);
+  const heroLive = hhActive(v);
+  const heroEnds = heroLive ? `<span class="card-deal-ends" data-ends-for="${v.id}"> · ends ${_fmtHHClock((hhNow().min + heroLive.remaining) % 1440)}</span>` : '';
 
   // Zero-check-in nudge: rotate a few variants so every card doesn't read the
 // same line. Deterministic per venue id (stable across re-renders, no flicker).
@@ -4223,10 +4346,11 @@ function _emptyGoingLine(venueId) {
       cardDistance(v), v.neighborhood, v.cuisine,
           v.yelp_rating? `★ ${v.yelp_rating}`: (avg > 0? `★ ${avg.toFixed(1)}`: ''), ].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('<span class="dot"></span>')}</div>
 
-         <div class="card-hero-name"><button type="button" class="card-link" aria-label="${esc(_cardAriaLabel(v))}" onclick="event.stopPropagation();openModal('${v.id}','venue')">${esc(v.name)}</button></div>
+      ${cardStatusChipsHTML(v)}
+      ${heroDeal? `<div class="card-hero-hero">${heroDeal.price? `<span class="card-hero-price">${esc(heroDeal.price)}</span>`: ''}<span class="card-hero-dish">${esc(heroDeal.text)}</span>${heroEnds}</div>`: ''}
+         <div class="card-hero-name${heroDeal ? ' card-hero-name--second' : ''}"><button type="button" class="card-link" aria-label="${esc(_cardAriaLabel(v))}" onclick="event.stopPropagation();openModal('${v.id}','venue')">${esc(v.name)}</button></div>
       ${badges.length? `<div class="card-hero-badges">${badges.join('')}</div>`: ''}
-      ${heroDeal? `<div class="card-hero-hero">${heroDeal.price? `<span class="card-hero-price">${esc(heroDeal.price)}</span>`: ''}<span class="card-hero-dish">${esc(heroDeal.text)}</span></div>`: ''}
-      ${subDeals? `<div class="card-hero-sub">${subDeals}</div>`: ''}
+
       ${goingBar}
     </div>
   </div>`;
@@ -4292,7 +4416,6 @@ function standardCardHTML(v, delay, first = false) {
   const faved    = isFavorite(v.id);
   const todayH   = getTodayHours(v);
   const count    = state.goingCounts[v.id] || 0;
-  const deals    = (v.deals || []).slice(0, 3);
 
   const photoEl = hasPhoto
     ? `<img class="card-std-img" src="${esc(optImg(photoUrl, 320))}" data-raw="${esc(photoUrl)}" alt="${esc(v.name)}" loading="${first ? 'eager' : 'lazy'}" decoding="async"${first ? ' fetchpriority="high"' : ''}
@@ -4308,10 +4431,10 @@ function standardCardHTML(v, delay, first = false) {
     onclick="openModal('${v.id}','venue')" style="${delay === false ? 'animation:none' : `animation-delay:${delay}ms`}">
     ${photoEl}
     <div class="card-std-body">
-      <div class="card-std-name"><button type="button" class="card-link" aria-label="${esc(_cardAriaLabel(v))}" onclick="event.stopPropagation();openModal('${v.id}','venue')">${esc(v.name)}</button></div>
+      ${cardStatusChipsHTML(v)}
+      ${cardHeadlineHTML(v, 'card-std-headline')}
+      <div class="card-std-name${cardDealText(v) ? '' : ' card-std-name--lead'}"><button type="button" class="card-link" aria-label="${esc(_cardAriaLabel(v))}" onclick="event.stopPropagation();openModal('${v.id}','venue')">${esc(v.name)}</button></div>
       <div class="card-std-meta">${[cardDistance(v), v.neighborhood, v.cuisine, todayH].filter(Boolean).map(esc).join(' · ')}</div>
-      ${hhBadgeHTML(v)}
-      ${deals.length ? deals.map(d => `<div class="card-std-deal"><span class="card-std-deal-txt">${esc(d)}</span></div>`).join('') : ''}
       ${eventChipsHTML(v)}
       ${count > 0 ? `<div class="card-std-going">🔥 ${count} checked in tonight</div>` : starsEl}
       <button class="card-std-checkin${isMeIn ? ' joined' : ''}" data-vid="${v.id}"
