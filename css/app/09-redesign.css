@@ -136,7 +136,7 @@
   right: 0; top: 20%; bottom: 20%;
   width: 1px; background: var(--border2);
 }
-.modal-action:active { background: rgba(42,31,20,0.03); transform: scale(0.95); }
+.modal-action:active { background: rgba(42,31,20,0.03); scale: .98; }
 .modal-action-icon {
   width: 36px; height: 36px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
@@ -285,9 +285,9 @@
   border: 1px dashed var(--coral, #FF6B4A);
   border-radius: 12px;
   cursor: pointer;
-  transition: transform .12s;
+  transition: transform .12s, scale var(--motion-fast) var(--ease-out);
 }
-.modal-promo-inner:active { transform: scale(.98); }
+.modal-promo-inner:active { scale: .98; }
 .modal-promo-left { display: flex; flex-direction: column; gap: 2px; }
 .modal-promo-label {
   font-size: 10px;
@@ -329,12 +329,12 @@
   font-size: 14px; font-weight: 700;
   cursor: pointer; letter-spacing: -.1px;
   box-shadow: 0 4px 16px var(--coral-glow);
-  transition: transform .15s cubic-bezier(.34,1.56,.64,1), box-shadow .15s;
+  transition: transform .15s cubic-bezier(.34,1.56,.64,1), box-shadow .15s, scale var(--motion-fast) var(--ease-out);
   position: relative; overflow: hidden;
   display: inline-flex; align-items: center; gap: 6px;
 }
 .modal-checkin-cta:active {
-  transform: scale(.95);
+  scale: .98;
   box-shadow: 0 2px 8px var(--coral-glow), 0 0 0 4px rgba(255,107,74,0.12);
 }
 .modal-checkin-cta.checkin-anim {
@@ -346,7 +346,7 @@
   background: rgba(255,255,255,0.3);
   animation: checkinRipple .5s ease-out forwards;
 }
-.modal-checkin-cta:active { opacity: .88; transform: scale(.98); }
+.modal-checkin-cta:active { opacity: .88; scale: .98; }
 
 /* ── REDESIGNED SOCIAL FEED ── */
 .social-header {
@@ -381,10 +381,10 @@
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--motion-fast, .15s) var(--ease-soft, cubic-bezier(.4,0,.2,1)),
               transform var(--motion-fast, .15s) var(--ease-spring, cubic-bezier(.32,.72,0,1)),
-              color var(--motion-fast, .15s) var(--ease-soft, cubic-bezier(.4,0,.2,1));
+              color var(--motion-fast, .15s) var(--ease-soft, cubic-bezier(.4,0,.2,1)), scale var(--motion-fast) var(--ease-out);
 }
 .social-refresh-btn:hover  { color: var(--coral); background: var(--ink-12); }
-.social-refresh-btn:active { transform: scale(.9); background: var(--ink-12); }
+.social-refresh-btn:active { scale: .98; background: var(--ink-12); }
 .social-refresh-btn svg { display: block; }
 
 /* Guides entry point in the Share header — a labeled pill (not icon-only) so
@@ -398,9 +398,9 @@
   display: flex; align-items: center;
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--motion-fast, .15s) var(--ease-spring, cubic-bezier(.32,.72,0,1)),
-              background-color var(--motion-fast, .15s) var(--ease-soft, cubic-bezier(.4,0,.2,1));
+              background-color var(--motion-fast, .15s) var(--ease-soft, cubic-bezier(.4,0,.2,1)), scale var(--motion-fast) var(--ease-out);
 }
-.social-guides-btn:active { transform: scale(.95); background: var(--coral-glow); }
+.social-guides-btn:active { scale: .98; background: var(--coral-glow); }
 
 /* Pull-to-refresh indicator — sits between the sub-tabs and the feed; JS
    drives transform/opacity from the touch pull, and adds .social-ptr--spin
@@ -434,11 +434,11 @@
 .notif-row {
   display: flex; align-items: flex-start; gap: 12px;
   padding: 14px 16px; border: none; border-radius: var(--r);
-  cursor: pointer; transition: transform .15s, box-shadow .15s;
+  cursor: pointer; transition: transform .15s, box-shadow .15s, scale var(--motion-fast) var(--ease-out);
   background: var(--card); margin-bottom: 4px;
   box-shadow: var(--clay-sm);
 }
-.notif-row:active { transform: scale(.98); box-shadow: var(--clay-pressed); }
+.notif-row:active { scale: .98; box-shadow: var(--clay-pressed); }
 .notif-avatar {
   width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%;
   overflow: hidden; display: flex; align-items: center; justify-content: center;
@@ -574,11 +574,11 @@
   color: #FFFFFF;
   display: flex; align-items: center; justify-content: center;
   box-shadow: 0 6px 18px rgba(255, 107, 74, 0.42), inset 0 1px 0 rgba(255,255,255,0.35);
-  transition: transform .12s ease, box-shadow .15s ease, filter .15s ease;
+  transition: transform .12s ease, box-shadow .15s ease, filter .15s ease, scale var(--motion-fast) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 .bottom-nav-post:hover  { filter: brightness(1.04); }
-.bottom-nav-post:active { transform: scale(0.93); box-shadow: 0 3px 10px rgba(255, 107, 74, 0.4); }
+.bottom-nav-post:active { scale: .98; box-shadow: 0 3px 10px rgba(255, 107, 74, 0.4); }
 .bottom-nav-post svg { display: block; }
 
 /* Old floating FAB — hidden now that the action lives in the nav. Kept as a
@@ -636,11 +636,11 @@
   background: var(--card); border: 1px solid var(--border2);
   display: flex; align-items: center; justify-content: center;
   color: var(--muted); cursor: pointer;
-  transition: transform .15s cubic-bezier(.34,1.56,.64,1), background .15s;
+  transition: transform .15s cubic-bezier(.34,1.56,.64,1), background .15s, scale var(--motion-fast) var(--ease-out);
   position: relative;
   box-shadow: var(--shadow);
 }
-.pf-header-btn:active { transform: scale(.88); }
+.pf-header-btn:active { scale: .98; }
 /* Profile-slice hit areas (Sofia 2026-10-10): .pf-header-btn renders 36x36,
    .list-card-del ~28x28, .list-create-btn is 32px tall, .pf-idea-close ~20x22 --
    all under Apple's 44px HIG. Expand the tap area invisibly; visuals unchanged.
@@ -705,7 +705,7 @@
   background: var(--coral-dim); border: 1px solid rgba(255,107,74,0.2);
   color: var(--teal); cursor: pointer; transition: all .15s;
 }
-.pf-badge:active { transform: scale(.95); }
+.pf-badge:active { scale: .98; }
 
 
 
@@ -788,9 +788,9 @@
   border-radius: 16px;
   cursor: pointer;
   box-shadow: var(--clay-sm);
-  transition: transform .15s, box-shadow .15s;
+  transition: transform .15s, box-shadow .15s, scale var(--motion-fast) var(--ease-out);
 }
-.pf-row:active { transform: scale(.97); box-shadow: var(--clay-pressed); }
+.pf-row:active { scale: .98; box-shadow: var(--clay-pressed); }
 .pf-row-body { flex: 1; min-width: 0; }
 .pf-row-name {
   font-family: 'Cabinet Grotesk', sans-serif;
@@ -839,13 +839,13 @@
   cursor: pointer; font-size: 16px; flex-shrink: 0;
   transition: all .2s;
 }
-.theme-toggle-btn:active { transform: scale(.9); }
+.theme-toggle-btn:active { scale: .98; }
 
 /* ── FILTER CHIPS ── */
 .pill {
   background: var(--card); border: 1.5px solid var(--border2);
   color: var(--text); border-radius: var(--r-pill);
-  transition: background .15s, color .15s, border-color .15s, transform .15s, box-shadow .15s;
+  transition: background .15s, color .15s, border-color .15s, transform .15s, box-shadow .15s, scale var(--motion-fast) var(--ease-out);
 }
 .pill.active {
   background: var(--teal); border-color: var(--teal); color: #fff;
@@ -958,7 +958,7 @@
 }
 .guest-signup-wall-btn:active {
   opacity: .85;
-  transform: scale(.97);
+  scale: .98;
 }
 .guest-signup-wall-link {
   display: block;
@@ -1102,7 +1102,7 @@
   -webkit-overflow-scrolling: touch;
   padding: 12px 12px 100px;
 }
-.news-close { background: var(--bg2); border: none; color: var(--muted); width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: var(--clay-sm); transition: transform .15s, box-shadow .15s, color .15s; } .news-close:hover { color: var(--text); } .news-close:active { transform: scale(.9); box-shadow: var(--clay-pressed); } .news-city-label {
+.news-close { background: var(--bg2); border: none; color: var(--muted); width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: var(--clay-sm); transition: transform .15s, box-shadow .15s, color .15s, scale var(--motion-fast) var(--ease-out); } .news-close:hover { color: var(--text); } .news-close:active { scale: .98; box-shadow: var(--clay-pressed); } .news-city-label {
   font-family: 'Cabinet Grotesk', sans-serif;
   font-weight: 800; font-size: 22px;
   color: var(--text);
@@ -1116,9 +1116,9 @@
   margin-bottom: 14px;
   text-decoration: none; color: #fff;
   aspect-ratio: 16/10;
-  transition: transform .15s;
+  transition: transform .15s, scale var(--motion-fast) var(--ease-out);
 }
-.news-hero:active { transform: scale(.98); }
+.news-hero:active { scale: .98; }
 .news-hero-img {
   width: 100%; height: 100%;
   object-fit: cover; display: block;
@@ -1163,10 +1163,10 @@
   border-radius: 18px;
   overflow: hidden;
   text-decoration: none; color: inherit;
-  transition: transform .15s, box-shadow .15s;
+  transition: transform .15s, box-shadow .15s, scale var(--motion-fast) var(--ease-out);
   box-shadow: var(--clay-md);
 }
-.news-card:active { transform: scale(.97); box-shadow: var(--clay-pressed); }
+.news-card:active { scale: .98; box-shadow: var(--clay-pressed); }
 .news-card-img-wrap {
   width: 100%; aspect-ratio: 4/3;
   overflow: hidden;

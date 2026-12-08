@@ -235,7 +235,7 @@
   letter-spacing: -0.3px;
 }
 .btf-cta-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(255,107,74,0.35); }
-.btf-cta-btn:active { transform: scale(.97); opacity: .9; }
+.btf-cta-btn:active { scale: .98; opacity: .9; }
 
 /* ── FOOTER ── */
 .btf-footer {

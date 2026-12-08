@@ -39,7 +39,7 @@
   border-color: rgba(255,107,74,0.35);
   color: var(--teal);
 }
-.venue-follow-btn:active { transform: scale(.96); }
+.venue-follow-btn:active { scale: .98; }
 
 /* ── TAG FRIENDS SHEET ── */
 .tag-prompt-title {
@@ -88,9 +88,9 @@
   border-radius: 10px; overflow: hidden;
   aspect-ratio: 1 / 1;
   cursor: pointer;
-  transition: transform .15s var(--ease-snap, ease);
+  transition: transform .15s var(--ease-snap, ease), scale var(--motion-fast) var(--ease-out);
 }
-.pf-tagged-tile:active { transform: scale(.97); }
+.pf-tagged-tile:active { scale: .98; }
 .pf-tagged-tile img {
   width: 100%; height: 100%; object-fit: cover; display: block;
 }
@@ -177,7 +177,7 @@
   cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all .15s;
   min-width: 140px;
 }
-.photo-source-btn:active { background: var(--bg2); transform: scale(.97); }
+.photo-source-btn:active { background: var(--bg2); scale: .98; }
 .photo-upload-icon  { font-size: 32px; margin-bottom: 8px; }
 .photo-upload-hint  { font-size: 13px; color: var(--muted); }
 .photo-upload-hint strong { color: var(--teal); }

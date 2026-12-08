@@ -10259,6 +10259,10 @@ function openDmPage()  { openDmTab(); }
 function closeDmPage() { closeDmTab(); }
 
 function dmShowScreen(name) {
+  // Direction for the screen transition (16-motion.css): going back to the
+  // inbox from a thread slides it in from the left instead of fading.
+  const _dmTabEl = document.getElementById('dmTab');
+  if (_dmTabEl) _dmTabEl.dataset.dmFrom = dmState.screen || '';
   ['dmScreenInbox', 'dmScreenConvo', 'dmScreenPicker'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = 'none';
@@ -10584,13 +10588,16 @@ async function dmSend() {
   input.value = '';
   const el  = document.getElementById('dmMessages');
   const tmp = document.createElement('div');
-  tmp.className = 'dm-msg dm-msg--mine';
+  // dm-msg--sending lifts the bubble in (16-motion.css); --pending dims it
+  // until the insert lands.
+  tmp.className = 'dm-msg dm-msg--mine dm-msg--sending dm-msg--pending';
   tmp.innerHTML = `<div class="dm-bubble">${esc(body)}</div>
     <div class="dm-msg-time">${new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</div>`;
   el?.appendChild(tmp);
   dmScrollToBottom();
   const { error } = await db.from('messages').insert({ conversation_id: dmState.activeConvoId, sender_id: currentUser.id, body, msg_type: 'text' });
-  if (error) { showToast('Failed to send'); tmp.remove(); input.value = body; }
+  if (error) { showToast('Failed to send'); tmp.remove(); input.value = body; return; }
+  tmp.classList.remove('dm-msg--pending');
 }
 
 async function dmSendVenue(venueId, convoId) {

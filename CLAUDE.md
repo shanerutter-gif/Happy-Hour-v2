@@ -666,6 +666,21 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Motion and press pass (Phase 3).** New LAST part file `css/app/16-motion.css`.
+  - **Press:** one press everywhere, `scale: .98` (the individual `scale` property, so it composes with positioning transforms) on `var(--motion-fast) var(--ease-out)`.
+    - A scripted rewrite turned 143 ad-hoc `:active{transform:scale(.86–.97)}` rules across `css/app/*` (plus uplevel's bottom-nav one) into `scale: .98`. It also appended `scale var(--motion-fast) var(--ease-out)` to the 119 transitions on those same selectors.
+    - A zero-specificity `:where(button, [role=button], cards, rows…)` rule covers everything else.
+    - **Exception kept by owner request:** `.sf-hero/.sf-wide/.sf-editorial` never press down.
+    - **Rule: a new press state is `scale: .98`, never `transform: scale(...)`.**
+  - **Sheets:** every `.overlay` that holds a `.sheet` now slides up on the shared pattern (`.overlay:has(> .sheet):not(#modalOverlay)`): the overlay doesn't fade or blur, a `::before` scrim fades, and the sheet slides on `translate3d` (`--dur-sheet`/`--ease-out` in, `--dur-exit`/`--ease-in` out). This replaced the old fade plus `scale(.965)` pop on auth, settings, comments, planner, lists and so on.
+  - **View transitions on tokens:**
+    - The profile page rises 24px with an opacity fade (it was a 150ms fade). Entrance uses `--motion-slow`; exit uses `--motion`.
+    - Sub-pages (public profile, find people, followers) slide on the same tokens.
+    - The DM tab rises in and out; it was an instant visibility cut.
+    - A thread slides in from the right (`dmThreadIn`). Going back slides the inbox in from the left (`dmInboxBack`, keyed off `#dmTab[data-dm-from]`, which `dmShowScreen` sets). The picker rises.
+  - **Send animation:** the optimistic bubble in `dmSend` gets `.dm-msg--sending` (lift-in) and `.dm-msg--pending` (dimmed until the insert lands).
+  - Reduced motion disables all of it. Guard: `tests/motion-pass.test.mjs`. Cache: CSS/app.js/uplevel → `?v=20261208l`.
+
 - 2026-12-08 · **Profile redesign (Phase 2): one layout for your own and other people's profiles.**
   - **Header card:** `_pfHeaderHTML(o)` in the "PROFILE v2" block before `renderProfile` in `js/app.js` renders the cover photo (`.pf2-cover`, coral→amber gradient when there's no header photo), an avatar overlapping it, the name, @handle, bio, one inline stats row (`.pf2-stat`: check-ins · reviews · following · followers; own-profile ids `stat-following`/`stat-followers` kept), badges capped to ONE row, and an action row. Only the action row differs between profiles.
   - **Badges:** clipped at `max-height:32px`; `_pfFitBadges` reveals "View all N" only when they overflow, and `_pfToggleBadges` expands them.
