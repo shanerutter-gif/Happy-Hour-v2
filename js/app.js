@@ -7780,11 +7780,12 @@ async function openPostDetailSheet(item) {
 async function openFindPeople() {
   if (!currentUser) { openAuth('signin'); return; }
   document.getElementById('findPeopleContent').innerHTML = `
-    <div style="position:relative;margin-bottom:16px">
-      <input class="field" id="peopleSearch" type="text" placeholder="Search by name…"
-        oninput="debouncePeopleSearch(this.value)"
-        style="width:100%;box-sizing:border-box">
-    </div>
+    <label class="pp-search">
+      <span class="pp-search-ic" aria-hidden="true">${icn('search', 16)}</span>
+      <input class="pp-search-input" id="peopleSearch" type="search" placeholder="Search by name…"
+        autocomplete="off" aria-label="Search people by name"
+        oninput="debouncePeopleSearch(this.value)">
+    </label>
     <div id="peopleResults">${_rowSkeletonHTML(5)}</div>`;
   openSubPage('findPeoplePage');
   setTimeout(() => document.getElementById('peopleSearch')?.focus(), 300);
@@ -7822,8 +7823,8 @@ function peopleRowHTML(p, followingSet) {
   const isF = followingSet.has(p.id);
   const name = p.display_name || 'Spotd User';
   return `<div class="people-row">
-    <div class="feed-avatar" onclick="closeSubPage('findPeoplePage');openPublicProfile('${p.id}')" style="cursor:pointer">${initialsAvatar(p.display_name || 'Spotd User', '', p.avatar_emoji, p.avatar_url)}</div>
-    <div class="people-info" onclick="closeSubPage('findPeoplePage');openPublicProfile('${p.id}')" style="cursor:pointer;flex:1;min-width:0">
+    <div class="people-avatar" onclick="closeSubPage('findPeoplePage');openPublicProfile('${p.id}')">${initialsAvatar(p.display_name || 'Spotd User', '', p.avatar_emoji, p.avatar_url)}</div>
+    <div class="people-info" onclick="closeSubPage('findPeoplePage');openPublicProfile('${p.id}')">
       <div class="people-name">${esc(name)}</div>
       ${p.bio ? `<div class="people-bio">${esc(p.bio)}</div>` : ''}
     </div>
@@ -10405,7 +10406,9 @@ async function dmLoadInbox() {
         }
 
         const preview  = last ? (last.msg_type === 'venue_share' ? 'Shared a venue' : (last.body || '').slice(0, 45)) : 'Say hello!';
-        const time     = last ? fmtDate(last.created_at) : '';
+        const time     = last ? _dmShortTime(last.created_at) : '';
+        dmState.peers = dmState.peers || {};
+        dmState.peers[c.id] = c.is_group ? null : (pMap[others[0]] || null);
         const safeName = (name || '').replace(/'/g, '&#39;');
 
         return `<div class="dm-thread-row${unread ? ' dm-thread-row--unread' : ''}" id="dmrow-${c.id}">
@@ -10421,7 +10424,7 @@ async function dmLoadInbox() {
               </div>
               <div class="dm-thread-right">
                 <div class="dm-thread-time">${time}</div>
-                ${unread ? `<span class="dm-unread-dot">${unread}</span>` : ''}
+                ${unread ? `<span class="dm-unread-dot" role="img" aria-label="${unread} unread"></span>` : ''}
               </div>
             </div>
             <button class="dm-swipe-delete" onclick="dmDeleteConvo('${c.id}')">Delete</button>
@@ -10475,6 +10478,45 @@ async function dmDeleteConvo(convoId) {
   showToast('Conversation removed');
 }
 
+// ── SOCIAL SCREENS v2 (presentation only) ─────────────────────────────────
+// Inbox timestamps: time today, weekday within the week, else "Dec 1".
+function _dmShortTime(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const days = (now - d) / 86400000;
+  if (days < 6) return d.toLocaleDateString('en-US', { weekday: 'short' });
+  return d.toLocaleDateString('en-US', d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+// Thread header: the other person's avatar + name (group: group icon + name).
+// Avatar comes from the profile the inbox already loaded; falls back to initials.
+function _dmSetConvoHeader(convoId, name, isGroup) {
+  const title = document.getElementById('dmTitle');
+  if (!title) return;
+  const peer = !isGroup ? (dmState.peers?.[convoId] || null) : null;
+  const avatar = isGroup ? icn('users', 16) : initialsAvatar(name || 'Spotd User', '', peer?.avatar_emoji, peer?.avatar_url);
+  title.style.textAlign = 'left';
+  title.innerHTML = `<span class="dm-title-person">
+    <span class="dm-title-avatar${isGroup ? ' dm-title-avatar--group' : ''}">${avatar}</span>
+    <span class="dm-title-name">${esc(name || '')}</span>
+  </span>`;
+}
+// Consecutive messages from one sender (within 5 min) form a group: tight
+// spacing, joined corners, one timestamp at the end of the group.
+const DM_GROUP_GAP_MS = 5 * 60 * 1000;
+function _dmGroupMsgs(el) {
+  const msgs = [...el.querySelectorAll(':scope > .dm-msg')];
+  msgs.forEach((m, i) => {
+    const prev = msgs[i - 1], next = msgs[i + 1];
+    const joins = (a, b) => a && b && a.dataset.sender && a.dataset.sender === b.dataset.sender
+      && Math.abs(Number(b.dataset.t) - Number(a.dataset.t)) <= DM_GROUP_GAP_MS;
+    const first = !joins(prev, m), last = !joins(m, next);
+    m.classList.toggle('dm-msg--first', first);
+    m.classList.toggle('dm-msg--last', last);
+    m.classList.toggle('dm-msg--mid', !first && !last);
+  });
+}
+
 async function dmOpenConvo(convoId, name, isGroup, knownMembers) {
   if (!currentUser) { openAuth('signin'); return; }
   closeSubPage('pubProfilePage');
@@ -10486,7 +10528,7 @@ async function dmOpenConvo(convoId, name, isGroup, knownMembers) {
 
   openDmTab();
   dmShowScreen('convo');
-  document.getElementById('dmTitle').textContent = name;
+  _dmSetConvoHeader(convoId, name, isGroup);
 
   const bar = document.getElementById('dmMembersBar');
   if (isGroup) {
@@ -10552,6 +10594,8 @@ async function dmLoadConvo() {
 
   if (!msgs.length) { el.innerHTML = '<div class="dm-empty">No messages yet.<br>Say hi! 👋</div>'; return; }
   el.innerHTML = msgs.map(m => dmRenderMsg(m, pMap, vMap)).join('');
+  _dmGroupMsgs(el);
+  _pfHydrateThumbs(el);
   dmScrollToBottom();
 
   await db.from('conversation_participants')
@@ -10563,21 +10607,23 @@ function dmRenderMsg(m, pMap, vMap) {
   const isMine     = m.sender_id === currentUser.id;
   const senderName = isMine ? 'You' : (pMap[m.sender_id]?.display_name || 'User');
   const cls        = isMine ? 'dm-msg--mine' : 'dm-msg--theirs';
+  const meta       = ` data-sender="${esc(String(m.sender_id || ''))}" data-t="${new Date(m.created_at).getTime() || 0}"`;
   const groupLabel = dmState.isGroup && !isMine ? `<div class="dm-sender-name">${esc(senderName)}</div>` : '';
   const time       = `<div class="dm-msg-time">${new Date(m.created_at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</div>`;
   if (m.msg_type === 'venue_share') {
     const v = vMap?.[m.venue_id] || {};
-    return `<div class="dm-msg ${cls}">${groupLabel}
-      <div class="dm-venue-card" onclick="openModal('${m.venue_id}','venue')">
-        <div class="dm-venue-icon">${ICN.pin}</div>
+    const metaLine = [esc(v.neighborhood || ''), v.google_rating ? `<span class="dm-venue-rating">${ICN.star}${esc(String(v.google_rating))}</span>` : ''].filter(Boolean).join('<span class="dm-venue-sep" aria-hidden="true">·</span>');
+    return `<div class="dm-msg dm-msg--venue ${cls}"${meta}>${groupLabel}
+      <div class="dm-venue-card" role="button" tabindex="0" onclick="openModal('${m.venue_id}','venue')" aria-label="${esc(v.name || 'Venue')}">
+        ${_pfThumbHTML(m.venue_id, v, _PF_PIN)}
         <div class="dm-venue-info">
           <div class="dm-venue-name">${esc(v.name || 'Venue')}</div>
-          <div class="dm-venue-meta">${esc(v.neighborhood || '')}${v.google_rating ? ' · ' + ICN.star + ' ' + v.google_rating : ''}</div>
+          ${metaLine ? `<div class="dm-venue-meta">${metaLine}</div>` : ''}
         </div>
-        <div class="dm-venue-arrow">›</div>
+        <div class="dm-venue-arrow" aria-hidden="true">${icn('chevron', 16)}</div>
       </div>${time}</div>`;
   }
-  return `<div class="dm-msg ${cls}">${groupLabel}<div class="dm-bubble">${esc(m.body || '')}</div>${time}</div>`;
+  return `<div class="dm-msg ${cls}"${meta}>${groupLabel}<div class="dm-bubble">${esc(m.body || '')}</div>${time}</div>`;
 }
 
 async function dmSend() {
@@ -10591,9 +10637,12 @@ async function dmSend() {
   // dm-msg--sending lifts the bubble in (16-motion.css); --pending dims it
   // until the insert lands.
   tmp.className = 'dm-msg dm-msg--mine dm-msg--sending dm-msg--pending';
+  tmp.dataset.sender = currentUser.id;
+  tmp.dataset.t = String(Date.now());
   tmp.innerHTML = `<div class="dm-bubble">${esc(body)}</div>
     <div class="dm-msg-time">${new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</div>`;
   el?.appendChild(tmp);
+  if (el) _dmGroupMsgs(el);
   dmScrollToBottom();
   const { error } = await db.from('messages').insert({ conversation_id: dmState.activeConvoId, sender_id: currentUser.id, body, msg_type: 'text' });
   if (error) { showToast('Failed to send'); tmp.remove(); input.value = body; return; }
@@ -10852,6 +10901,8 @@ async function dmAppendMessage(m) {
   const pMap = { [m.sender_id]: { display_name: senderName } };
   const vMap = venue ? { [m.venue_id]: venue } : {};
   el.insertAdjacentHTML('beforeend', dmRenderMsg(m, pMap, vMap));
+  _dmGroupMsgs(el);
+  _pfHydrateThumbs(el);
   dmScrollToBottom();
   await db.from('conversation_participants').update({ last_read_at: new Date().toISOString() }).eq('conversation_id', dmState.activeConvoId).eq('user_id', currentUser.id);
 }
