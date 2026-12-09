@@ -48,19 +48,6 @@ function hourLabel(h) {
   return hh + ap;
 }
 
-// Extract a start hour (24h) from a freeform hours string, only when an am/pm
-// marker makes it unambiguous. Returns null otherwise.
-function parseStartHour(hours) {
-  if (!hours) return null;
-  const m = String(hours).match(/(\d{1,2})(?::\d{2})?\s*(am|pm)/i);
-  if (!m) return null;
-  let h = parseInt(m[1], 10);
-  const ap = m[2].toLowerCase();
-  if (ap === 'pm' && h !== 12) h += 12;
-  if (ap === 'am' && h === 12) h = 0;
-  return (h >= 0 && h <= 23) ? h : null;
-}
-
 /* ── Quick-answer stats (computed, never hardcoded) ──
    The block at the top of the city/neighborhood pages answers the three
    facts searchers (and AI answer engines) lift from competitor pages:
@@ -474,7 +461,20 @@ export default async function handler(req) {
     }).join('');
 
     // ── FAQ (visible + JSON-LD must mirror exactly) ──
-    const starts = pool.map(v => parseStartHour(v.hours)).filter(h => h !== null);
+    // Mode happy-hour START, parsed from the venues' own HH window
+    // strings. This used to parse `hours` — general OPERATING hours —
+    // whose mode is late morning, so the answer claimed happy hour
+    // "starts around 11am" (earliest 6am, a café's opening time). The
+    // window strings put the mode at 3pm, which is the real answer.
+    const starts = [];
+    for (const v of pool) {
+      for (const d of (v.deals || [])) {
+        const s = String(d || '');
+        if (!/happy/i.test(s)) continue;
+        const w = hhWindow(s);
+        if (w && w.start !== null) starts.push(Math.floor(w.start / 60));
+      }
+    }
     let startAnswer;
     if (starts.length) {
       const freq = {};
