@@ -1599,3 +1599,43 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 @media (prefers-reduced-motion: reduce) {
   #mapView.map-view { animation: viewFadeIn var(--motion-fast) linear both; }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   MAP SHEET FULL-BLEED (A5, 2026-12-09): on phones the map sheet is one
+   continuous surface. Its box runs full width from under the chips to the
+   bottom of the SCREEN (--ms-under = how far the screen extends past
+   #mapView), so pulled up it passes BEHIND the floating tab bar, which keeps
+   the higher layer and its own glass. Snap points subtract the bar's
+   clearance (--ms-nav-clear, JS), so peek/half sit where they always did;
+   at full the list gets that clearance as bottom padding so no row is
+   trapped behind the bar. No live backdrop blur on this large moving
+   surface: --glass-sheet-fill + highlight + shadow. Snaps settle on
+   --ease-spring (transform only). Extends A4; the gestures are unchanged.
+   ════════════════════════════════════════════════════════════════ */
+#mapView { --ms-under: 0px; --ms-nav-clear: 12px; }
+@media (max-width: 1199px) {
+  #mapView .map-sheet {
+    left: 0; right: 0; max-width: none; margin: 0; padding: 0;
+    bottom: calc(-1 * var(--ms-under));
+  }
+  #mapView .map-sheet .ms-panel {
+    position: relative;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+    border-width: 1px 0 0;
+    background: var(--glass-sheet-fill);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    box-shadow: var(--glass-highlight), var(--glass-shadow);
+  }
+  /* The spring's small overshoot never opens a gap at the screen edge. */
+  #mapView .map-sheet .ms-panel::after {
+    content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 48px;
+    background: var(--glass-sheet-fill); pointer-events: none;
+  }
+  #mapView .map-sheet .ms-panel.ms-panel--anim {
+    transition: transform var(--ms-dur, var(--dur-sheet)) var(--ease-spring);
+  }
+  #mapView .ms-list { padding-bottom: calc(var(--ms-nav-clear) + var(--space-3)); }
+}
+@media (max-width: 1199px) and (prefers-reduced-motion: reduce) {
+  #mapView .map-sheet .ms-panel.ms-panel--anim { transition: none; }
+}

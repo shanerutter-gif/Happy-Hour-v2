@@ -163,6 +163,19 @@
   --glass-shadow:      0 12px 32px -14px rgba(0,0,0,0.70), 0 2px 6px rgba(0,0,0,0.30);
 }
 
+/* Large moving glass (2026-12-09, map sheet A5): a surface that is big AND
+   moves never gets a live backdrop blur (the recorded iOS WebKit crash
+   class). It reads as glass from a denser translucent fill + the highlight
+   and shadow tokens. --ease-spring is the snap settle (a small overshoot;
+   transform only). */
+:root, [data-theme="light"] {
+  --glass-sheet-fill: rgba(255,250,244,0.97);
+  --ease-spring: cubic-bezier(.3,1.22,.5,1);
+}
+[data-theme="dark"] {
+  --glass-sheet-fill: rgba(30,24,18,0.96);
+}
+
 /* Switch (2026-12-08): the ONE toggle style for the whole app — a chunky
    pill track with a big white knob; solid coral when on, muted when off.
    Used by .toggle-row .t-track/.t-thumb and the composer's .cp-switch. */

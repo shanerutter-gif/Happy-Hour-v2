@@ -669,6 +669,24 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-09 · **Map sheet A5: one full-bleed surface that travels the whole screen height and passes BEHIND the floating tab bar** (Shane, 5ish reference; extends A4, the gestures are unchanged).
+  - **Before:** the sheet's box stopped above the bar (it was inset by the bar's height + safe area), so pulling it up read as a card hitting a ceiling.
+  - **Geometry (phones, <1200px):**
+    - The `#mapSheet` box is full width and runs from under the chips to the **bottom of the screen** (`bottom: calc(-1 * var(--ms-under))`).
+    - `--ms-under` = how far the screen extends past `#mapView`. It is NOT `position:fixed`: `#mapView`'s D3 slide animation leaves a filled transform, which would make fixed children position against it.
+    - The bar (z 600, its own blur) stays on top, because `#mapView` is its own stacking context below it.
+  - **Snaps:** `_msLayout` measures `_ms.navClear` (sheet bottom → bar top + 8). `_msMeasure` subtracts it, so peek and half show exactly what they did before; only `full` uses the whole height.
+    - At full, `.ms-list` gets `padding-bottom: var(--ms-nav-clear)`, so the last row scrolls clear of the bar.
+    - Popup tuck = `_msTuckY()`. Controls and popup padding use `_msSheetTop()`, the real panel top.
+  - **Glass:** no live `backdrop-filter` on this large moving panel (the iOS WebKit crash class). It uses new token `--glass-sheet-fill` (0.97 light / 0.96 dark) + highlight + shadow, with top-only radius.
+  - **Motion:** snaps settle on new token `--ease-spring` (small overshoot, transform only). A `::after` extension below the panel keeps the overshoot from opening a gap at the screen edge. Reduced motion: no transition.
+  - **D3 interplay:**
+    - The idle prewarm now lays the hidden map out at the list's current top (inline `top`, cleared by `_mapPrewarmEnd`), so the sheet box measures true.
+    - `toggleView` re-measures synchronously only when `_msGeomChanged()`, i.e. the overhang differs.
+    - The D3 profile is unchanged: no long tasks, worst frame 17–33ms unthrottled.
+  - Verified with CDP touch at 390×844 and 390×664, light and dark: 72/72 checks (full width, box to screen bottom, header above the bar at peek/half/tuck, 1:1 tracking, flick to next snap, behind-the-bar at full, last row above the bar, list-top drag pulls down, map/sheet gestures isolated, spring ease, no blur). Map e2e 24/24.
+  - Guard: `tests/map-sheet-fullbleed.test.mjs` (16). Cache CSS/app.js → `?v=20261209e`.
+
 - 2026-12-09 · **List → Map switch: lag fixed at the root, and the map now slides in on transform.** Shane: the switch was "still very glitchy and laggy".
   - **Profiled first** (iPhone 13 viewport, 680 SD venues). EVERY List→Map switch ran `updateMapMarkers()` + `buildMapSidebar()` synchronously ~100ms in.
     - Costs at 4× CPU throttle: popup HTML built for every pin 76ms · status + flag ~76ms · cluster clear/add 55ms · the legacy sidebar 51ms. That sidebar is hidden on every layout.
