@@ -486,27 +486,46 @@ export default async function handler(req) {
       startAnswer = `Happy hour in ${displayArea} typically starts between 3pm and 6pm, but times vary by venue — check each spot's page for its exact window.`;
     }
 
-    const tueVenues = pool.filter(v => venueDayAbbrs(v).includes('Tue'));
     const faqs = [];
     faqs.push({
       q: `How many happy hour spots are in ${displayArea}?`,
       a: `Spotd lists ${count} ${activeDay ? activeDay.label + ' ' : ''}happy hour ${count === 1 ? 'spot' : 'spots'} in ${displayArea} right now${!target && !activeDay ? `, across ${neighborhoods.length} neighborhoods` : ''}, each with up-to-date deals and hours.`
     });
     faqs.push({
-      q: `What time does happy hour start in ${displayArea}?`,
+      q: `What time is happy hour in ${displayArea}?`,
       a: startAnswer
     });
-    if (!activeDay) {
-      faqs.push({
-        q: `Which ${shortArea} spots have happy hour on Tuesday?`,
-        a: `${tueVenues.length} ${shortArea} ${tueVenues.length === 1 ? 'spot runs' : 'spots run'} a Tuesday happy hour on Spotd${tueVenues.length ? `, including ${tueVenues.slice(0, 3).map(v => v.name).join(', ')}` : ''}. See the full list on the Tuesday filter.`
-      });
-    } else {
+    if (activeDay) {
       faqs.push({
         q: `Which spots have ${activeDay.label} happy hour in ${displayArea}?`,
         a: count ? `${dayPool.slice(0, 5).map(v => v.name).join(', ')}${count > 5 ? ` and ${count - 5} more` : ''} all run a ${activeDay.label} happy hour in ${displayArea}.` : `We don't have any ${activeDay.label} happy hours listed for ${displayArea} yet — try another day or browse all spots.`
       });
+    } else if (!target && neighborhoods.length) {
+      const top = neighborhoods[0];
+      const second = neighborhoods[1];
+      faqs.push({
+        q: `Which ${cityNameStr} neighborhood has the most happy hours?`,
+        a: `${top.name} leads with ${top.count} happy hour ${top.count === 1 ? 'spot' : 'spots'} on Spotd${second ? `, followed by ${second.name} with ${second.count}` : ''}. Every neighborhood's full list is linked above.`
+      });
+    } else if (target) {
+      const perDay = DAY_ABBRS.map((abbr, i) => ({
+        label: DAYS[i].label,
+        n: pool.filter(v => venueDayAbbrs(v).includes(abbr)).length
+      })).sort((a, b) => b.n - a.n);
+      const peak = perDay[0];
+      faqs.push({
+        q: `Which day has the most happy hours in ${displayArea}?`,
+        a: peak && peak.n ? `${peak.label}s — ${peak.n} of the ${pool.length} spots listed in ${displayArea} run a happy hour then.` : `Happy hour days vary by spot in ${displayArea} — each spot's days are on its page.`
+      });
     }
+    const satCount = pool.filter(v => venueDayAbbrs(v).includes('Sat')).length;
+    const sunCount = pool.filter(v => venueDayAbbrs(v).includes('Sun')).length;
+    faqs.push({
+      q: `Do happy hours run on weekends in ${displayArea}?`,
+      a: (satCount || sunCount)
+        ? `Yes. ${satCount} ${satCount === 1 ? 'spot runs' : 'spots run'} a Saturday happy hour in ${displayArea} and ${sunCount} run one on Sunday. Use the day filter above to see either list.`
+        : `Happy hour in ${displayArea} is mostly a weekday thing — none of the spots listed here currently run one on Saturday or Sunday.`
+    });
     const dealEx = pool.filter(v => v.deals && v.deals.length).slice(0, 3);
     faqs.push({
       q: `What are the best happy hour deals in ${displayArea}?`,
