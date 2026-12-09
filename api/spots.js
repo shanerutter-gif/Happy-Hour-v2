@@ -62,6 +62,17 @@ function esc(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// PostalAddress parts from the freeform address. ~97% of venue
+// addresses are "street, City, ST ZIP" — only then do we split them;
+// anything else keeps the whole string as streetAddress (never guess).
+// The split also fixes addressLocality for suburban venues (the
+// market-slug city is the metro, not the venue's actual city).
+function parseAddress(addr) {
+  const m = String(addr || '').match(/^(.*),\s*([^,]+),\s*([A-Z]{2})\s+(\d{5})(?:-\d{4})?\s*$/);
+  if (!m) return null;
+  return { street: m[1], locality: m[2], region: m[3], zip: m[4] };
+}
+
 function starHTML(rating) {
   let s = '';
   for (let i = 1; i <= 5; i++) {
@@ -192,14 +203,30 @@ function buildPage(venue, reviews, allVenues, seo) {
   const hoodName = hoodCanon ? hoodCanon.name : '';
 
   // JSON-LD: LocalBusiness
+  const parsedAddr = address ? parseAddress(venue.address) : null;
+  const priceRange = ({ 1: '$', 2: '$$', 3: '$$$', 4: '$$$$' })[venue.price_level] || null;
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': cuisine ? 'Restaurant' : 'LocalBusiness',
+    // Most specific honest type: Restaurant when a cuisine is known,
+    // BarOrPub for drink-led spots with no cuisine, else LocalBusiness.
+    '@type': cuisine ? 'Restaurant'
+      : (venue.serves_beer || venue.serves_wine || venue.serves_cocktails) ? 'BarOrPub'
+      : 'LocalBusiness',
     name: venue.name,
-    ...(address && { address: { '@type': 'PostalAddress', streetAddress: venue.address, ...(city && { addressLocality: city }), addressCountry: 'US' } }),
+    ...(address && {
+      address: {
+        '@type': 'PostalAddress',
+        ...(parsedAddr
+          ? { streetAddress: parsedAddr.street, addressLocality: parsedAddr.locality, addressRegion: parsedAddr.region, postalCode: parsedAddr.zip }
+          : { streetAddress: venue.address, ...(city && { addressLocality: city }) }),
+        addressCountry: 'US'
+      }
+    }),
     ...(venue.lat && venue.lng && { geo: { '@type': 'GeoCoordinates', latitude: venue.lat, longitude: venue.lng } }),
     ...(url && { url }),
     ...(photoUrl && { image: photoUrl }),
+    ...(venue.phone && { telephone: venue.phone }),
+    ...(priceRange && { priceRange }),
     ...(cuisine && { servesCuisine: venue.cuisine }),
     // Only Spotd's own reviews go in AggregateRating. The Google rating stays
     // visible on-page but never in markup: Google's review-snippet policy
