@@ -669,6 +669,14 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Tab bar restyled to a floating glass pill** (form from Shane's 5ish map reference; Spotd colours and icons). Same four tabs (Discover / Share / Check in / Profile), same handlers and routing.
+  - **Tokens** in `tokens.css`, with light and dark values: `--tabbar-h` 68 / `--tabbar-inset` 16 / `--tabbar-lift` 12 / `--tabbar-max` 520 / `--tabbar-shadow` (stronger elevation) / `--tabbar-active` (soft coral).
+  - `--nav-clear` now derives from them, so scroll lists clear the taller bar.
+  - **CSS:** the "TAB BAR" block in `15-overhaul.css`.
+    - The bar is inset from the screen edges, centred (max 520px), Liquid Glass (`--glass-fill-strong` + blur; the tab bar is one of the few surfaces allowed a real blur) with highlight + elevation.
+    - The active tab is the sliding `.bn-pill` filled with soft coral, gliding on transform only, with a coral icon and label.
+  - `_moveNavPill` now measures from the bar's padding box (`clientLeft/Top`), fixing a 1px capsule offset.
+  - Guard: `tests/tab-bar.test.mjs`. Cache → `?v=20261209c`.
 - 2026-12-08 · **REGRESSION FIX: after #346 the venue sheet only pulled down from the photo, and only about half the time (Shane, iPhone).**
   - **Cause:** #346 attached the non-passive `touchmove` listener INSIDE `touchstart`. iOS WebKit decides at touch-down whether a gesture's touchmoves are cancelable, from the non-passive listeners that exist at that moment, so the moves arrived `cancelable:false`.
     - #346's new `!e.cancelable` guard (correctly) refused to drag, so the drag mostly never started. Over the nested horizontal photo carousel, WebKit's gesture handling differs, which is why it sometimes worked there.

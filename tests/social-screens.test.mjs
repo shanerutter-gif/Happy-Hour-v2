@@ -15,7 +15,7 @@ const end = ov.indexOf('CONCIERGE — Stage 1', start);
 const block = ov.slice(start, end > 0 ? end : undefined).replace(/\/\*[\s\S]*?\*\//g, '');
 
 // ── Tokens only ──
-check('new tokens live in tokens.css', /--r-xs:4px/.test(tokens) && /--nav-clear:calc\(64px \+ 8px \+ env\(safe-area-inset-bottom/.test(tokens)
+check('new tokens live in tokens.css', /--r-xs:4px/.test(tokens) && /--nav-clear:calc\(var\(--tabbar-h, 68px\) \+ var\(--tabbar-lift, 12px\) \+ env\(safe-area-inset-bottom/.test(tokens)
   && /--on-accent:#fff/.test(tokens) && (tokens.match(/--ink-18:/g) || []).length === 2);
 const radii = [...block.matchAll(/border(?:-[a-z]+)*-radius\s*:\s*([^;]+);/g)].map(m => m[1].trim());
 check('every radius is a token (or 0)', radii.length > 5 && radii.every(v => /^(0|var\(--r-[a-z]+\))$/.test(v)));

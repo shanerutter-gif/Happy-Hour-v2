@@ -14,7 +14,9 @@ const check = (n, c) => { if (c) passed++; else { failed++; failures.push(n); } 
 
 const app = read('js/app.js'), db = read('js/db.js'), sql = read('sql/referral-program-20261208.sql'), fix = read('sql/referral-signups-correction-20261208.sql');
 const ov = read('css/app/15-overhaul.css');
-const block = ov.slice(ov.lastIndexOf('/*', ov.indexOf('REFERRAL PROGRAM — Phase 8')));
+const _rpStart = ov.lastIndexOf('/*', ov.indexOf('REFERRAL PROGRAM — Phase 8'));
+const _rpNext = ov.indexOf('\n/* ════', _rpStart + 10);   // the referral block only, not the blocks after it
+const block = ov.slice(_rpStart, _rpNext > 0 ? _rpNext : undefined);
 const css = block.replace(/\/\*[\s\S]*?\*\//g, '');
 const fn = (src, name, end) => { const i = src.indexOf(name); return i < 0 ? '' : src.slice(i, src.indexOf(end, i + name.length)); };
 
