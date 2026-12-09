@@ -105,53 +105,112 @@ function dealDayAbbrs(s) {
   return found.size ? found : null;
 }
 
-// End of a happy-hour window ("4–6pm", "5 PM – 7 PM") in minutes since
-// midnight. The end marker must carry its own am/pm; null when absent.
+// A happy-hour window ("4–6pm", "5 PM – 7 PM") parsed to minutes since
+// midnight. The end marker must carry its own am/pm; the start inherits
+// it unless that yields an implausible duration, in which case the
+// flipped marker is tried (late-night windows like "11–2am"). Returns
+// { start, end, len } or null when no unambiguous range is present.
 const HH_RANGE_RE = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|—|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i;
-function hhWindowEndMins(dealStr) {
-  const m = String(dealStr || '').match(HH_RANGE_RE);
-  if (!m) return null;
-  let h = parseInt(m[4], 10);
-  const mins = m[5] ? parseInt(m[5], 10) : 0;
-  if (mins > 59) return null;
-  const ap = m[6].toLowerCase();
+function toMins(h, min, ap) {
+  h = parseInt(h, 10); min = min ? parseInt(min, 10) : 0;
+  if (min > 59 || h < 1 || h > 12) return null;
   if (ap === 'pm' && h !== 12) h += 12;
   if (ap === 'am' && h === 12) h = 0;
-  return h * 60 + mins;
+  return h * 60 + min;
+}
+function hhWindow(dealStr) {
+  const m = String(dealStr || '').match(HH_RANGE_RE);
+  if (!m) return null;
+  const endAp = m[6].toLowerCase();
+  const end = toMins(m[4], m[5], endAp);
+  if (end === null) return null;
+  const startAps = m[3] ? [m[3].toLowerCase()] : [endAp, endAp === 'pm' ? 'am' : 'pm'];
+  for (const ap of startAps) {
+    const start = toMins(m[1], m[2], ap);
+    if (start === null) continue;
+    let len = end - start;
+    if (len <= 0) len += 24 * 60;
+    if (len > 0 && len <= 8 * 60) return { start, end, len };
+  }
+  return { start: null, end, len: null };
 }
 
 const PRICE_RE = /\$\s?(\d+(?:\.\d{1,2})?)/g;
 
+// All valid listed prices in one deal string (same guards as the
+// quick-answer stat: "$X off" discounts and "$A–B" ranges are not
+// prices, and neither is "save $X").
+function dealPrices(s) {
+  const out = [];
+  for (const m of String(s || '').matchAll(PRICE_RE)) {
+    const tail = s.slice(m.index + m[0].length, m.index + m[0].length + 8).toLowerCase();
+    if (/^\s*(-\s*\$?\d|off\b)/.test(tail)) continue;
+    const head = s.slice(Math.max(0, m.index - 6), m.index).toLowerCase();
+    if (/save\s*$/.test(head)) continue;
+    const val = parseFloat(m[1]);
+    if (val > 0) out.push(val);
+  }
+  return out;
+}
+
+// One venue's happy-hour picture for one weekday, from its deal strings
+// that apply to that day: window (longest parseable), lowest price,
+// priced-deal count, and the window string to display.
+function analyzeVenueDay(v, focusAbbr) {
+  let win = null, winText = '', endMax = null, lowest = null, pricedCount = 0;
+  for (const d of (v.deals || [])) {
+    const s = String(d || '');
+    const dd = dealDayAbbrs(s);
+    if (dd && !dd.has(focusAbbr)) continue;
+    if (/happy/i.test(s)) {
+      const w = hhWindow(s);
+      if (w) {
+        if (endMax === null || w.end > endMax) endMax = w.end;
+        if (win === null || (w.len || 0) > (win.len || 0)) { win = w; winText = s; }
+      }
+    }
+    const prices = dealPrices(s);
+    if (prices.length) {
+      pricedCount++;
+      const lp = Math.min(...prices);
+      if (lowest === null || lp < lowest) lowest = lp;
+    }
+  }
+  return { win, winText, endMax, lowest, pricedCount };
+}
+
 // Stats for one weekday over a venue pool. after5 counts only venues
 // whose window end is actually parseable (a floor, never an estimate);
-// lowest is the cheapest listed deal price that applies to the day,
-// skipping "$X off" discounts and "$A-B" ranges, which are not prices.
+// lowest is the cheapest listed deal price that applies to the day.
 function focusDayStats(focusPool, focusAbbr) {
   let after5 = 0;
   let lowest = null;
   for (const v of focusPool) {
-    let end = null;
-    for (const d of (v.deals || [])) {
-      const s = String(d || '');
-      const dd = dealDayAbbrs(s);
-      if (dd && !dd.has(focusAbbr)) continue;
-      if (/happy/i.test(s)) {
-        const e = hhWindowEndMins(s);
-        if (e !== null && (end === null || e > end)) end = e;
-      }
-      for (const m of s.matchAll(PRICE_RE)) {
-        const tail = s.slice(m.index + m[0].length, m.index + m[0].length + 8).toLowerCase();
-        if (/^\s*(-\s*\$?\d|off\b)/.test(tail)) continue;
-        const head = s.slice(Math.max(0, m.index - 6), m.index).toLowerCase();
-        if (/save\s*$/.test(head)) continue;
-        const val = parseFloat(m[1]);
-        if (!(val > 0)) continue;
-        if (!lowest || val < lowest.price) lowest = { price: val, venue: v };
-      }
-    }
-    if (end !== null && end > 17 * 60) after5++;
+    const a = analyzeVenueDay(v, focusAbbr);
+    if (a.endMax !== null && a.endMax > 17 * 60) after5++;
+    if (a.lowest !== null && (!lowest || a.lowest < lowest.price)) lowest = { price: a.lowest, venue: v };
   }
   return { total: focusPool.length, after5, lowest };
+}
+
+// "Mon, Tue, Wed, Thu, Fri" → "Mon–Fri"; non-consecutive days stay a list.
+function daysLabel(abbrs) {
+  if (!abbrs.length) return '';
+  if (abbrs.length === 7) return 'Every day';
+  const idx = abbrs.map(a => DAY_ABBRS.indexOf(a)).filter(i => i >= 0).sort((x, y) => x - y);
+  const parts = [];
+  let runStart = idx[0], prev = idx[0];
+  const flush = () => {
+    if (prev - runStart >= 2) parts.push(`${DAY_ABBRS[runStart]}–${DAY_ABBRS[prev]}`);
+    else if (prev - runStart === 1) parts.push(DAY_ABBRS[runStart], DAY_ABBRS[prev]);
+    else parts.push(DAY_ABBRS[runStart]);
+  };
+  for (let i = 1; i < idx.length; i++) {
+    if (idx[i] === prev + 1) { prev = idx[i]; continue; }
+    flush(); runStart = prev = idx[i];
+  }
+  flush();
+  return parts.join(', ');
 }
 
 function priceLabel(p) {
@@ -333,6 +392,51 @@ export default async function handler(req) {
       quickHtml = `<div class="hh-quick"><div class="hh-quick-title">Happy hour in ${esc(displayArea)} — ${whenTitle}</div><ul class="hh-quick-list">${lines.join('')}</ul></div>`;
     }
 
+    // ── Ranked lead module ──
+    // "Best" here is data-generated, never editorial: most priced deals
+    // for the focus day first, then longest window, then lowest price.
+    // The full A–Z index stays below — this module is the answer-first
+    // lead the listicles and 5ish win clicks with, and it gives the
+    // strongest venue pages a prominent internal link from the hub.
+    let bestHtml = '';
+    if (focusDay && focusPool.length) {
+      const ranked = focusPool
+        .map(v => ({ v, a: analyzeVenueDay(v, focusDay.abbr) }))
+        .filter(x => x.a.pricedCount > 0 || x.a.win)
+        .sort((x, y) =>
+          (y.a.pricedCount - x.a.pricedCount) ||
+          ((y.a.win && y.a.win.len) || 0) - ((x.a.win && x.a.win.len) || 0) ||
+          ((x.a.lowest === null ? Infinity : x.a.lowest) - (y.a.lowest === null ? Infinity : y.a.lowest)) ||
+          x.v.name.localeCompare(y.v.name))
+        .slice(0, 8);
+      if (ranked.length >= 3) {
+        const cards = ranked.map(({ v, a }) => {
+          const slug = slugify(v.name);
+          const metaBits = [];
+          if (!target && v.neighborhood) metaBits.push(esc(v.neighborhood));
+          const dl = daysLabel(venueDayAbbrs(v));
+          if (dl) metaBits.push(esc(dl));
+          const dealLine = a.winText ? teaser([a.winText]) : teaser(v.deals);
+          const statBits = [];
+          if (a.pricedCount) statBits.push(`${a.pricedCount} priced ${a.pricedCount === 1 ? 'deal' : 'deals'}${a.lowest !== null ? ` from ${priceLabel(a.lowest)}` : ''}`);
+          if (a.win && a.win.len) {
+            const hrs = a.win.len / 60;
+            statBits.push(`${Number.isInteger(hrs) ? hrs : hrs.toFixed(1)}h window`);
+          }
+          return `<li class="hh-venue">
+        <a class="hh-venue-name" href="/spots/${slug}">${esc(v.name)}</a>
+        ${metaBits.length ? `<span class="hh-venue-meta">${metaBits.join(' · ')}</span>` : ''}
+        ${dealLine ? `<span class="hh-venue-deal">🍹 ${esc(dealLine)}</span>` : ''}
+        ${statBits.length ? `<span class="hh-venue-verified">${statBits.join(' · ')}</span>` : ''}
+      </li>`;
+        }).join('');
+        const whenInline2 = (todayAbbr !== null && focusDay.abbr === todayAbbr) ? 'today' : `on ${focusDay.label}s`;
+        bestHtml = `<h2 class="hh-section-title">Best happy hours in ${esc(displayArea)} ${whenInline2}</h2>
+  <p class="hh-best-note">Ranked from the data: most priced deals first, then longest windows and lowest prices.</p>
+  <ol class="hh-list">${cards}</ol>`;
+      }
+    }
+
     // ── Day filter chips ──
     const dayChips = DAYS.map(d => {
       const href = `${basePathRel}?day=${d.q}`;
@@ -503,6 +607,7 @@ export default async function handler(req) {
   .hh-chip span { color: var(--muted); font-weight: 500; }
   .hh-chip--on { background: var(--coral); color: #fff; border-color: var(--coral); }
   .hh-chip--on span { color: rgba(255,255,255,.8); }
+  .hh-best-note { font-size: 13px; color: var(--muted); margin: -8px 0 12px; }
   .hh-count { font-size: 13px; color: var(--muted); margin: 22px 0 10px; font-weight: 600; }
   .hh-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .hh-venue { background: var(--card); border: 1px solid var(--border2); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px; }
@@ -556,6 +661,8 @@ export default async function handler(req) {
     <div class="hh-chips">${allDaysChip}${dayChips}</div>
     ${hoodChips ? `<div class="hh-filter-label">Browse by neighborhood</div><div class="hh-chips">${hoodChips}</div>` : ''}
   </div>
+
+  ${bestHtml}
 
   <div class="hh-count">${count} ${count === 1 ? 'spot' : 'spots'}${activeDay ? ` with ${activeDay.label} happy hour` : ''} in ${esc(displayArea)}</div>
   <ul class="hh-list">${venueList}</ul>
