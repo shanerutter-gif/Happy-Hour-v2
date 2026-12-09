@@ -669,6 +669,22 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-09 · **List → Map switch: lag fixed at the root, and the map now slides in on transform.** Shane: the switch was "still very glitchy and laggy".
+  - **Profiled first** (iPhone 13 viewport, 680 SD venues). EVERY List→Map switch ran `updateMapMarkers()` + `buildMapSidebar()` synchronously ~100ms in.
+    - Costs at 4× CPU throttle: popup HTML built for every pin 76ms · status + flag ~76ms · cluster clear/add 55ms · the legacy sidebar 51ms. That sidebar is hidden on every layout.
+    - Result: one 270–400ms long task. Unthrottled on `main`: 87–130ms long tasks and a 150ms frozen frame on every switch, with the map popping in (no animation).
+    - Leaflet init was NOT the problem: the map is created once in `enterCity`. Map→List was already clean.
+  - **Fix (`js/app.js`):**
+    - **Dirty flag:** `state._markersDirty`, set by `applyFilters` / `_hhTick` via `_mapMarkersStale()` and cleared by `updateMapMarkers`, so pins are only rebuilt when the list actually changed.
+    - **Idle prewarm:** `_mapMarkersStale` (also called right after `initMap` in `enterCity`) rebuilds in `requestIdleCallback` while the list is showing. During it the hidden map gets the `.map-view--prewarm` class (fixed, `visibility:hidden`, `pointer-events:none`), so its real size also builds cluster icons, tiles, the sheet's cards and snap measurements ahead of time. `_msVisible` accepts the prewarm; a switch ends it at once (`_mapPrewarmEnd`).
+    - **Lazy popups:** `bindPopup(() => popupHTML(v))`.
+    - **Sidebar:** `buildMapSidebar` only runs when the sidebar is actually visible.
+    - **toggleView:** only `invalidateSize` runs in the first frame. The pin/sheet/sidebar work waits `MAP_SLIDE_MS` (= `--motion-slow` 320ms). The toggle's pop reflow moved BEFORE the view swap (it forced a whole-page layout after it). `_msLayout` is deferred when already measured.
+  - **Motion (`15-overhaul.css` "LIST → MAP TRANSITION"):** `#mapView` slides in with `mapSlideIn` (translate3d 14% → 0 + opacity, `--motion-slow` / `--ease-out`). No slide in the ≥1200 two-pane; a quick fade under reduced motion. The list keeps its opacity-only fade, because a transform on the big list defeats `content-visibility`.
+  - **After, unthrottled:** no long tasks, worst frame 17–33ms, 18–21 animated transform frames. At 4×: worst frame 50–117ms (was 267–417).
+  - **Rule: never do O(venues) work synchronously in a view switch. Mark it stale and rebuild in idle time, or after the transition.**
+  - Guard: `tests/list-map-transition.test.mjs` (14). Map e2e 24/24. Cache CSS/app.js → `?v=20261209d`.
+
 - 2026-12-08 · **Tab bar restyled to a floating glass pill** (form from Shane's 5ish map reference; Spotd colours and icons). Same four tabs (Discover / Share / Check in / Profile), same handlers and routing.
   - **Tokens** in `tokens.css`, with light and dark values: `--tabbar-h` 68 / `--tabbar-inset` 16 / `--tabbar-lift` 12 / `--tabbar-max` 520 / `--tabbar-shadow` (stronger elevation) / `--tabbar-active` (soft coral).
   - `--nav-clear` now derives from them, so scroll lists clear the taller bar.

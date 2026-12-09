@@ -3040,6 +3040,9 @@ async function enterCity(slug, name, stateCode) {
   // On desktop the map is the always-on right pane, so populate it now rather
   // than waiting for a (non-existent) map toggle.
   syncTwoPaneMap();
+  // Mobile: build the (hidden) map's pins in idle time so the first List→Map
+  // switch has nothing heavy left to do.
+  _mapMarkersStale();
 
   // ── Push notification prompt (after location dialog settles) ──
   // Show soft push prompt ~3s after entering city for the first time.
@@ -3722,6 +3725,7 @@ function _hhTick() {
       }
       // Keep map markers in sync with the trimmed list (applyFilters rule).
       if (state.map && (state.view === 'map' || isTwoPane())) updateMapMarkers();
+      else _mapMarkersStale();
       const rc = document.getElementById('resultsCount');
       if (rc) rc.textContent = `${state.filtered.length} happy hour${state.filtered.length === 1 ? '' : 's'} on right now`;
       if (!state.filtered.length) applyFilters(); // nothing left → render the empty state
@@ -4349,6 +4353,7 @@ function applyFilters() {
   // Keep the map markers in sync whenever the map is on screen — either the
   // toggled map view (mobile) or the always-on desktop two-pane right pane.
   if (state.map && (state.view === 'map' || isTwoPane())) updateMapMarkers();
+  else _mapMarkersStale();
   const rc = document.getElementById('resultsCount');
   if (rc) {
     rc.textContent = state.happeningNow
@@ -8588,29 +8593,79 @@ function toggleView() {
   if(typeof haptic==='function')haptic('light');
   const isMap = state.view === 'map'; state.view = isMap ? 'list' : 'map';
   track('view_toggled', { view: state.view });
+  // Restart the toggle's pop while layout is still clean (a forced reflow
+  // AFTER the view swap below would lay out the whole new page synchronously).
+  const vt = document.getElementById('viewToggle');
+  vt.classList.remove('vt-pop'); void vt.offsetWidth; vt.classList.add('vt-pop');
+  _mapPrewarmEnd();
   document.getElementById('listView').classList.toggle('active', state.view === 'list');
   document.getElementById('mapView').classList.toggle('active',  state.view === 'map');
   const vi = document.getElementById('viewIcon');
   if (vi) vi.textContent = state.view === 'map' ? 'List' : 'Map';
-  const vt = document.getElementById('viewToggle');
   vt.classList.toggle('map-active', state.view === 'map');
   _ccSync();
-  // Spring "pop" on the toggle each press.
-  vt.classList.remove('vt-pop'); void vt.offsetWidth; vt.classList.add('vt-pop');
   if (state.view === 'map') {
     if (!state.map || !state._mapReady) initMap();
-    setTimeout(() => {
-      if (state.map) {
-        state.map.invalidateSize();
-        updateMapMarkers();
-        buildMapSidebar();
-        _msLayout(); _msSchedule(); _msStartTick();
-        track('map_opened', { surface: 'toggle' });
-        // Double invalidate to handle slow DOM reflow
-        setTimeout(() => state.map && state.map.invalidateSize(), 300);
-      }
-    }, 100);
+    // The map view slides in on transform (CSS, #mapView animation). Only
+    // what the first frame needs runs now — the container's new size — and
+    // every heavy step waits for the slide to finish, so it never lands
+    // mid-transition (it used to: a 270–400ms marker + sidebar rebuild on
+    // EVERY switch, 100ms in — the "glitchy, laggy" freeze).
+    if (state.map) state.map.invalidateSize({ animate: false });
+    // The sheet was already measured and placed by the idle prewarm: re-check
+    // after the slide instead of forcing another layout in the first frame.
+    if (!_ms.H) _msLayout();
+    clearTimeout(state._mapOpenTimer);
+    state._mapOpenTimer = setTimeout(() => {
+      if (state.view !== 'map' || !state.map) return;
+      state.map.invalidateSize({ animate: false });
+      _msLayout();
+      // Rebuild pins only when the filtered list changed while the list was
+      // showing (or they were never built / are 5+ min stale).
+      if (state._markersDirty !== false || !state._markersBuiltAt) updateMapMarkers();
+      else _msSchedule();
+      // The legacy sidebar is hidden on every layout now (the bottom sheet
+      // replaced it) — only build it if something ever shows it again.
+      if (document.getElementById('mapSidebar')?.offsetParent) buildMapSidebar();
+      _msStartTick();
+      track('map_opened', { surface: 'toggle' });
+    }, MAP_SLIDE_MS + 20);
+  } else {
+    clearTimeout(state._mapOpenTimer);
   }
+}
+// Duration of the #mapView slide-in (= --motion-slow).
+const MAP_SLIDE_MS = 320;
+// The filtered list changed while the map was hidden: rebuild the pins in
+// idle time, so even the first switch to the map has nothing heavy to do.
+function _mapMarkersStale() {
+  state._markersDirty = true;
+  if (!state.map || isTwoPane() || state.view === 'map') return;
+  clearTimeout(state._mapPrewarmTimer);
+  state._mapPrewarmTimer = setTimeout(() => {
+    const go = () => {
+      if (state.view === 'map' || !state.map || !state._markersDirty) return;
+      // Give the hidden map its real size, laid out but invisible, so the
+      // first-size work (cluster icons, tiles, the sheet's cards and snap
+      // measurements) also happens now and not on the first switch.
+      const mv = document.getElementById('mapView');
+      if (mv) mv.classList.add('map-view--prewarm');
+      try {
+        state.map.invalidateSize({ animate: false });
+        updateMapMarkers();
+        _msLayout();
+        _msRender();
+      } catch (e) { /* retry on open */ }
+      clearTimeout(state._mapPrewarmEndTimer);
+      state._mapPrewarmEndTimer = setTimeout(_mapPrewarmEnd, 2500);   // tiles arrive meanwhile
+    };
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 });
+    else go();
+  }, 1500);
+}
+function _mapPrewarmEnd() {
+  clearTimeout(state._mapPrewarmEndTimer);
+  document.getElementById('mapView')?.classList.remove('map-view--prewarm');
 }
 // List | Map segmented control (top-right of the search row) — one control
 // that shows state, instead of a third look-alike pill in the actions row.
@@ -8806,7 +8861,8 @@ function updateMapMarkers() {
     const icon = L.divIcon({ className: 'map-flag-icon', html: _mapFlagHTML(v, st), iconSize: [12, 12], iconAnchor: [6, 6], popupAnchor: [0, -18] });
     const marker = L.marker([v.lat, v.lng], { icon, zIndexOffset: kind === 'live' ? 1000 : kind === 'soon' ? 500 : 0 });
     marker._live = kind === 'live';
-    marker.bindPopup(popupHTML(v), { maxWidth: 280, minWidth: 240, className: 'mp-popup', autoPan: true });
+    // Popup HTML is built when a pin is opened, not for all ~700 pins up front.
+    marker.bindPopup(() => popupHTML(v), { maxWidth: 280, minWidth: 240, className: 'mp-popup', autoPan: true });
     _mpPadPopup(marker.getPopup());
     marker.on('click', () => { hlMapCard(v.id); _msHighlight(v.id); });
     markers.push(marker);
@@ -8816,6 +8872,7 @@ function updateMapMarkers() {
   state._markerLayer.addLayers(markers);
   _mapDeclutterSoon(); setTimeout(_mapDeclutterSoon, 400);
   state._markersBuiltAt = Date.now();
+  state._markersDirty = false;
   _msSchedule();
   // Overlay check-in users on map
   loadMapCheckIns();
@@ -9107,6 +9164,7 @@ function _mapCatsSync() {
 let _msTimer = null, _msTickTimer = null;
 function _msVisible() {
   const mv = document.getElementById('mapView');
+  if (state.map && mv && mv.classList.contains('map-view--prewarm')) return true;
   return !!(state.map && mv && (state.view === 'map' || isTwoPane()) && mv.offsetParent !== null);
 }
 function _msSchedule() {
