@@ -8614,7 +8614,10 @@ function toggleView() {
     if (state.map) state.map.invalidateSize({ animate: false });
     // The sheet was already measured and placed by the idle prewarm: re-check
     // after the slide instead of forcing another layout in the first frame.
-    if (!_ms.H) _msLayout();
+    // A5: re-measure now only if the sheet's box (which runs to the screen's
+    // bottom) differs from what the prewarm measured — layout is already
+    // clean after invalidateSize, so this read is cheap.
+    if (!_ms.H || _msGeomChanged()) _msLayout();
     clearTimeout(state._mapOpenTimer);
     state._mapOpenTimer = setTimeout(() => {
       if (state.view !== 'map' || !state.map) return;
@@ -8649,7 +8652,13 @@ function _mapMarkersStale() {
       // first-size work (cluster icons, tiles, the sheet's cards and snap
       // measurements) also happens now and not on the first switch.
       const mv = document.getElementById('mapView');
-      if (mv) mv.classList.add('map-view--prewarm');
+      if (mv) {
+        // Lay it out where it will appear (the list's current top), so the
+        // A5 sheet box — which runs to the screen's bottom — measures true.
+        const lv = document.getElementById('listView');
+        mv.style.top = Math.round(lv ? lv.getBoundingClientRect().top : 0) + 'px';
+        mv.classList.add('map-view--prewarm');
+      }
       try {
         state.map.invalidateSize({ animate: false });
         updateMapMarkers();
@@ -8665,7 +8674,8 @@ function _mapMarkersStale() {
 }
 function _mapPrewarmEnd() {
   clearTimeout(state._mapPrewarmEndTimer);
-  document.getElementById('mapView')?.classList.remove('map-view--prewarm');
+  const mv = document.getElementById('mapView');
+  if (mv) { mv.classList.remove('map-view--prewarm'); mv.style.top = ''; }
 }
 // List | Map segmented control (top-right of the search row) — one control
 // that shows state, instead of a third look-alike pill in the actions row.
@@ -9117,10 +9127,9 @@ function _mpPadPopup(popup) {
     configurable: true,
     get() {
       if (isTwoPane()) return L.point(16, 16);
-      const m = mv();
-      const bottom = m ? parseFloat(getComputedStyle(m).getPropertyValue('--ms-bottom') || 12) : 12;
-      const visible = Math.max(0, (_ms.H || 0) - (_ms.y || 0));
-      return L.point(16, Math.round(bottom + visible + 12));   // controls fade while a popup is open
+      const mr = document.getElementById('map')?.getBoundingClientRect();
+      const covered = mr ? Math.max(12, mr.bottom - _msSheetTop()) : 12;
+      return L.point(16, Math.round(covered + 12));   // controls fade while a popup is open
     },
   });
 }
@@ -9246,16 +9255,21 @@ function _msHighlight(id) {
 // pulls the sheet down instead. The sheet sits outside the Leaflet container,
 // so its gestures never reach the map and map gestures never move it.
 const MS_PEEK_PX = 148;
-const _ms = { snap: 'peek', y: 0, H: 0, snaps: { full: 0, half: 0, peek: 0 }, draggedAt: 0 };
+const _ms = { snap: 'peek', y: 0, H: 0, navClear: 0, snaps: { full: 0, half: 0, peek: 0 }, draggedAt: 0 };
 function _msMeasure() {
   const sheet = document.getElementById('mapSheet');
   if (!sheet) return false;
   const H = sheet.clientHeight;
   if (!H) return false;
-  const peek = Math.max(0, H - MS_PEEK_PX);
-  // Half shows ~55% of the sheet area, kept clearly apart from both other
-  // snaps so short screens still get three distinct positions.
-  const half = Math.round(Math.min(Math.max(H - H * 0.55, peek * 0.3), peek * 0.7));
+  // A5: the sheet's box runs to the bottom of the screen, under the floating
+  // tab bar. Snaps are measured from above the bar (navClear), so peek and
+  // half show exactly what they did; only "full" uses the whole height.
+  const clear = isTwoPane() ? 0 : (_ms.navClear || 0);
+  const usable = Math.max(0, H - clear);
+  const peek = Math.max(0, usable - MS_PEEK_PX);
+  // Half shows ~55% of the visible sheet area, kept clearly apart from both
+  // other snaps so short screens still get three distinct positions.
+  const half = Math.round(Math.min(Math.max(usable - usable * 0.55, peek * 0.3), peek * 0.7));
   _ms.H = H;
   _ms.snaps = { full: 0, half, peek };
   return true;
@@ -9296,10 +9310,24 @@ function _msSnapTo(name, opts) {
 // While a map popup is open the sheet tucks down to just its header (the
 // snap is unchanged), so the popup always has room; it comes back on close.
 const MS_TUCK_PX = 64;
+function _msGeomChanged() {
+  if (isTwoPane()) return false;
+  const mv = document.getElementById('mapView');
+  if (!mv) return false;
+  const under = Math.max(0, Math.round(window.innerHeight - mv.getBoundingClientRect().bottom));
+  return Math.abs(under - (_ms.under || 0)) > 1;
+}
+function _msTuckY() { return Math.max(_ms.snaps.peek, _ms.H - (_ms.navClear || 0) - MS_TUCK_PX); }
+// Top edge of the sheet panel in viewport px (box bottom minus what shows).
+function _msSheetTop() {
+  const sheet = document.getElementById('mapSheet');
+  if (!sheet) return window.innerHeight;
+  return sheet.getBoundingClientRect().bottom - ((_ms.H || 0) - (_ms.y || 0));
+}
 function _msTuckForPopup(open, popup) {
   if (isTwoPane() || !_msMeasure()) return;
   _ms.tucked = !!open;
-  const y = open ? Math.max(_ms.snaps.peek, _ms.H - MS_TUCK_PX) : _ms.snaps[_ms.snap];
+  const y = open ? _msTuckY() : _ms.snaps[_ms.snap];
   _msSetY(y, true, 220);
   if (open && popup && typeof popup._adjustPan === 'function') setTimeout(() => { try { popup._adjustPan(); } catch (e) {} }, 240);
 }
@@ -9402,7 +9430,7 @@ function _msPlaceControls(anim, dur) {
   // Room check: the controls' top edge must stay below the chips row.
   const cats = mv.querySelector('.map-cats');
   const mr = mv.getBoundingClientRect();
-  const sheetTop = mr.bottom - parseFloat(getComputedStyle(mv).getPropertyValue('--ms-bottom') || 12) - (_ms.H - _ms.y);
+  const sheetTop = _msSheetTop();
   const ctlTop = sheetTop - 12 - 56;
   const chipsBottom = cats ? cats.getBoundingClientRect().bottom : mr.top;
   const hide = ctlTop < chipsBottom + 8;
@@ -9422,16 +9450,27 @@ function _msLayout() {
   const mv = document.getElementById('mapView');
   if (!mv) return;
   const nav = document.getElementById('bottomNav');
-  let clear = 12;
-  if (nav && getComputedStyle(nav).display !== 'none' && !isTwoPane()) {
-    const nr = nav.getBoundingClientRect(), mr = mv.getBoundingClientRect();
-    clear = Math.max(12, Math.round(mr.bottom - nr.top + 8));
+  let clear = 12, under = 0, navClear = 12;
+  if (!isTwoPane()) {
+    const mr = mv.getBoundingClientRect();
+    // A5: the sheet box extends from #mapView's bottom to the screen's.
+    under = Math.max(0, Math.round(window.innerHeight - mr.bottom));
+    const sheetBottom = mr.bottom + under;
+    if (nav && getComputedStyle(nav).display !== 'none') {
+      const nr = nav.getBoundingClientRect();
+      clear = Math.max(12, Math.round(mr.bottom - nr.top + 8));
+      navClear = Math.max(12, Math.round(sheetBottom - nr.top + 8));
+    } else navClear = under + 12;
   }
-  mv.style.setProperty('--ms-bottom', clear + 'px');
+  mv.style.setProperty('--ms-bottom', clear + 'px');        // recenter's resting spot
+  mv.style.setProperty('--ms-under', under + 'px');         // box runs under the tab bar
+  mv.style.setProperty('--ms-nav-clear', navClear + 'px');  // list inset at full
+  _ms.navClear = isTwoPane() ? 0 : navClear;
+  _ms.under = under;
   _msWireDrag();
   const panel = _msPanel();
   if (isTwoPane()) { if (panel) panel.style.transform = ''; }
-  else if (_msMeasure()) _msSetY(_ms.tucked ? Math.max(_ms.snaps.peek, _ms.H - MS_TUCK_PX) : _ms.snaps[_ms.snap], false);
+  else if (_msMeasure()) _msSetY(_ms.tucked ? _msTuckY() : _ms.snaps[_ms.snap], false);
   if (typeof _ccSync === 'function') _ccSync();
 }
 function _msStartTick() {
