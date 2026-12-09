@@ -1483,3 +1483,16 @@ body:has(#mapView.map-view--popup.active) .cc-bubble.cc-bubble--map { opacity: 0
   border: 1px solid var(--ink-18); border-radius: var(--r-pill);
 }
 .btn-save-sm.set-btn:active { scale: .98; box-shadow: none; }
+
+/* ════════════════════════════════════════════════════════════════
+   SHEET DRAG FIX (2026-12-08): the venue sheet's hero stays flush with
+   the sheet's top edge through a pull-down. Each .sheet is its own
+   scroller; `contain` still allows iOS's rubber-band bounce, which
+   pulled the content (hero included) down inside the sheet and showed
+   the sheet background above the photo. No bounce at all on sheets:
+   at the top, a downward pull is the swipe-to-dismiss drag
+   (attachSwipeDismiss), which moves the whole sheet as one unit.
+   ════════════════════════════════════════════════════════════════ */
+.sheet { overscroll-behavior-y: none; }
+/* While dragging: one composited layer for the whole sheet. */
+.sheet.sheet--dragging { will-change: transform; }

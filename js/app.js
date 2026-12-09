@@ -9499,37 +9499,62 @@ function attachSwipeDismiss(sheet, overlayId) {
     sheet.removeEventListener('touchend',   sheet._swipeEndHandler);
   }
 
-  let startY = 0, currentY = 0, dragging = false;
+  // One owner per gesture (2026-12-08 fix). The FIRST touchmove decides:
+  //   • finger moving down with the sheet scrolled to the very top → we own the
+  //     gesture and preventDefault every move until touchend, so the browser
+  //     never starts its own scroll / rubber-band underneath our transform;
+  //   • anything else → native scrolling owns it and we stand down for the
+  //     rest of the gesture.
+  // Before this, a first move that went up (or a start a few px below the
+  // top) let iOS commit to native scrolling, after which preventDefault is
+  // ignored — the sheet's rubber-band pulled the content (hero included) down
+  // inside the sheet while our transform also moved the sheet: a white gap
+  // above the photo and double-rendered text mid-pull.
+  let startY = 0, currentY = 0, state = 'idle';   // idle | pending | drag
   const DISMISS_THRESHOLD = 100; // px needed to dismiss
 
   sheet._swipeHandler = (e) => {
     // Don't intercept touches on form fields (iOS needs native handling for focus/keyboard)
     if (e.target.closest('input, select, textarea')) return;
-    // Only start drag if at the very top of the sheet scroll
-    if (sheet.scrollTop > 4) return;
+    if (e.touches.length !== 1) { state = 'idle'; return; }
+    // Only a gesture that starts with the content at the very top can drag.
+    if (sheet.scrollTop > 0) { state = 'idle'; return; }
     startY = e.touches[0].clientY;
     currentY = startY;
-    dragging = true;
-    sheet.style.transition = 'none';
+    state = 'pending';
     // The non-passive (preventDefault-capable) move listener is attached ONLY
-    // for the duration of a drag from the top. Keeping it registered all the
+    // for the duration of a possible drag. Keeping it registered all the
     // time forced every scroll inside the sheet off iOS's fast path.
     sheet.addEventListener('touchmove', sheet._swipeMoveHandler, { passive: false });
   };
 
   sheet._swipeMoveHandler = (e) => {
-    if (!dragging) return;
+    if (state === 'idle') return;
     currentY = e.touches[0].clientY;
     const dy = currentY - startY;
-    if (dy < 0) { sheet.style.transform = 'translate3d(0,0,0)'; return; }
+    if (state === 'pending') {
+      if (dy < 0 || sheet.scrollTop > 0 || !e.cancelable) {
+        // Native scroll owns this gesture: stand down until touchend.
+        state = 'idle';
+        sheet.removeEventListener('touchmove', sheet._swipeMoveHandler);
+        return;
+      }
+      if (dy === 0) { e.preventDefault(); return; }
+      state = 'drag';
+      sheet.classList.add('sheet--dragging');
+      sheet.style.transition = 'none';
+    }
+    // We own it: never let the browser scroll or bounce underneath.
     e.preventDefault();
-    sheet.style.transform = `translate3d(0,${dy}px,0)`;
+    sheet.style.transform = `translate3d(0,${Math.max(0, dy)}px,0)`;
   };
 
   sheet._swipeEndHandler = () => {
     sheet.removeEventListener('touchmove', sheet._swipeMoveHandler);
-    if (!dragging) return;
-    dragging = false;
+    const was = state;
+    state = 'idle';
+    if (was !== 'drag') return;
+    sheet.classList.remove('sheet--dragging');
     const dy = currentY - startY;
 
     if (dy > DISMISS_THRESHOLD) {
