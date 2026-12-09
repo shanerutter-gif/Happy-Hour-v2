@@ -669,6 +669,12 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **One shared toggle style: chunky pill switches** (form from Shane's 5ish "Choose your alerts" reference; Spotd coral, not their teal).
+  - Tokens `--switch-w/-h/-pad/-knob/-on/-off/-knob-bg/-knob-shadow` in `tokens.css`: 52×32 track, 28px white knob, solid `--coral` on, muted off, with light and dark values.
+  - **CSS:** the "SWITCHES" block in `15-overhaul.css` styles BOTH switch kinds with one rule: `.toggle-row .t-track/.t-thumb` (onboarding + Settings alerts, privacy, dark mode) and the composer's `.cp-switch/.cp-switch-knob`. It replaces the old 44px teal checkbox switch and the coral→amber gradient composer switch.
+  - **Motion:** the knob moves on `transform` only (`--motion`/`--ease-out`), with a small press scale, a focus ring and a reduced-motion fallback.
+  - **Rule: any new toggle uses `.toggle-row` + `.t-track/.t-thumb` (or `.cp-switch`) — never a bespoke switch.**
+  - Guard: `tests/switches.test.mjs`. Cache CSS → `?v=20261208z`.
 - 2026-12-08 · **Fix: venue sheet pull-down opened a white gap above the hero photo and double-rendered text (Shane, iPhone, The Grant Grill).**
   - **Root causes (two, compounding on iOS):**
     - (1) `attachSwipeDismiss` (`js/app.js`) armed at `scrollTop <= 4` and only `preventDefault`ed downward moves. A first move that went up (finger jitter), or a start a few px down, let WebKit commit the gesture to native scrolling, after which `preventDefault` is ignored. Our transform then ALSO moved the sheet: two movers, which caused the ghosting.
