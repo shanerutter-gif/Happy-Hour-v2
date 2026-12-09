@@ -32,7 +32,7 @@ check('bubble sits above the tab bar, bottom-right', /\.cc-bubble \{[^}]*right: 
 check('bubble below every tab (z < 498) so other tabs cover it', /\.cc-bubble \{[^}]*z-index: 490/.test(block));
 check('bubble only on Discover/Tonight (synced on city enter, home, view toggle)',
   /function _ccSync\(\)/.test(app) && (app.match(/_ccSync\(\);/g) || []).length >= 3);
-check('bubble clears the map locate button and the app banner', /document\.querySelector\('#mapView \.map-locate-fab'\)[\s\S]{0,200}b\.style\.bottom = `\$\{Math\.round\(window\.innerHeight - r\.top \+ 12\)\}px`/.test(app) && /body\.has-app-banner \.cc-bubble/.test(block));
+check('bubble docks beside the map recenter button (Phase 7b) and clears the app banner', /_msPlaceControls\(false\)/.test(app.slice(app.indexOf('function _ccSync'))) && /bubble\.style\.right = Math\.round\(window\.innerWidth - \(mr\.left \+ fab\.offsetLeft\) \+ 12\)/.test(app) && /body\.has-app-banner \.cc-bubble/.test(block));
 
 // ── Sheet: slide-up on the shared motion tokens ──
 check('sheet is a .sheet in an .overlay (16-motion slide)', /<div class="overlay ovl-slide cc-overlay" id="ccOverlay"[^>]*>\s*<div class="sheet sheet--no-x cc-sheet"/.test(html));

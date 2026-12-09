@@ -669,6 +669,25 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Map polish (Phase 7b, Workstream A): execution fixes only, nothing functional removed.** Chips, cluster badges, "N on now", the viewport sheet, recenter and Concierge all stay. CSS lives in the "MAP POLISH — Phase 7b" block of `15-overhaul.css`, between Phase 7 and the referral block.
+  - **1. Popup** (`popupHTML`): Liquid Glass card (`className: 'mp-popup'`, the one blurred surface).
+    - Contents: name; "neighborhood · today's hours"; the HH window as one status pill (`_mpWindow`: "Happy hour · until 7pm" live, "· from 4pm" soon, else the deal line naming happy hour); the lead deal; Details (primary), Directions, Share.
+    - The venue name reaches `getDirections` via `data-name`, which fixes the old `esc()`-inside-inline-JS quote bug.
+  - **2. Declutter:**
+    - **Labels:** `_mapFlagLabel` cuts flags at the last whole word ≤ `MAP_FLAG_MAX` = 18 chars + "…" (CSS no longer ellipsizes).
+    - **Collision:** `_mapDeclutter` places flags by priority (live → starting today → nearest the map centre). It hides (`.map-flag--hidden`) any flag that would overlap a placed flag, the open popup, the chips, the docked controls, the sheet or a cluster bubble, or that runs off the map edge.
+    - **When it runs:** on zoom/move/popup and cluster animation, debounced 60ms after the cluster layer adds icons.
+    - **Popup clearance:** the popup auto-pans with live padding getters (`_mpPadPopup`: below the chips, above the sheet). While a popup is open the sheet **tucks to its header** (`_msTuckForPopup`, snap unchanged) and the controls fade, so it always has room.
+  - **3. Controls** (`_msPlaceControls`): recenter (right edge) and the **Concierge bubble docked to its left on the same baseline** ride on top of the sheet via `transform` at every snap and during drags. They fade (`.map-ctl--hidden`) only when there's no room under the chips. `_ccSync` no longer stacks the bubble above the locate button on the map.
+  - **4. Sheet:** three snaps, `peek` 148px / `half` (~55% of the sheet area, clamped 30–70% of the travel) / `full` (`_ms`, `_msMeasure`, `_msSnapTo`, `_msWireDrag`).
+    - Movement is transform-only and 1:1 from touchstart, with rubber-banding past the ends.
+    - On release, a flick (>0.45px/ms) goes to the next snap in that direction; otherwise it goes to the snap nearest the position projected from velocity. Duration scales with velocity.
+    - The list scrolls only at `full` (`overflow-y:hidden` otherwise); a downward drag at the list top pulls the sheet down.
+    - The sheet sits outside the Leaflet container (gestures never pan the map) and has `touch-action:none` (map drags never move it).
+    - A header tap goes peek ↔ half. The old two-state `msToggle` API is kept.
+  - Verified with CDP touch e2e at 390×844 and 390×664: 24/24 each.
+  - Guard: `tests/map-polish.test.mjs` (28). The `map-phase7` slice now ends at the 7b marker; the `concierge` test checks the docking.
+  - Cache: CSS → `?v=20261208w`, app.js → `?v=20261208w`.
 - 2026-12-08 · **Fix: Discover check-in button rendered as a full-width gray pill.**
   - **Root cause was NOT caching.** PR #340 removed the old `.ref-tile` CSS from `css/app/10-features.css` by deleting a contiguous range. The in-card check-in block (`.card-std-checkin` / `.card-hero-going-btn`: coral→amber pill, `align-self:flex-start`, the charcoal `.joined` state and the 44px `::before` hit area) sat between two `.ref-tile` blocks, so it was deleted too. With no rule, the button stretched across the flex column with the native gray look.
   - Caching was checked and ruled out: `sw.js` only does push (no fetch cache), CSS is served `max-age=0, must-revalidate`, and every CSS link already carries `?v=`.
