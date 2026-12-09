@@ -1574,3 +1574,28 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 @media (prefers-reduced-motion: reduce) {
   .bn-pill, [data-theme="dark"] .bn-pill { transition: opacity var(--motion-fast) linear; }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   LIST → MAP TRANSITION (2026-12-08): the map view slides in on
+   transform (the animation replays each time #mapView goes from
+   display:none to visible). All heavy map work waits for the slide to
+   end (toggleView, MAP_SLIDE_MS = --motion-slow). The list keeps its
+   opacity-only fade on the way back: a transform on the ~500-card list
+   defeats its content-visibility (2026-06-12 lesson).
+   ════════════════════════════════════════════════════════════════ */
+#mapView.map-view { animation: mapSlideIn var(--motion-slow) var(--ease-out) both; }
+/* Idle prewarm (_mapMarkersStale): the hidden map gets its real size, laid out
+   but invisible and untouchable, so Leaflet builds icons/tiles and the sheet
+   measures before the first switch. Never visible, never animated. */
+#mapView.map-view.map-view--prewarm:not(.active) {
+  display: flex; position: fixed; left: 0; right: 0; top: 0;
+  visibility: hidden; pointer-events: none; animation: none; z-index: -1;
+}
+@keyframes mapSlideIn {
+  from { opacity: 0; transform: translate3d(14%, 0, 0); }
+  to   { opacity: 1; transform: none; }
+}
+@media (min-width: 1200px) { #mapView.map-view { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #mapView.map-view { animation: viewFadeIn var(--motion-fast) linear both; }
+}
