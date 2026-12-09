@@ -64,7 +64,7 @@ function run(sheet, steps) {
   const s = makeSheet(0);
   const { log } = run(s, [['touchstart', 300], ['touchmove', 297], ['touchmove', 320], ['touchmove', 360], ['touchend']]);
   check('jitter-then-pull: sheet never moves (no two movers)', log.every(l => l.ty === 0));
-  check('jitter-then-pull: we stop listening (native scroll fast path)', !(s.listeners.touchmove && s.listeners.touchmove.size));
+  check('jitter-then-pull: the listener stays armed at the top, so the next pull works', !!(s.listeners.touchmove && s.listeners.touchmove.size));
 }
 // 3. First move not cancelable (browser already scrolling) → stand down.
 {
@@ -97,6 +97,39 @@ function run(sheet, steps) {
   const on = s.classList.contains('sheet--dragging');
   s.fire('touchend', ev(null));
   check('sheet--dragging only during the drag', on && !s.classList.contains('sheet--dragging'));
+}
+
+// 8. REGRESSION GUARD (2026-12-08): iOS decides at touch-down whether
+// touchmoves are cancelable, from the listeners that exist THEN. The
+// non-passive move listener must be registered before the finger lands.
+{
+  const s = makeSheet(0);
+  run(s, []);
+  check('non-passive touchmove listener armed BEFORE any touch (sheet at top)', !!(s.listeners.touchmove && s.listeners.touchmove.size));
+  s.scrollTop = 200; s.fire('scroll', {});
+  check('disarmed while the content is scrolled (scrolling keeps the fast path)', !(s.listeners.touchmove && s.listeners.touchmove.size));
+  s.scrollTop = 0; s.fire('scroll', {});
+  check('re-armed when scrolled back to the top', !!(s.listeners.touchmove && s.listeners.touchmove.size));
+}
+// 9. Reliable: five pulls in a row on the same sheet all drag (any grab point).
+{
+  const s = makeSheet(0);
+  const steps = [];
+  for (const y0 of [120, 260, 400, 560, 700]) steps.push(['touchstart', y0], ['touchmove', y0 + 20], ['touchmove', y0 + 60], ['touchend']);
+  const { log } = run(s, steps);
+  const peaks = []; for (let k = 1; k < log.length; k += 2) peaks.push(log[k].ty);
+  check('repeated pulls from different grab points all drag', peaks.length === 5 && peaks.every(v => v === 60));
+}
+// 10. Scrolled content → handoff: no drag mid-content; at the top again → drag works.
+{
+  const s = makeSheet(0);
+  run(s, []);
+  s.scrollTop = 300; s.fire('scroll', {});
+  s.fire('touchstart', ev(400)); s.fire('touchmove', ev(450)); s.fire('touchend', ev(null));
+  const midTy = ty(s);
+  s.scrollTop = 0; s.fire('scroll', {});
+  const e1 = ev(500); s.fire('touchstart', ev(450)); s.fire('touchmove', e1);
+  check('scrolled: no sheet drag; back at the top: the next pull drags', midTy === 0 && ty(s) === 50 && e1.defaultPrevented);
 }
 
 // CSS: sheets can't rubber-band (the white gap above the hero).

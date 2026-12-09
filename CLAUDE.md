@@ -669,6 +669,17 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **REGRESSION FIX: after #346 the venue sheet only pulled down from the photo, and only about half the time (Shane, iPhone).**
+  - **Cause:** #346 attached the non-passive `touchmove` listener INSIDE `touchstart`. iOS WebKit decides at touch-down whether a gesture's touchmoves are cancelable, from the non-passive listeners that exist at that moment, so the moves arrived `cancelable:false`.
+    - #346's new `!e.cancelable` guard (correctly) refused to drag, so the drag mostly never started. Over the nested horizontal photo carousel, WebKit's gesture handling differs, which is why it sometimes worked there.
+    - The pre-#346 code had the same late listener but never checked, so it dragged while iOS also scrolled. That was the original white gap.
+    - Chromium makes late listeners cancelable, so headless runs pass on both the old and new code. The iOS contract is enforced by the unit guard instead.
+  - **Fix (`attachSwipeDismiss`):**
+    - The non-passive move listener is **armed before any touch** whenever the content is at the top (`scrollTop <= 1`), by `_swipeScrollHandler` on attach and on a passive `scroll` listener. It is disarmed once the content scrolls, so ordinary scrolling keeps iOS's fast path.
+    - A pull from ANY point on the sheet at the top is now cancelable from the first move and drags. The one-owner state machine and `overscroll-behavior-y:none` (the white-gap fix) are unchanged.
+  - **Rule: on iOS, a `preventDefault`-capable touch listener must exist BEFORE the finger lands; never add it inside `touchstart`.**
+  - Guard: `tests/sheet-drag.test.mjs` (17). It covers: armed before any touch, disarmed while scrolled, re-armed at the top, 5 repeated pulls from different points, and the scroll→drag handoff. 3 checks fail on #346's code.
+  - Phone-viewport e2e: 4 grab points (photo / title / deals / body) × 3 pulls each, plus the handoff and dismiss.
 - 2026-12-08 · **One shared toggle style: chunky pill switches** (form from Shane's 5ish "Choose your alerts" reference; Spotd coral, not their teal).
   - Tokens `--switch-w/-h/-pad/-knob/-on/-off/-knob-bg/-knob-shadow` in `tokens.css`: 52×32 track, 28px white knob, solid `--coral` on, muted off, with light and dark values.
   - **CSS:** the "SWITCHES" block in `15-overhaul.css` styles BOTH switch kinds with one rule: `.toggle-row .t-track/.t-thumb` (onboarding + Settings alerts, privacy, dark mode) and the composer's `.cp-switch/.cp-switch-knob`. It replaces the old 44px teal checkbox switch and the coral→amber gradient composer switch.

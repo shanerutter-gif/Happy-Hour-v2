@@ -9497,6 +9497,9 @@ function attachSwipeDismiss(sheet, overlayId) {
     sheet.removeEventListener('touchstart', sheet._swipeHandler, { passive: true });
     sheet.removeEventListener('touchmove',  sheet._swipeMoveHandler);
     sheet.removeEventListener('touchend',   sheet._swipeEndHandler);
+    sheet.removeEventListener('touchcancel', sheet._swipeEndHandler);
+    sheet.removeEventListener('scroll',     sheet._swipeScrollHandler);
+    sheet._swipeMoveArmed = false;
   }
 
   // One owner per gesture (2026-12-08 fix). The FIRST touchmove decides:
@@ -9513,19 +9516,37 @@ function attachSwipeDismiss(sheet, overlayId) {
   let startY = 0, currentY = 0, state = 'idle';   // idle | pending | drag
   const DISMISS_THRESHOLD = 100; // px needed to dismiss
 
+  // The non-passive (preventDefault-capable) move listener must already be
+  // registered BEFORE the finger lands: iOS WebKit decides at touch-down
+  // whether a gesture's touchmoves are cancelable, from the listeners that
+  // exist then. Adding it inside touchstart (the 2026-12-08 first fix) came
+  // too late, so moves arrived cancelable:false and the drag stood down —
+  // it only worked on the photo, and only sometimes. It is armed whenever the
+  // content is at the top (where a pull is the dismiss drag) and disarmed once
+  // the content scrolls, so ordinary scrolling keeps iOS's fast path.
+  const AT_TOP = 1;   // px of tolerance for fractional scrollTop on iOS
+  sheet._swipeScrollHandler = () => {
+    const atTop = sheet.scrollTop <= AT_TOP;
+    if (atTop && !sheet._swipeMoveArmed) {
+      sheet.addEventListener('touchmove', sheet._swipeMoveHandler, { passive: false });
+      sheet._swipeMoveArmed = true;
+    } else if (!atTop && sheet._swipeMoveArmed && state !== 'drag') {
+      sheet.removeEventListener('touchmove', sheet._swipeMoveHandler);
+      sheet._swipeMoveArmed = false;
+    }
+  };
+
   sheet._swipeHandler = (e) => {
     // Don't intercept touches on form fields (iOS needs native handling for focus/keyboard)
-    if (e.target.closest('input, select, textarea')) return;
+    if (e.target.closest('input, select, textarea')) { state = 'idle'; return; }
     if (e.touches.length !== 1) { state = 'idle'; return; }
-    // Only a gesture that starts with the content at the very top can drag.
-    if (sheet.scrollTop > 0) { state = 'idle'; return; }
+    // Only a gesture that starts with the content at the top can drag —
+    // from ANY point on the sheet (photo, header, deals, body).
+    if (sheet.scrollTop > AT_TOP) { state = 'idle'; return; }
     startY = e.touches[0].clientY;
     currentY = startY;
     state = 'pending';
-    // The non-passive (preventDefault-capable) move listener is attached ONLY
-    // for the duration of a possible drag. Keeping it registered all the
-    // time forced every scroll inside the sheet off iOS's fast path.
-    sheet.addEventListener('touchmove', sheet._swipeMoveHandler, { passive: false });
+    sheet._swipeScrollHandler();   // make sure it's armed (e.g. scrolled back up)
   };
 
   sheet._swipeMoveHandler = (e) => {
@@ -9533,10 +9554,9 @@ function attachSwipeDismiss(sheet, overlayId) {
     currentY = e.touches[0].clientY;
     const dy = currentY - startY;
     if (state === 'pending') {
-      if (dy < 0 || sheet.scrollTop > 0 || !e.cancelable) {
+      if (dy < 0 || sheet.scrollTop > AT_TOP || !e.cancelable) {
         // Native scroll owns this gesture: stand down until touchend.
         state = 'idle';
-        sheet.removeEventListener('touchmove', sheet._swipeMoveHandler);
         return;
       }
       if (dy === 0) { e.preventDefault(); return; }
@@ -9550,7 +9570,6 @@ function attachSwipeDismiss(sheet, overlayId) {
   };
 
   sheet._swipeEndHandler = () => {
-    sheet.removeEventListener('touchmove', sheet._swipeMoveHandler);
     const was = state;
     state = 'idle';
     if (was !== 'drag') return;
@@ -9576,6 +9595,8 @@ function attachSwipeDismiss(sheet, overlayId) {
   sheet.addEventListener('touchstart', sheet._swipeHandler,     { passive: true });
   sheet.addEventListener('touchend',   sheet._swipeEndHandler,  { passive: true });
   sheet.addEventListener('touchcancel', sheet._swipeEndHandler, { passive: true });
+  sheet.addEventListener('scroll',     sheet._swipeScrollHandler, { passive: true });
+  sheet._swipeScrollHandler();   // arm now: sheets open at the top
 }
 
 // ── UTILS ──────────────────────────────────────────────
