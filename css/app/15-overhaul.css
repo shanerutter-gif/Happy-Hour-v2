@@ -1496,3 +1496,44 @@ body:has(#mapView.map-view--popup.active) .cc-bubble.cc-bubble--map { opacity: 0
 .sheet { overscroll-behavior-y: none; }
 /* While dragging: one composited layer for the whole sheet. */
 .sheet.sheet--dragging { will-change: transform; }
+
+/* ════════════════════════════════════════════════════════════════
+   SWITCHES (2026-12-08): one shared toggle for the whole app, in the
+   chunky-pill form — large rounded track, big white knob, solid coral
+   track when on, muted when off. The knob moves on transform only, on
+   the motion tokens. Covers .toggle-row (.t-track/.t-thumb: onboarding
+   alerts, Settings alerts / privacy / dark mode) and the composer's
+   .cp-switch. Tokens: --switch-* in tokens.css.
+   ════════════════════════════════════════════════════════════════ */
+.toggle-row { gap: var(--space-3); }
+.t-track,
+.cp-switch {
+  position: relative; flex-shrink: 0; display: block;
+  width: var(--switch-w); height: var(--switch-h);
+  border: 0; border-radius: var(--r-pill);
+  background: var(--switch-off); box-shadow: none;
+  transition: background-color var(--motion) var(--ease-out);
+}
+.t-thumb,
+.cp-switch-knob {
+  position: absolute; top: var(--switch-pad); left: var(--switch-pad);
+  width: var(--switch-knob); height: var(--switch-knob);
+  border-radius: var(--r-pill);
+  background: var(--switch-knob-bg); box-shadow: var(--switch-knob-shadow);
+  transform: translate3d(0, 0, 0);
+  transition: transform var(--motion) var(--ease-out), scale var(--motion-fast) var(--ease-out);
+}
+.toggle-row input:checked + .t-track,
+.cp-switch.on,
+[data-theme="dark"] .cp-switch.on { background: var(--switch-on); box-shadow: none; }
+.toggle-row input:checked ~ .t-track .t-thumb,
+.cp-switch.on .cp-switch-knob {
+  transform: translate3d(calc(var(--switch-w) - var(--switch-knob) - var(--switch-pad) * 2), 0, 0);
+}
+[data-theme="dark"] .cp-switch { background: var(--switch-off); }
+.toggle-row:active .t-thumb, .cp-row:active .cp-switch-knob { scale: 1.06; }
+.toggle-row input:focus-visible + .t-track { box-shadow: var(--ring); }
+.alert-row .t-track { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .t-track, .cp-switch, .t-thumb, .cp-switch-knob { transition: none; }
+}
