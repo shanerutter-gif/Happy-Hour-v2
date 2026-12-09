@@ -6536,45 +6536,9 @@ async function renderProfile(user, seq) {
         </button>
         <img src="/spotd_logo_v5.png" alt="Spotd" class="header-logo-img" onerror="this.style.display='none'">
       </div>
-      <div class="pf-header-actions">
-        <button class="pf-header-btn" onclick="closeProfile();openDmInbox()" title="Messages">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span class="social-notif-dot" id="pfDmBadge" style="display:none"></span>
-        </button>
-        <div class="pf-menu-anchor">
-          <button class="pf-header-btn" onclick="toggleProfileMenu(event)" title="Menu" id="pfMenuBtn">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
-          </button>
-          <div class="pf-dropdown" id="pfDropdown">
-            <button class="pf-dropdown-item" id="themeToggleBtn" onclick="toggleTheme();closeProfileMenu()">
-              ${document.documentElement.getAttribute('data-theme') === 'dark' ? icn('sun',16) : icn('moon',16)}
-              <span>${document.documentElement.getAttribute('data-theme') === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
-            </button>
-            <button class="pf-dropdown-item" onclick="shareSpotd();closeProfileMenu()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-              <span>Share Spotd</span>
-            </button>
-            <button class="pf-dropdown-item" onclick="closeProfileMenu();openReferralCodeEntry()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/></svg>
-              <span>Enter a referral code</span>
-            </button>
-            <div class="pf-dropdown-sep"></div>
-            <button class="pf-dropdown-item" onclick="pickProfilePhoto();closeProfileMenu()">
-              ${icn('camera',16)}
-              <span>Change Profile Photo</span>
-            </button>
-            <button class="pf-dropdown-item" onclick="pickHeaderPhoto();closeProfileMenu()">
-              ${icn('camera',16)}
-              <span>Change Header Photo</span>
-            </button>
-            <div class="pf-dropdown-sep"></div>
-            <button class="pf-dropdown-item" onclick="openProfileSettings();closeProfileMenu()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              <span>Settings</span>
-            </button>
-          </div>
-        </div>
-      </div>
+      <!-- Header is back + logo only (2026-12-08). Messages live in the Share tab
+           header; Dark mode, photos, referral code and every setting live in
+           the Edit profile sheet (openProfileSettings). -->
     </div>
 
     ${_pfHeaderHTML({
@@ -7916,6 +7880,23 @@ function openProfileSettings() {
       <div class="sheet-title">Settings</div>
 
       <div class="p-section">
+        <div class="p-section-title">Photos</div>
+        <div class="set-btn-row">
+          <button type="button" class="btn-save-sm set-btn" id="setPhotoBtn" onclick="dismissOverlay(this.closest('.overlay'));pickProfilePhoto()">${icn('camera',14)} Change profile photo</button>
+          <button type="button" class="btn-save-sm set-btn" id="setHeaderBtn" onclick="dismissOverlay(this.closest('.overlay'));pickHeaderPhoto()">${icn('camera',14)} Change header photo</button>
+        </div>
+      </div>
+
+      <div class="p-section">
+        <div class="p-section-title">Appearance</div>
+        <label class="toggle-row">
+          <input type="checkbox" id="setDarkCb" ${document.documentElement.getAttribute('data-theme') === 'dark' ? 'checked' : ''} onchange="if (this.checked !== (document.documentElement.getAttribute('data-theme') === 'dark')) toggleTheme()">
+          <span class="t-track"><span class="t-thumb"></span></span>
+          <span class="t-text">Dark mode</span>
+        </label>
+      </div>
+
+      <div class="p-section">
         <div class="p-section-title">Your name</div>
         <div style="display:flex;gap:8px">
           <input class="field" id="pName" type="text" value="${esc(nameNow)}" placeholder="What should we call you?" style="flex:1">
@@ -7943,6 +7924,11 @@ function openProfileSettings() {
       <div class="p-section">
         <div class="p-section-title">Alerts <span class="p-section-hint">push notifications in the app</span></div>
         <div id="setAlertToggles">${alertPrefsToggleHTML(getAlertPrefs(), 'set', true)}</div>
+      </div>
+
+      <div class="p-section">
+        <div class="p-section-title">Referral code <span class="p-section-hint">did a friend send you?</span></div>
+        <button type="button" class="btn-save-sm set-btn" id="setRefBtn" onclick="dismissOverlay(this.closest('.overlay'));openReferralCodeEntry()">Enter a referral code</button>
       </div>
 
       <div class="p-section">
