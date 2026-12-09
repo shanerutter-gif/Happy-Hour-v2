@@ -542,7 +542,8 @@ function _moveNavPill(btn, animate = true) {
   const r = btn.getBoundingClientRect();
   pill.style.width  = r.width  + 'px';
   pill.style.height = r.height + 'px';
-  pill.style.transform = `translate(${r.left - barRect.left}px, ${r.top - barRect.top}px)`;
+  // The pill is positioned inside the bar's border, so measure from the padding box.
+  pill.style.transform = `translate(${r.left - barRect.left - bar.clientLeft}px, ${r.top - barRect.top - bar.clientTop}px)`;
   pill.style.opacity = '1';
   if (!animate) { void pill.offsetWidth; pill.style.transition = ''; } // restore after reflow
 }

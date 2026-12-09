@@ -1537,3 +1537,40 @@ body:has(#mapView.map-view--popup.active) .cc-bubble.cc-bubble--map { opacity: 0
 @media (prefers-reduced-motion: reduce) {
   .t-track, .cp-switch, .t-thumb, .cp-switch-knob { transition: none; }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   TAB BAR (2026-12-08): floating glass pill inset from the screen edges
+   with stronger elevation; icon + label per tab; the active tab is a
+   filled soft coral capsule (the sliding .bn-pill, moved by
+   _moveNavPill on transform only). Same tabs, behaviour and routing.
+   The tab bar is one of the few surfaces allowed a real blur.
+   ════════════════════════════════════════════════════════════════ */
+.bottom-nav,
+[data-theme="dark"] .bottom-nav {
+  height: var(--tabbar-h);
+  left: var(--tabbar-inset); right: var(--tabbar-inset);
+  max-width: var(--tabbar-max); margin: 0 auto;
+  bottom: calc(var(--tabbar-lift) + env(safe-area-inset-bottom, 0px));
+  padding: 6px;
+  border-radius: var(--r-pill);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--tabbar-shadow);
+}
+body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-area-inset-bottom, 0px) + 100px); }
+.bn-pill,
+[data-theme="dark"] .bn-pill {
+  border-radius: var(--r-pill);
+  background: var(--tabbar-active);
+  box-shadow: none;
+  transition: transform var(--motion-slow) var(--ease-out), opacity var(--motion) var(--ease-out);
+}
+.bottom-nav-btn,
+.bottom-nav-post { gap: var(--space-1); color: var(--text); font-size: 11px; font-weight: 600; }
+.bottom-nav-btn svg { width: 24px; height: 24px; }
+.bottom-nav-btn.active,
+.bottom-nav-btn.active svg { color: var(--coral); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .bn-pill, [data-theme="dark"] .bn-pill { transition: opacity var(--motion-fast) linear; }
+}
