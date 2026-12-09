@@ -352,6 +352,17 @@ export default async function handler(req) {
 
     const metaDesc = `${count}${count >= 50 ? '+' : ''} ${activeDay ? activeDay.label + ' ' : ''}happy hour spots in ${displayArea}. Deals, hours, maps and reviews — find tonight's spot on Spotd.`;
 
+    // ── Page-level freshness stamp ──
+    // The most recent venue verification in the data behind this page
+    // (venues.last_verified_at, maintained by the verification lane).
+    // A real max from the data — never a fabricated "today".
+    let verifiedStamp = '';
+    const lvMax = pool.reduce((mx, v) => (v.last_verified_at && (!mx || v.last_verified_at > mx) ? v.last_verified_at : mx), null);
+    if (lvMax) {
+      const lvDate = new Date(lvMax).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      verifiedStamp = `<p class="hh-verified">Happy hour data verified as of ${esc(lvDate)} — Spotd checks deals against venues' own listings; each spot below shows its own verified date.</p>`;
+    }
+
     // ── Quick-answer block ──
     // Focus day = the filtered day when one is selected, else TODAY in the
     // city's own timezone (zonedNow; the edge runs UTC, so a bare
@@ -619,6 +630,7 @@ export default async function handler(req) {
   .hh-quick-list li { font-size: 14px; color: var(--text); line-height: 1.55; padding: 2px 0; }
   .hh-quick-list strong { color: var(--ink); }
   .hh-quick-list a { color: var(--coral); font-weight: 700; text-decoration: none; }
+  .hh-verified { font-size: 12px; color: var(--muted); margin: 12px 0 0; max-width: 680px; line-height: 1.5; }
   .hh-filters { margin: 18px 0 6px; }
   .hh-filter-label { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: 700; margin: 14px 0 8px; }
   .hh-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -673,6 +685,7 @@ export default async function handler(req) {
       <p>${introP3}</p>
     </div>
     ${quickHtml}
+    ${verifiedStamp}
   </div>
 
   <div class="hh-filters">
