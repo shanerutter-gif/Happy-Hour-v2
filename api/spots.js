@@ -39,6 +39,19 @@ const TITLE_META_OVERRIDES = {
   'by-the-sea': {
     title: 'By The Sea Coronado: Mediterranean Seafood at 1300 Orange Ave | Spotd',
     meta: 'By The Sea in Coronado, San Diego — Mediterranean-inspired seafood & coastal dining at 1300 Orange Ave. Open Wed–Mon from 4pm, closed Tue, full bar. Hours, reviews & check-ins on Spotd.'
+  },
+  // Added 2026-12-09 (queue item 3, next highest-impression zero-click
+  // venue page). Draft: seo-meta-drafts-2026-11-22.md §1. Facts re-verified
+  // 2026-12-09 against the venue's own site
+  // (sushisanrestaurant.com/river-north/happenings/): happy hour Mon–Thu
+  // 4–6pm & Fri–Sun 3–5pm; $6 Japanese Beer | $6 Sake | $6 Wine; $10
+  // cocktails; $6 snacks & maki. The draft's "Verified Nov 2026" claim is
+  // updated to Dec 2026 to match today's re-verification. Kill rule: <5
+  // clicks by day 14 (2026-12-23) at >=400 impressions in that window gets
+  // reverted.
+  'sushi-san': {
+    title: 'Sushi-San Happy Hour in River North: $6 Beer, Sake & Wine | Spotd',
+    meta: 'Sushi-San happy hour in River North, Chicago: Mon-Thu 4-6pm, Fri-Sun 3-5pm. $6 Japanese beer, sake & wine, $10 cocktails, $6 snacks & maki. Verified Dec 2026 on Spotd.'
   }
 };
 
