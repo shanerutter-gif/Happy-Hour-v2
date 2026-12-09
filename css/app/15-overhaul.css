@@ -1470,3 +1470,16 @@ body:has(#mapView.map-view--popup.active) .cc-bubble.cc-bubble--map { opacity: 0
   .rp-bar i, .rp-tier-ic { transition: none; }
   .spotd-original-badge--new { animation: none; }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   PROFILE HEADER CLEANUP (2026-12-08): the profile header is back +
+   logo only; Photos / Dark mode / referral code moved into Settings
+   (the Edit profile sheet). Secondary buttons, tokens only.
+   ════════════════════════════════════════════════════════════════ */
+.set-btn-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.btn-save-sm.set-btn {
+  flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background: var(--ink-06); color: var(--ink); box-shadow: none;
+  border: 1px solid var(--ink-18); border-radius: var(--r-pill);
+}
+.btn-save-sm.set-btn:active { scale: .98; box-shadow: none; }

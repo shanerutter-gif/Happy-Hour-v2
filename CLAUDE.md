@@ -669,6 +669,16 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Profile header cleanup (Workstream B): the own-profile header is now back + logo only.** The Messages (DM) button and the ☰ menu were removed after an audit; every destination they held stays reachable:
+  - **DM inbox:** Share tab header Messages button (`#socialDmBtn`). The unread dot still updates there via `dmUpdateBadge`.
+  - **Dark mode:** new Appearance toggle in Settings (`#setDarkCb` → `toggleTheme`).
+  - **Change profile / header photo:** new Photos buttons in Settings (`#setPhotoBtn` / `#setHeaderBtn` → `pickProfilePhoto` / `pickHeaderPhoto`), plus the existing avatar / cover taps.
+  - **Enter a referral code:** Settings (`#setRefBtn` → `openReferralCodeEntry`).
+  - **Share Spotd:** the Invite friends card's Share and the header "Invite friends" button.
+  - **Alerts, sign out, delete account, legal:** already in Settings, which **Edit profile** opens (`openProfileSettings`).
+  - `toggleProfileMenu` / `closeProfileMenu` and the `pfDmBadge` / `themeToggleBtn` lookups are now dead but null-safe (left in place).
+  - New CSS is the "PROFILE HEADER CLEANUP" block at the end of `15-overhaul.css`.
+  - Guard: `tests/profile-header-cleanup.test.mjs` (16). Cache → `?v=20261208x`.
 - 2026-12-08 · **Map polish (Phase 7b, Workstream A): execution fixes only, nothing functional removed.** Chips, cluster badges, "N on now", the viewport sheet, recenter and Concierge all stay. CSS lives in the "MAP POLISH — Phase 7b" block of `15-overhaul.css`, between Phase 7 and the referral block.
   - **1. Popup** (`popupHTML`): Liquid Glass card (`className: 'mp-popup'`, the one blurred surface).
     - Contents: name; "neighborhood · today's hours"; the HH window as one status pill (`_mpWindow`: "Happy hour · until 7pm" live, "· from 4pm" soon, else the deal line naming happy hour); the lead deal; Details (primary), Directions, Share.
@@ -738,7 +748,7 @@ Append-only architectural / vendor decisions. One line per entry.
   - **Profile code entry:**
     - A "Were you referred?" field in the card (`applyReferralCodeManually(code, 'profile_field')`).
     - A one-line dismissible nudge above the card, "Someone sent you? Add their code here", that focuses that field. It's dismissed per user in localStorage (`spotd-ref-nudge-dismissed:<uid>`).
-    - The manual modal `openReferralCodeEntry` is unchanged and now opens from the profile ☰ menu ("Enter a referral code").
+    - The manual modal `openReferralCodeEntry` is unchanged. It opens from Settings → "Enter a referral code"; the profile ☰ menu that briefly held it was removed the same day.
   - The old `.ref-tile` CSS was deleted.
   - Guards: `tests/referral-program.test.mjs` (45 checks). A live e2e (3 throwaway accounts, 24 checks) passed before merge.
   - Cache: CSS/app/db → `?v=20261208t`.
