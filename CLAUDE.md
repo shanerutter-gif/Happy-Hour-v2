@@ -669,6 +669,19 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-08 · **Fix: venue sheet pull-down opened a white gap above the hero photo and double-rendered text (Shane, iPhone, The Grant Grill).**
+  - **Root causes (two, compounding on iOS):**
+    - (1) `attachSwipeDismiss` (`js/app.js`) armed at `scrollTop <= 4` and only `preventDefault`ed downward moves. A first move that went up (finger jitter), or a start a few px down, let WebKit commit the gesture to native scrolling, after which `preventDefault` is ignored. Our transform then ALSO moved the sheet: two movers, which caused the ghosting.
+    - (2) Each `.sheet` is its own scroller with `overscroll-behavior: contain`, which still allows iOS's rubber-band. The bounce pulled the content (hero included) down inside the sheet and showed the sheet background above the photo.
+  - **Fix:**
+    - The handler is now a one-owner state machine (`idle | pending | drag`). It arms only at `scrollTop === 0`. The FIRST `touchmove` decides: a downward, cancelable move at the top means we own the gesture and every move is `preventDefault`ed until touchend (upward moves clamp at 0). Anything else stands down for the whole gesture and removes the non-passive listener.
+    - `.sheet { overscroll-behavior-y: none }` so sheets never bounce; at the top, a pull is the dismiss drag that moves the sheet as one unit.
+    - `.sheet--dragging { will-change: transform }` while dragging.
+    - Applies to every sheet using `attachSwipeDismiss` (venue sheet + all `openOverlay`/`presentOverlay` sheets).
+  - **Rule:** a custom drag on a scroll container must claim the gesture on its first move and keep cancelling, or stand down entirely. Never transform the container while the browser may also be scrolling it.
+  - Guard: `tests/sheet-drag.test.mjs` (12). It runs the real handler on a fake sheet with the iOS sequences Chromium can't emulate: jitter-then-pull, an uncancelable first move, a start below the top. 7 of its checks fail on the old code.
+  - Phone-viewport CDP e2e: 11/11 (old code 9/11).
+  - Cache: CSS/app.js → `?v=20261208y`.
 - 2026-12-08 · **Profile header cleanup (Workstream B): the own-profile header is now back + logo only.** The Messages (DM) button and the ☰ menu were removed after an audit; every destination they held stays reachable:
   - **DM inbox:** Share tab header Messages button (`#socialDmBtn`). The unread dot still updates there via `dmUpdateBadge`.
   - **Dark mode:** new Appearance toggle in Settings (`#setDarkCb` → `toggleTheme`).
