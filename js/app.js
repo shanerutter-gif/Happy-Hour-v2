@@ -4502,17 +4502,13 @@ function _ccSync() {
   b.classList.toggle('cc-bubble--map', onMap);
   b.setAttribute('aria-hidden', on ? 'false' : 'true');
   b.tabIndex = on ? 0 : -1;
-  // Map view: stack directly above the map's locate-me button (measured, so it
-  // never overlaps whatever height the map pane ends up).
-  b.style.bottom = '';
-  if (onMap) {
-    const place = () => {
-      const fab = document.querySelector('#mapView .map-locate-fab');
-      if (!fab || state.view !== 'map') return;
-      const r = fab.getBoundingClientRect();
-      if (r.height) b.style.bottom = `${Math.round(window.innerHeight - r.top + 12)}px`;
-    };
-    requestAnimationFrame(place); setTimeout(place, 400);
+  // Map view: docked beside the recenter button, riding on top of the map's
+  // bottom sheet (_msPlaceControls) so it never covers the sheet.
+  if (!onMap) {
+    b.style.bottom = ''; b.style.right = ''; b.style.transform = ''; b.style.transition = '';
+    b.classList.remove('map-ctl--hidden');
+  } else if (typeof _msPlaceControls === 'function') {
+    requestAnimationFrame(() => _msPlaceControls(false)); setTimeout(() => _msPlaceControls(false), 400);
   }
 }
 function openConcierge(from) {
@@ -8743,6 +8739,13 @@ function initMap() {
     state._mapReady = true;
     map.on('zoomend', _mapZoomClass);
     map.on('moveend', _msSchedule);
+    map.on('zoomend moveend popupopen popupclose', _mapDeclutterSoon);
+    // An open popup owns the space: the docked controls fade until it closes.
+    map.on('popupopen popupclose', e => {
+      const open = e.type === 'popupopen';
+      document.getElementById('mapView')?.classList.toggle('map-view--popup', open);
+      _msTuckForPopup(open, e.popup);
+    });
     _mapZoomClass();
   } catch(e) {
     console.warn('initMap failed, will retry on map open:', e);
@@ -8805,6 +8808,7 @@ function updateMapMarkers() {
       chunkDelay: 10,
       iconCreateFunction: _mapClusterIcon,
     }).addTo(state.map);
+    state._markerLayer.on('animationend spiderfied unspiderfied', _mapDeclutterSoon);
   }
   state.markers = {};
   const markers = [];
@@ -8815,13 +8819,15 @@ function updateMapMarkers() {
     const icon = L.divIcon({ className: 'map-flag-icon', html: _mapFlagHTML(v, st), iconSize: [12, 12], iconAnchor: [6, 6], popupAnchor: [0, -18] });
     const marker = L.marker([v.lat, v.lng], { icon, zIndexOffset: kind === 'live' ? 1000 : kind === 'soon' ? 500 : 0 });
     marker._live = kind === 'live';
-    marker.bindPopup(popupHTML(v), { maxWidth: 260 });
+    marker.bindPopup(popupHTML(v), { maxWidth: 280, minWidth: 240, className: 'mp-popup', autoPan: true });
+    _mpPadPopup(marker.getPopup());
     marker.on('click', () => { hlMapCard(v.id); _msHighlight(v.id); });
     markers.push(marker);
     marker._venueId = v.id;
     state.markers[v.id] = marker;
   });
   state._markerLayer.addLayers(markers);
+  _mapDeclutterSoon(); setTimeout(_mapDeclutterSoon, 400);
   state._markersBuiltAt = Date.now();
   _msSchedule();
   // Overlay check-in users on map
@@ -8901,8 +8907,35 @@ async function loadMapCheckIns() {
   state._checkinMarkerLayer.addLayers(markers);
 }
 
+// Map popup (Phase 7b, Liquid Glass): name, then "neighborhood · today's
+// hours", the happy-hour window as one status line, the lead deal, and three
+// actions (Details primary; Directions / Share secondary).
+function _mpWindow(v, st) {
+  if (st && st.kind === 'live') return { cls: 'live', text: `Happy hour · until ${_fmtHHClock(st.end % 1440)}` };
+  if (st && st.kind === 'soon') return { cls: 'soon', text: `Happy hour · from ${_fmtHHClock(st.start % 1440)}` };
+  const line = (v.deals || []).find(d => /happy\s*hour|\bhh\b/i.test(d) && /\d/.test(d));
+  return line ? { cls: 'plain', text: line } : null;
+}
 function popupHTML(v) {
-  return `<div class="popup-body"><div class="popup-name">${esc(v.name)}</div><div class="popup-hood">${esc(v.neighborhood||'')}</div><div class="popup-when">${esc(getTodayHours(v))}</div>${(v.deals||[]).slice(0,2).map(d=>`<div class="popup-deal">${esc(d)}</div>`).join('')}<div class="popup-actions"><button class="popup-btn" onclick="openModal('${v.id}','${v.event_type?'event':'venue'}')">Details</button><button class="popup-directions" onclick="getDirections(${v.lat},${v.lng},'${esc(v.name).replace(/'/g,"\\'")}')">Directions</button><button class="popup-share" onclick="shareItem('${v.id}','${v.event_type?'event':'venue'}')">Share</button></div></div>`;
+  const isEvent = !!v.event_type;
+  const kind = isEvent ? 'event' : 'venue';
+  const st = isEvent ? null : (typeof cardStatus === 'function' ? cardStatus(v) : null);
+  const win = isEvent ? null : _mpWindow(v, st);
+  let deal = isEvent ? '' : (typeof cardDealText === 'function' ? cardDealText(v) : '');
+  if (!deal && !isEvent) deal = (v.deals || []).find(d => !win || d !== win.text) || '';
+  if (/^happy hour$/i.test(deal) && win) deal = '';
+  const meta = [v.neighborhood, getTodayHours(v)].filter(Boolean).map(esc).join(' · ');
+  return `<div class="mp">
+    <div class="mp-name">${esc(v.name)}</div>
+    ${meta ? `<div class="mp-meta">${meta}</div>` : ''}
+    ${win ? `<div class="mp-window mp-window--${win.cls}">${win.cls === 'live' ? '<span class="mp-live-dot" aria-hidden="true"></span>' : ''}<span>${esc(win.text)}</span></div>` : ''}
+    ${deal ? `<div class="mp-deal">${esc(deal)}</div>` : ''}
+    <div class="mp-actions">
+      <button type="button" class="mp-btn mp-btn--primary" onclick="openModal('${v.id}','${kind}')">Details</button>
+      <button type="button" class="mp-btn" data-lat="${v.lat}" data-lng="${v.lng}" data-name="${esc(v.name)}" onclick="getDirections(+this.dataset.lat, +this.dataset.lng, this.dataset.name)">Directions</button>
+      <button type="button" class="mp-btn" onclick="shareItem('${v.id}','${kind}')">Share</button>
+    </div>
+  </div>`;
 }
 function getDirections(lat, lng, name) {
   if(typeof haptic==='function')haptic('light');
@@ -8962,11 +8995,90 @@ const MAP_CATEGORIES = {
 function _mapFlagHTML(v, st) {
   const kind = st && (st.kind === 'live' || st.kind === 'soon') ? st.kind : 'none';
   const deal = v.event_type ? '' : (typeof cardDealText === 'function' ? cardDealText(v) : '');
-  const label = deal || '';
+  const label = _mapFlagLabel(deal || '');
   const flag = label
     ? `<span class="map-flag map-flag--${kind}">${kind === 'live' ? '<span class="map-flag-live" aria-hidden="true"></span>' : ''}<span class="map-flag-deal">${esc(label)}</span></span>`
     : '';
   return `<span class="map-pin map-pin--${kind}${v.event_type ? ' map-pin--event' : ''}" aria-label="${esc(v.name)}">${flag}<span class="map-dot"></span></span>`;
+}
+// Flag text is cut at a word boundary (never mid-word) and gets an ellipsis.
+const MAP_FLAG_MAX = 18;
+function _mapFlagLabel(text) {
+  const t = String(text || '').trim();
+  if (t.length <= MAP_FLAG_MAX) return t;
+  let cut = t.slice(0, MAP_FLAG_MAX + 1);
+  const sp = cut.lastIndexOf(' ');
+  // Last whole word that fits; a single over-long first word is the only hard cut.
+  cut = (sp > 0 ? cut.slice(0, sp) : t.slice(0, MAP_FLAG_MAX)).replace(/[\s,;:·\-–—&+/]+$/, '');
+  return cut + '…';
+}
+// Label collision handling: flags are placed in priority order (live, then
+// starting later today, then nearest the map centre). A flag that would
+// overlap one already placed, or the open popup, is hidden; its pin dot stays.
+let _mapDeclutterRaf = 0;
+function _mapDeclutterSoon() {
+  // After the cluster layer's own moveend/zoomend has added its icons.
+  clearTimeout(_mapDeclutterRaf);
+  _mapDeclutterRaf = setTimeout(() => requestAnimationFrame(_mapDeclutter), 60);
+}
+function _mapDeclutter() {
+  const el = document.getElementById('map');
+  if (!el || !state.map) return;
+  const flags = [...el.querySelectorAll('.map-flag')];
+  flags.forEach(f => f.classList.remove('map-flag--hidden'));
+  if (!el.classList.contains('map--street') || !flags.length) return;
+  const pad = (r, p) => ({ l: r.left - p, t: r.top - p, r: r.right + p, b: r.bottom + p });
+  const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+  const placed = [];
+  const pop = el.querySelector('.leaflet-popup');
+  if (pop) placed.push(pad(pop.getBoundingClientRect(), 6));
+  // Fixed obstacles: the chips, the docked controls, the sheet and cluster
+  // bubbles (a flag never hides a count).
+  const shown = n => n && n.getBoundingClientRect().width && getComputedStyle(n).opacity !== '0';
+  const mv = document.getElementById('mapView');
+  [...(mv ? mv.querySelectorAll('.map-cat, .map-recenter, #mapSheet .ms-panel') : []),
+   document.getElementById('ccBubble'),
+   ...el.querySelectorAll('.map-cluster')].forEach(n => { if (shown(n)) placed.push(pad(n.getBoundingClientRect(), 4)); });
+  const mr = el.getBoundingClientRect();
+  const cx = mr.left + mr.width / 2, cy = mr.top + mr.height / 2;
+  const items = flags.map(f => {
+    const r = f.getBoundingClientRect();
+    const k = f.classList.contains('map-flag--live') ? 0 : f.classList.contains('map-flag--soon') ? 1 : 2;
+    return { f, r, k, d: Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy) };
+  }).filter(x => x.r.width && x.r.bottom > mr.top && x.r.top < mr.bottom);
+  items.sort((a, b) => a.k - b.k || a.d - b.d);
+  for (const it of items) {
+    const box = pad(it.r, 2);
+    const offEdge = it.r.left < mr.left + 2 || it.r.right > mr.right - 2 || it.r.top < mr.top + 2;
+    if (offEdge || placed.some(p => hit(p, box))) it.f.classList.add('map-flag--hidden');
+    else placed.push(box);
+  }
+}
+// The open popup auto-pans clear of the chips row (top) and the sheet / its
+// docked controls (bottom). Read at pan time, so it tracks the sheet's snap.
+function _mpPadPopup(popup) {
+  if (!popup || popup._mpPadded) return;
+  popup._mpPadded = true;
+  const mv = () => document.getElementById('mapView');
+  Object.defineProperty(popup.options, 'autoPanPaddingTopLeft', {
+    configurable: true,
+    get() {
+      const cats = mv()?.querySelector('.map-cats');
+      const mr = document.getElementById('map')?.getBoundingClientRect();
+      const top = cats && mr ? Math.max(16, Math.round(cats.getBoundingClientRect().bottom - mr.top + 12)) : 16;
+      return L.point(16, top);
+    },
+  });
+  Object.defineProperty(popup.options, 'autoPanPaddingBottomRight', {
+    configurable: true,
+    get() {
+      if (isTwoPane()) return L.point(16, 16);
+      const m = mv();
+      const bottom = m ? parseFloat(getComputedStyle(m).getPropertyValue('--ms-bottom') || 12) : 12;
+      const visible = Math.max(0, (_ms.H || 0) - (_ms.y || 0));
+      return L.point(16, Math.round(bottom + visible + 12));   // controls fade while a popup is open
+    },
+  });
 }
 // Cluster: total count, plus a green badge with how many are on now.
 function _mapClusterIcon(cluster) {
@@ -9082,33 +9194,185 @@ function _msHighlight(id) {
   const c = document.querySelector(`#msList .ms-card[data-id="${id}"]`);
   if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
-function msToggle(force) {
+// ── Sheet snap points: peek · half · full (Phase 7b) ──
+// The panel moves on transform only. Drags follow the finger 1:1 and release
+// with momentum into the nearest snap in the direction of travel. The list
+// scrolls only when the sheet is full; a downward drag at the top of the list
+// pulls the sheet down instead. The sheet sits outside the Leaflet container,
+// so its gestures never reach the map and map gestures never move it.
+const MS_PEEK_PX = 148;
+const _ms = { snap: 'peek', y: 0, H: 0, snaps: { full: 0, half: 0, peek: 0 }, draggedAt: 0 };
+function _msMeasure() {
   const sheet = document.getElementById('mapSheet');
-  if (!sheet || isTwoPane()) return;
-  const open = typeof force === 'boolean' ? force : !sheet.classList.contains('map-sheet--open');
+  if (!sheet) return false;
+  const H = sheet.clientHeight;
+  if (!H) return false;
+  const peek = Math.max(0, H - MS_PEEK_PX);
+  // Half shows ~55% of the sheet area, kept clearly apart from both other
+  // snaps so short screens still get three distinct positions.
+  const half = Math.round(Math.min(Math.max(H - H * 0.55, peek * 0.3), peek * 0.7));
+  _ms.H = H;
+  _ms.snaps = { full: 0, half, peek };
+  return true;
+}
+function _msPanel() { return document.querySelector('#mapSheet .ms-panel'); }
+function _msSetY(y, anim, dur) {
+  const panel = _msPanel();
+  if (!panel) return;
+  _ms.y = y;
+  panel.classList.toggle('ms-panel--anim', !!anim);
+  if (anim) panel.style.setProperty('--ms-dur', (dur || 320) + 'ms');
+  panel.style.transform = `translate3d(0, ${Math.round(y)}px, 0)`;
+  _msPlaceControls(anim, dur);
+}
+function _msSnapTo(name, opts) {
+  const sheet = document.getElementById('mapSheet');
+  if (!sheet || isTwoPane() || !_msMeasure()) return;
+  const prev = _ms.snap;
+  _ms.snap = name;
+  const target = _ms.snaps[name];
+  const v = Math.abs((opts && opts.velocity) || 0);           // px/ms
+  const dist = Math.abs(target - _ms.y);
+  const dur = Math.round(Math.max(180, Math.min(420, v > 0.2 ? dist / v * 1.6 : 160 + dist * 0.6)));
+  _msSetY(target, !(opts && opts.instant), dur);
+  setTimeout(_mapDeclutterSoon, dur + 20);
+  const open = name !== 'peek';
   sheet.classList.toggle('map-sheet--open', open);
+  sheet.classList.toggle('map-sheet--half', name === 'half');
+  sheet.classList.toggle('map-sheet--full', name === 'full');
   sheet.querySelector('.ms-head')?.setAttribute('aria-expanded', String(open));
   document.getElementById('mapView')?.classList.toggle('map-view--sheet-open', open);
-  if (typeof haptic === 'function') haptic('light');
-  track('map_sheet_toggled', { open });
+  if (name !== 'full') { const l = document.getElementById('msList'); if (l) l.scrollTop = 0; }
+  if (prev !== name && !(opts && opts.instant)) {
+    if (typeof haptic === 'function') haptic('light');
+    track('map_sheet_snap', { snap: name, from: prev, via: (opts && opts.via) || 'tap' });
+  }
 }
-// Swipe the sheet header up/down to open/close it.
-function _msWireSwipe() {
-  const head = document.querySelector('#mapSheet .ms-head');
-  if (!head || head._msSwipe) return;
-  head._msSwipe = true;
-  let y0 = null;
-  head.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; }, { passive: true });
-  head.addEventListener('touchend', e => {
-    if (y0 === null) return;
-    const dy = e.changedTouches[0].clientY - y0; y0 = null;
-    if (Math.abs(dy) < 24) return;
-    msToggle(dy < 0);
-  }, { passive: true });
+// While a map popup is open the sheet tucks down to just its header (the
+// snap is unchanged), so the popup always has room; it comes back on close.
+const MS_TUCK_PX = 64;
+function _msTuckForPopup(open, popup) {
+  if (isTwoPane() || !_msMeasure()) return;
+  _ms.tucked = !!open;
+  const y = open ? Math.max(_ms.snaps.peek, _ms.H - MS_TUCK_PX) : _ms.snaps[_ms.snap];
+  _msSetY(y, true, 220);
+  if (open && popup && typeof popup._adjustPan === 'function') setTimeout(() => { try { popup._adjustPan(); } catch (e) {} }, 240);
 }
-// Keep the sheet above the floating tab bar, the recenter button above the
-// sheet, and the Concierge bubble above that (it measures the recenter
-// button — Phase 5 _ccSync).
+// Tap the header: peek → half, otherwise back to peek.
+function msToggle(force) {
+  if (isTwoPane()) return;
+  if (Date.now() - _ms.draggedAt < 350) return;   // the click that ends a drag
+  if (_ms.tucked && state.map) { state.map.closePopup(); return; }   // header tap brings the sheet back
+  const open = typeof force === 'boolean' ? force : _ms.snap === 'peek';
+  _msSnapTo(open ? (_ms.snap === 'peek' ? 'half' : _ms.snap) : 'peek', { via: 'tap' });
+}
+function _msWireDrag() {
+  const panel = _msPanel();
+  const list = document.getElementById('msList');
+  if (!panel || !list || panel._msDrag) return;
+  panel._msDrag = true;
+  let g = null;           // current gesture
+  const begin = (y, target) => {
+    if (isTwoPane()) return;
+    if (_ms.tucked && state.map) state.map.closePopup();
+    _msMeasure();
+    g = { y0: y, py0: _ms.y, fromList: !!(target && target.closest && target.closest('.ms-list')), dragging: false, s: [{ y, t: performance.now() }] };
+  };
+  const move = (y, e) => {
+    if (!g) return;
+    const dy = y - g.y0;
+    const listOwns = g.fromList && _ms.snap === 'full';
+    if (!g.dragging) {
+      if (listOwns && !(list.scrollTop <= 0 && dy > 0)) { if (Math.abs(dy) > 6) g = null; return; }
+      if (e && e.cancelable) e.preventDefault();
+      if (Math.abs(dy) < 6) return;
+      // Track total travel from touchstart (true 1:1, no threshold jump).
+      g.dragging = true;
+      panel.classList.add('ms-panel--drag');
+    }
+    if (e && e.cancelable) e.preventDefault();
+    let ny = g.py0 + (y - g.y0);
+    const max = _ms.snaps.peek;
+    if (ny < 0) ny = ny / 3;                          // rubber band past full
+    else if (ny > max) ny = max + (ny - max) / 3;     // and past peek
+    _msSetY(ny, false);
+    const t = performance.now();
+    g.s.push({ y, t });
+    while (g.s.length > 2 && t - g.s[0].t > 100) g.s.shift();
+  };
+  const end = () => {
+    if (!g) return;
+    const was = g.dragging, s = g.s;
+    g = null;
+    if (!was) return;
+    _ms.draggedAt = Date.now();
+    panel.classList.remove('ms-panel--drag');
+    const a = s[0], b = s[s.length - 1];
+    const v = b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0;   // + = down
+    const order = ['full', 'half', 'peek'];
+    let name;
+    if (Math.abs(v) > 0.45) {
+      // Flick: the next snap in the direction of travel.
+      const ys = order.map(n => _ms.snaps[n]);
+      name = v > 0 ? order.find((n, i) => ys[i] > _ms.y + 1) || 'peek'
+                   : [...order].reverse().find(n => _ms.snaps[n] < _ms.y - 1) || 'full';
+    } else {
+      const proj = _ms.y + v * 160;
+      name = order.reduce((best, n) => Math.abs(_ms.snaps[n] - proj) < Math.abs(_ms.snaps[best] - proj) ? n : best, 'peek');
+    }
+    _msSnapTo(name, { velocity: v, via: 'drag' });
+  };
+  panel.addEventListener('touchstart', e => { if (e.touches.length === 1) begin(e.touches[0].clientY, e.target); else g = null; }, { passive: true });
+  panel.addEventListener('touchmove', e => { if (e.touches.length === 1) move(e.touches[0].clientY, e); }, { passive: false });
+  panel.addEventListener('touchend', end, { passive: true });
+  panel.addEventListener('touchcancel', end, { passive: true });
+  // Mouse (desktop browsers at phone width): same gesture on pointer events.
+  panel.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    begin(e.clientY, e.target);
+    const mv = ev => move(ev.clientY, ev);
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); end(); };
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up);
+  });
+}
+// Floating controls ride on top of the sheet: recenter at the right edge and
+// the Concierge bubble docked beside it, both resting just above the sheet's
+// top edge at every snap point and during drags. When the sheet leaves no
+// room under the chips they fade out instead of overlapping anything.
+function _msPlaceControls(anim, dur) {
+  const mv = document.getElementById('mapView');
+  const fab = mv && mv.querySelector('.map-recenter');
+  const bubble = document.getElementById('ccBubble');
+  if (!mv || !fab) return;
+  if (isTwoPane() || state.view !== 'map') {
+    fab.style.transform = ''; fab.classList.remove('map-ctl--hidden');
+    if (bubble) { bubble.style.transform = ''; bubble.style.right = ''; bubble.classList.remove('map-ctl--hidden'); }
+    return;
+  }
+  const lift = _ms.y - _ms.snaps.peek;                // ≤ 0 as the sheet rises
+  const t = anim ? `transform ${dur || 320}ms var(--ease-out), opacity var(--motion) var(--ease-out)` : 'opacity var(--motion) var(--ease-out)';
+  fab.style.transition = t;
+  fab.style.transform = `translate3d(0, ${Math.round(lift)}px, 0)`;
+  // Room check: the controls' top edge must stay below the chips row.
+  const cats = mv.querySelector('.map-cats');
+  const mr = mv.getBoundingClientRect();
+  const sheetTop = mr.bottom - parseFloat(getComputedStyle(mv).getPropertyValue('--ms-bottom') || 12) - (_ms.H - _ms.y);
+  const ctlTop = sheetTop - 12 - 56;
+  const chipsBottom = cats ? cats.getBoundingClientRect().bottom : mr.top;
+  const hide = ctlTop < chipsBottom + 8;
+  fab.classList.toggle('map-ctl--hidden', hide);
+  if (bubble && bubble.classList.contains('cc-bubble--map')) {
+    // Dock: same baseline as recenter, immediately to its left. offsetTop /
+    // offsetLeft are the untransformed layout box, so the lift isn't counted twice.
+    bubble.style.bottom = Math.round(window.innerHeight - (mr.top + fab.offsetTop + fab.offsetHeight)) + 'px';
+    bubble.style.right = Math.round(window.innerWidth - (mr.left + fab.offsetLeft) + 12) + 'px';
+    bubble.style.transition = t;
+    bubble.style.transform = `translate3d(0, ${Math.round(lift)}px, 0)`;
+    bubble.classList.toggle('map-ctl--hidden', hide);
+  }
+}
+// Keep the sheet above the floating tab bar and re-measure the snap points.
 function _msLayout() {
   const mv = document.getElementById('mapView');
   if (!mv) return;
@@ -9119,7 +9383,10 @@ function _msLayout() {
     clear = Math.max(12, Math.round(mr.bottom - nr.top + 8));
   }
   mv.style.setProperty('--ms-bottom', clear + 'px');
-  _msWireSwipe();
+  _msWireDrag();
+  const panel = _msPanel();
+  if (isTwoPane()) { if (panel) panel.style.transform = ''; }
+  else if (_msMeasure()) _msSetY(_ms.tucked ? Math.max(_ms.snaps.peek, _ms.H - MS_TUCK_PX) : _ms.snaps[_ms.snap], false);
   if (typeof _ccSync === 'function') _ccSync();
 }
 function _msStartTick() {

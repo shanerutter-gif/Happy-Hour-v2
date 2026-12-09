@@ -1234,6 +1234,89 @@ body:has(#mapView.map-view--sheet-open.active) .cc-bubble { opacity: 0; pointer-
   .ms-panel, .map-sheet--open .ms-panel { transition: none; }
 }
 
+/* ════════════════════════════════════════════════════════════════════════
+   MAP POLISH — Phase 7b (2026-12-08): Liquid Glass popup, label
+   collision handling, floating controls docked on the sheet, and the
+   three-snap sheet (peek / half / full) that follows the finger on
+   transform. Nothing functional removed. Blur: the popup (one on screen).
+   ════════════════════════════════════════════════════════════════════════ */
+/* ── Flags: whole-word labels (cut in JS), hidden when they'd collide ── */
+.map-flag { max-width: none; transition: opacity var(--motion-fast) var(--ease-out); }
+.map-flag-deal { overflow: visible; text-overflow: clip; }
+#map.map--street .map-flag.map-flag--hidden { opacity: 0; visibility: hidden; }
+
+/* ── Popup ── */
+.mp-popup .leaflet-popup-content-wrapper {
+  background: var(--glass-fill-strong) !important;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border) !important;
+  border-radius: var(--r-lg) !important;
+  box-shadow: var(--glass-highlight), var(--glass-shadow) !important;
+  color: var(--text) !important;
+}
+.mp-popup .leaflet-popup-content { margin: 0 !important; width: auto !important; min-width: 240px; }
+.mp-popup .leaflet-popup-tip {
+  background: var(--glass-fill-strong) !important;
+  border: 1px solid var(--glass-border); box-shadow: none !important;
+}
+.mp-popup .leaflet-popup-close-button {
+  top: var(--space-2) !important; right: var(--space-2) !important;
+  width: 28px !important; height: 28px !important; line-height: 26px !important;
+  border-radius: var(--r-pill); color: var(--muted) !important; font-size: 18px !important;
+}
+.mp { padding: var(--space-3) var(--space-4) var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); }
+.mp-name {
+  padding-right: var(--space-6);
+  font-family: 'Cabinet Grotesk', sans-serif; font-size: 17px; font-weight: 800; line-height: 1.2;
+  color: var(--ink);
+}
+.mp-meta { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+.mp-window {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;
+  margin-top: var(--space-1); padding: 3px var(--space-2);
+  border-radius: var(--r-pill); background: var(--ink-06);
+  font-size: 12px; font-weight: 700; color: var(--text);
+}
+.mp-window--plain { font-weight: 600; color: var(--muted); }
+.mp-live-dot { width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--live); flex-shrink: 0; }
+.mp-deal { font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--ink); }
+.mp-actions { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 6px; margin-top: var(--space-2); }
+.mp-btn {
+  min-height: 36px; padding: 0 var(--space-2);
+  border: 1px solid var(--glass-border); border-radius: var(--r-pill);
+  background: var(--ink-06); color: var(--ink);
+  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer;
+  transition: scale var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
+}
+.mp-btn:active { scale: .98; }
+.mp-btn--primary { background: var(--coral); border-color: var(--coral); color: var(--on-accent); }
+
+/* ── Sheet: three snaps on transform; list scrolls only when full ── */
+@media (max-width: 1199px) {
+  #mapView .map-sheet { top: calc(var(--space-3) + 36px + var(--space-3)); height: auto; }
+  #mapView .map-sheet .ms-panel,
+  #mapView .map-sheet.map-sheet--open .ms-panel { transition: none; touch-action: none; will-change: transform; }
+  #mapView .map-sheet .ms-panel.ms-panel--anim { transition: transform var(--ms-dur, var(--dur-sheet)) var(--ease-out); }
+  #mapView .ms-head { cursor: grab; touch-action: none; }
+  #mapView .ms-panel--drag .ms-head { cursor: grabbing; }
+  #mapView .ms-list { overflow-y: hidden; }
+  #mapView .map-sheet--full .ms-list { overflow-y: auto; touch-action: pan-y; }
+}
+
+/* ── Floating controls ride on the sheet (JS moves them); they stay visible
+   at every snap and fade out only when there's no room under the chips ── */
+#mapView.map-view--sheet-open .map-recenter { opacity: 1; pointer-events: auto; }
+body:has(#mapView.map-view--sheet-open.active) .cc-bubble.cc-bubble--on { opacity: 1; pointer-events: auto; }
+#mapView .map-recenter.map-ctl--hidden,
+.cc-bubble.cc-bubble--map.map-ctl--hidden,
+#mapView.map-view--popup .map-recenter,
+body:has(#mapView.map-view--popup.active) .cc-bubble.cc-bubble--map { opacity: 0 !important; pointer-events: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  #mapView .map-sheet .ms-panel.ms-panel--anim { transition: none; }
+  .map-flag { transition: none; }
+}
+
 /* ════════════════════════════════════════════════════════════════
    REFERRAL PROGRAM — Phase 8 (2026-12-08): the profile program card
    (#refTile .rp), the dismissible "Someone sent you?" nudge and the
