@@ -3,6 +3,13 @@ export const config = { runtime: 'edge' };
 import { slugify, canonicalHood, isHoodAlias, hasHappyHourSignal } from './_lib/seo.js';
 import { botGate } from './_lib/botgate.js';
 import { serviceUnavailableResponse } from './_lib/fetch-all-rows.js';
+// Canonical day/timezone helpers, shared with the app (js/schedule.js —
+// the same module api/spots.js imports). venues.days arrives in mixed
+// formats ("Mon", "Monday", lowercase), so every day comparison must go
+// through normDaysAbbrev; raw includes() matching silently dropped ~half
+// the venues from day-filtered views.
+import schedule from '../js/schedule.js';
+const { normDaysAbbrev, schedNormDay, zonedNow } = schedule;
 
 // Canonical host — www serves 200, the apex redirects. Keep canonical / og:url /
 // JSON-LD on www so Google indexes the served URL rather than the redirect.
@@ -52,6 +59,103 @@ function parseStartHour(hours) {
   if (ap === 'pm' && h !== 12) h += 12;
   if (ap === 'am' && h === 12) h = 0;
   return (h >= 0 && h <= 23) ? h : null;
+}
+
+/* ── Quick-answer stats (computed, never hardcoded) ──
+   The block at the top of the city/neighborhood pages answers the three
+   facts searchers (and AI answer engines) lift from competitor pages:
+   how many spots run happy hour on the focus day, how many are still on
+   after 5 PM, and the day's lowest listed deal price. Every number is
+   computed from the venues already fetched for the page. Deal strings
+   that name specific weekdays are only counted for those days — a
+   Monday-only price must never headline Wednesday's block. */
+
+const DAY_ABBRS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+// Normalized happy-hour days for a venue: mixed stored formats collapse
+// to Mon..Sun codes; a "daily" token expands to all seven days.
+function venueDayAbbrs(v) {
+  const raw = Array.isArray(v.days) ? v.days : [];
+  if (raw.some(d => schedNormDay(d) === 'DAILY')) return DAY_ABBRS;
+  return normDaysAbbrev(raw) || [];
+}
+
+const DAY_TOKEN_RE = /\b(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?\b/gi;
+const DAY_RANGE_RE = /\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*(?:-|–|—)\s*(mon|tue|wed|thu|fri|sat|sun)[a-z]*/gi;
+
+// Weekdays a single deal string explicitly names (ranges expanded), as a
+// Set of Mon..Sun codes — or null when the string names no day, in which
+// case it is treated as applying to every happy-hour day.
+function dealDayAbbrs(s) {
+  const str = String(s || '');
+  if (/\bdaily\b|\bevery day\b/i.test(str)) return new Set(DAY_ABBRS);
+  const found = new Set();
+  const rest = str.replace(DAY_RANGE_RE, (full, a, b) => {
+    let i = DAY_ABBRS.indexOf(a.charAt(0).toUpperCase() + a.slice(1, 3).toLowerCase());
+    const end = DAY_ABBRS.indexOf(b.charAt(0).toUpperCase() + b.slice(1, 3).toLowerCase());
+    if (i >= 0 && end >= 0) {
+      for (let n = 0; n < 7; n++) { found.add(DAY_ABBRS[i]); if (i === end) break; i = (i + 1) % 7; }
+    }
+    return ' ';
+  });
+  for (const m of rest.matchAll(DAY_TOKEN_RE)) {
+    const ab = schedNormDay(m[0]);
+    if (ab && ab !== 'DAILY') found.add(ab);
+  }
+  return found.size ? found : null;
+}
+
+// End of a happy-hour window ("4–6pm", "5 PM – 7 PM") in minutes since
+// midnight. The end marker must carry its own am/pm; null when absent.
+const HH_RANGE_RE = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|—|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i;
+function hhWindowEndMins(dealStr) {
+  const m = String(dealStr || '').match(HH_RANGE_RE);
+  if (!m) return null;
+  let h = parseInt(m[4], 10);
+  const mins = m[5] ? parseInt(m[5], 10) : 0;
+  if (mins > 59) return null;
+  const ap = m[6].toLowerCase();
+  if (ap === 'pm' && h !== 12) h += 12;
+  if (ap === 'am' && h === 12) h = 0;
+  return h * 60 + mins;
+}
+
+const PRICE_RE = /\$\s?(\d+(?:\.\d{1,2})?)/g;
+
+// Stats for one weekday over a venue pool. after5 counts only venues
+// whose window end is actually parseable (a floor, never an estimate);
+// lowest is the cheapest listed deal price that applies to the day,
+// skipping "$X off" discounts and "$A-B" ranges, which are not prices.
+function focusDayStats(focusPool, focusAbbr) {
+  let after5 = 0;
+  let lowest = null;
+  for (const v of focusPool) {
+    let end = null;
+    for (const d of (v.deals || [])) {
+      const s = String(d || '');
+      const dd = dealDayAbbrs(s);
+      if (dd && !dd.has(focusAbbr)) continue;
+      if (/happy/i.test(s)) {
+        const e = hhWindowEndMins(s);
+        if (e !== null && (end === null || e > end)) end = e;
+      }
+      for (const m of s.matchAll(PRICE_RE)) {
+        const tail = s.slice(m.index + m[0].length, m.index + m[0].length + 8).toLowerCase();
+        if (/^\s*(-\s*\$?\d|off\b)/.test(tail)) continue;
+        const head = s.slice(Math.max(0, m.index - 6), m.index).toLowerCase();
+        if (/save\s*$/.test(head)) continue;
+        const val = parseFloat(m[1]);
+        if (!(val > 0)) continue;
+        if (!lowest || val < lowest.price) lowest = { price: val, venue: v };
+      }
+    }
+    if (end !== null && end > 17 * 60) after5++;
+  }
+  return { total: focusPool.length, after5, lowest };
+}
+
+function priceLabel(p) {
+  return Number.isInteger(p) ? `$${p}` : `$${p.toFixed(2)}`;
 }
 
 /* ── Supabase fetch ──────────────────────────────── */
@@ -168,7 +272,7 @@ export default async function handler(req) {
     let pool = target
       ? venues.filter(v => { const c = canonicalHood(v.neighborhood); return c && c.slug === target.slug; })
       : venues;
-    const dayPool = activeDay ? pool.filter(v => Array.isArray(v.days) && v.days.includes(activeDay.abbr)) : pool;
+    const dayPool = activeDay ? pool.filter(v => venueDayAbbrs(v).includes(activeDay.abbr)) : pool;
     const count = dayPool.length;
 
     const displayArea = target ? `${target.name}, ${cityNameStr}` : cityNameStr;
@@ -201,6 +305,33 @@ export default async function handler(req) {
     const introP3 = `Tap any spot below for its full deal list, hours, reviews and map. Happy hour times change often, so always verify directly with the venue before you head out.`;
 
     const metaDesc = `${count}${count >= 50 ? '+' : ''} ${activeDay ? activeDay.label + ' ' : ''}happy hour spots in ${displayArea}. Deals, hours, maps and reviews — find tonight's spot on Spotd.`;
+
+    // ── Quick-answer block ──
+    // Focus day = the filtered day when one is selected, else TODAY in the
+    // city's own timezone (zonedNow; the edge runs UTC, so a bare
+    // new Date() would roll the day over hours early for US cities).
+    const nowInfo = zonedNow(city);
+    const todayAbbr = nowInfo ? nowInfo.dayName : null;
+    const focusDay = activeDay || (todayAbbr ? DAYS.find(d => d.abbr === todayAbbr) : null);
+    const focusPool = activeDay ? dayPool
+      : (todayAbbr ? pool.filter(v => venueDayAbbrs(v).includes(todayAbbr)) : pool);
+    let quickHtml = '';
+    if (focusDay && focusPool.length) {
+      const stats = focusDayStats(focusPool, focusDay.abbr);
+      const isToday = todayAbbr !== null && focusDay.abbr === todayAbbr;
+      const whenTitle = isToday ? `today (${focusDay.label})` : `on ${focusDay.label}s`;
+      const whenInline = isToday ? 'today' : `on ${focusDay.label}s`;
+      const lines = [
+        `<li><strong>${stats.total} ${stats.total === 1 ? 'spot' : 'spots'}</strong> run happy hour ${whenInline} in ${esc(shortArea)}</li>`
+      ];
+      if (stats.after5 > 0) {
+        lines.push(`<li><strong>${stats.after5}</strong> of them are still on after 5 PM</li>`);
+      }
+      if (stats.lowest) {
+        lines.push(`<li>Lowest listed price ${whenInline}: <strong>${priceLabel(stats.lowest.price)}</strong> at <a href="/spots/${slugify(stats.lowest.venue.name)}">${esc(stats.lowest.venue.name)}</a></li>`);
+      }
+      quickHtml = `<div class="hh-quick"><div class="hh-quick-title">Happy hour in ${esc(displayArea)} — ${whenTitle}</div><ul class="hh-quick-list">${lines.join('')}</ul></div>`;
+    }
 
     // ── Day filter chips ──
     const dayChips = DAYS.map(d => {
@@ -251,7 +382,7 @@ export default async function handler(req) {
       startAnswer = `Happy hour in ${displayArea} typically starts between 3pm and 6pm, but times vary by venue — check each spot's page for its exact window.`;
     }
 
-    const tueVenues = pool.filter(v => Array.isArray(v.days) && v.days.includes('Tue'));
+    const tueVenues = pool.filter(v => venueDayAbbrs(v).includes('Tue'));
     const faqs = [];
     faqs.push({
       q: `How many happy hour spots are in ${displayArea}?`,
@@ -359,6 +490,12 @@ export default async function handler(req) {
   .hh-h1 { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 32px; color: var(--ink); letter-spacing: -.6px; line-height: 1.12; margin: 0 0 12px; }
   .hh-intro p { font-size: 15px; color: var(--text); line-height: 1.6; margin: 0 0 10px; max-width: 680px; }
   .hh-intro strong { color: var(--ink); }
+  .hh-quick { background: var(--card); border: 1px solid var(--border2); border-left: 4px solid var(--coral); border-radius: 14px; padding: 14px 18px; margin: 16px 0 4px; max-width: 680px; }
+  .hh-quick-title { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 800; font-size: 16px; color: var(--ink); margin-bottom: 6px; }
+  .hh-quick-list { list-style: none; margin: 0; padding: 0; }
+  .hh-quick-list li { font-size: 14px; color: var(--text); line-height: 1.55; padding: 2px 0; }
+  .hh-quick-list strong { color: var(--ink); }
+  .hh-quick-list a { color: var(--coral); font-weight: 700; text-decoration: none; }
   .hh-filters { margin: 18px 0 6px; }
   .hh-filter-label { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: 700; margin: 14px 0 8px; }
   .hh-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -411,6 +548,7 @@ export default async function handler(req) {
       ${introP2 ? `<p>${introP2}</p>` : ''}
       <p>${introP3}</p>
     </div>
+    ${quickHtml}
   </div>
 
   <div class="hh-filters">
