@@ -1804,3 +1804,37 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
   color: var(--on-accent, #fff); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer;
 }
 .cg-empty .cg-link { margin: var(--space-2) 0 0; display: inline-flex; align-items: center; }
+
+/* ════════════════════════════════════════════════════════════════
+   DEPTH — NO LAYERED LOOK (Item 5, 2026-12-10)
+   Shane: "this layered button look looks terrible and it's all over the
+   app." Two shared causes, fixed once here + in tokens.css:
+   1. Backgrounds were sized to the padding box, so on every pill with a
+      transparent border the gradient tile repeated under that 1px border:
+      a second, offset copy of the pill around the first. Sizing every
+      background to the border box removes the seam everywhere (it has to be
+      !important: `background:` shorthands reset background-origin).
+   2. The old neumorphic --clay-* shadows (offset dark + white ghost + inset
+      line) are now soft centred elevation in tokens.css.
+   Gradient-filled CONTROLS share one elevation, --elev-primary (soft,
+   diffuse; flat in dark mode), with no inset lines or hard offset rings.
+   Decorative gradient pieces (avatar rings, dots, covers, map cluster pins,
+   badges, chat bubbles, switch tracks) are not controls and keep their look.
+   ════════════════════════════════════════════════════════════════ */
+:where(*, *::before, *::after) { background-origin: border-box !important; }
+
+.home-auth-btn--accent, .amenity-card.active, .popup-directions, .feed-tab-btn.active,
+.s-act-primary, .social-share-cta, .sf-comment-send-btn, .social-comment-send,
+.dm-share-send-btn, .dm-send-btn, .dm-invite-btn, .guest-signup-wall-btn, .tt-btn,
+.list-create-btn, .list-share-btn, .btn-primary, .btn-submit, .going-btn--lg, .desc-submit-btn,
+.pub-follow-btn:not(.following), .people-follow-btn:not(.following), .home-cta-primary,
+.ref-modal__cta, .desktop-nav-post, .pill.active, .happening-toggle.active, .cmts-send,
+.plan-night-cta, .np-chip.active, .np-seg.active, .np-build-btn, .cp-photo-pick-icon,
+.cp-pick-row-icon--add, .bn-post-ic, .wt-next, .wt-comp-post, .ck-post--ready, .ck-photo-ic,
+.ckw-act, .mh-cta--primary, .mh-chip.on, .modal-checkin-cta, .fs-apply, .pfb--primary,
+.pfb.pub-follow-btn, .cc-chip--on, .cc-showall, .ob-attr-btn--selected, .gate-email,
+.gate-primary, .ob-acct-go, .map-cat--on, .mp-btn--primary, .rp-share, .cg-campus.active,
+.cg-link, .suggestion-chip--active, .ob-btn-primary, .ob-email-go,
+.modal-action.primary .modal-action-icon {
+  box-shadow: var(--elev-primary) !important;
+}

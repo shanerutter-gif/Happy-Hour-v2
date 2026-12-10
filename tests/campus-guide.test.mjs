@@ -45,7 +45,8 @@ check('bar detection: bars in, coffee shops out', sb.f({ name: 'The Ould Sod', d
 check('no new animation or transition in the block', !/@keyframes|animation\s*:|transition\s*:/.test(css));
 check('no backdrop-filter on repeated rows', !/backdrop-filter/.test(css));
 check('static surfaces use the glass tokens', /var\(--glass-tint\)/.test(css) && /var\(--glass-highlight\)/.test(css));
-check('cache bumped together', /app\.js\?v=20261210f/.test(html) && /db\.js\?v=20261210f/.test(html));
+const ver = f => ((html.match(new RegExp(f + '\\?v=(\\d{8}[a-z])')) || [])[1] || '');
+check('cache bumped for the campus guide (or later)', ver('js/app\\.js') >= '20261210f' && ver('js/db\\.js') >= '20261210f');
 
 console.log(`campus-guide: ${passed} passed, ${failed} failed`);
 if (failed) { console.error(failures.map(f => '  ✗ ' + f).join('\n')); process.exit(1); }
