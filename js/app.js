@@ -5568,6 +5568,33 @@ function _heroImgLoaded(img, primary) {
   if (primary) wrap.classList.add('has-photo');
 }
 
+// A hero photo that failed for good (after the optimized → raw retry): drop
+// its slide AND its dot, so a venue whose stored photos are all dead (Far
+// Corner's URLs 301 to an HTML page) doesn't swipe through N identical
+// placeholders. With nothing left the hero becomes the single designed
+// no-photo hero (.ph-art stack on the wrap): no dots, no dead lightbox tap.
+function _heroImgFailed(img) {
+  const wrap = img.closest('.modal-hero-wrap');
+  if (!wrap) return;
+  wrap.classList.add('img-ready');
+  const slide = img.closest('.modal-hero-slide');
+  const track = slide && slide.parentElement;
+  if (slide) {
+    const idx = [...track.children].indexOf(slide);
+    slide.remove();
+    const dot = wrap.querySelectorAll('.modal-hero-dot')[idx];
+    if (dot) dot.remove();
+  } else img.remove();
+  const left = track ? track.querySelectorAll('.modal-hero-slide').length : 0;
+  if (left <= 1) wrap.querySelector('.modal-hero-dots')?.remove();
+  if (!left && !wrap.classList.contains('has-photo')) {
+    if (track) track.remove();
+    wrap.classList.remove('modal-hero-carousel');
+    wrap.classList.add('modal-hero-wrap--nophoto');
+    wrap.removeAttribute('onclick');
+  } else if (track) _syncModalDots(track);
+}
+
 function renderModal(v, type, reviews) {
   const faved   = isFavorite(v.id);
   const isVenue = type === 'venue';
@@ -5591,9 +5618,9 @@ function renderModal(v, type, reviews) {
       <div class="modal-hero-empty">${icn('pin', 44)}${v.neighborhood ? `<div class="modal-hero-hood">${esc(v.neighborhood)}</div>` : ''}</div>
       ${photos.length > 1
         ? `<div class="modal-hero-track" onscroll="_syncModalDots(this)">
-            ${photos.map((p, i) => `<div class="modal-hero-slide" onclick="openPhotoLightbox('${_jsq(p)}','${_jsq(v.name)}')"><img src="${esc(optImg(p, 1080))}" data-raw="${esc(p)}" alt="${esc(v.name)}" ${i === 0 ? 'loading="eager" fetchpriority="high" decoding="sync"' : 'loading="lazy" decoding="async"'} onload="_heroImgLoaded(this,${i === 0})" onerror="${IMG_FALLBACK}this.style.display='none';var w=this.closest('.modal-hero-wrap');if(w)w.classList.add('img-ready')"></div>`).join('')}
+            ${photos.map((p, i) => `<div class="modal-hero-slide" onclick="openPhotoLightbox('${_jsq(p)}','${_jsq(v.name)}')"><img src="${esc(optImg(p, 1080))}" data-raw="${esc(p)}" alt="${esc(v.name)}" ${i === 0 ? 'loading="eager" fetchpriority="high" decoding="sync"' : 'loading="lazy" decoding="async"'} onload="_heroImgLoaded(this,${i === 0})" onerror="${IMG_FALLBACK}_heroImgFailed(this)"></div>`).join('')}
           </div>`
-        : `<img src="${esc(optImg(photo, 1080))}" data-raw="${esc(photo)}" alt="${esc(v.name)}" loading="eager" fetchpriority="high" decoding="sync" onload="_heroImgLoaded(this,true)" onerror="${IMG_FALLBACK}var w=this.closest('.modal-hero-wrap');if(w){w.classList.add('img-ready')}this.remove()">`}
+        : `<img src="${esc(optImg(photo, 1080))}" data-raw="${esc(photo)}" alt="${esc(v.name)}" loading="eager" fetchpriority="high" decoding="sync" onload="_heroImgLoaded(this,true)" onerror="${IMG_FALLBACK}_heroImgFailed(this)">`}
       <div class="modal-hero-grad"></div>
       ${!isVenue ? `<div class="modal-hero-tag">${esc(v.event_type || 'Event')}</div>` : ''}
       <div class="modal-hero-name">${esc(v.name)}${v.owner_verified ? ' ✓' : ''}</div>
