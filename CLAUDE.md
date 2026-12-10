@@ -641,6 +641,8 @@ Weekend-events posts (time-sensitive, short shelf life): font fix + Article sche
 
 - 2026-12-10 · **Desktop two-pane leaves a cream gap at the bottom (pre-existing, seen on `main`).** At 1440×900 both `#listView` and `#mapView` end at y=704 inside a 900px `.app-page`, leaving ~196px of empty cream below the panes. Not caused by the slim header (it only moved the panes up by 54px). Likely a fixed `calc(100vh - …)` height in `12-desktop.css` competing with the flex column. Fix: let the panes `flex:1` to the bottom.
 
+- 2026-12-10 · **Photo backlog: dead hotlinked `photo_url`s.** 3,862 of 3,964 active venue photos are hotlinked from third-party hosts, and some are dead (Far Corner's 301 to an HTML page). Not done: a HEAD-check sweep of every `photo_url`/`photo_urls` (flag non-`image/*` / non-200), then re-host good photos into the `venue-photos` bucket (the enrichment path), starting with Far Corner's own `IMG_0897.jpg` / `far-corner-home-banner-bar.jpg`. Needs Shane's go-ahead (DB writes + photo sourcing decision).
+
 Append-only. Any unimplemented idea surfaced in conversation goes here so
 future sessions can see what's been considered but not shipped. When an idea
 ships, move it to "Recent decisions" with the PR or commit.
@@ -670,6 +672,34 @@ ships, move it to "Recent decisions" with the PR or commit.
 ## Recent decisions
 
 Append-only architectural / vendor decisions. One line per entry.
+
+- 2026-12-10 · **Verified #360 (gradient sweep) + #361 (`.ph-art` placeholder) on production; fixed the dead-photo hero carousel.**
+  - **#360 verified** at 390×844: profile "Invite friends" (`.pfb--primary`), venue-sheet "Post Review" (`.btn-submit`) and the selected map chip (`.map-cat--on`) all compute `linear-gradient(135deg, #FF6B4A, #E8943A)`; unselected map chips stay glass.
+    - A probe of 15 primary/selected selectors in the live CSS found only `.type-tab.active` and `.popup-btn` still flat coral. Both are dead CSS (no markup anywhere), so they were left alone.
+    - The deliberate flat set (dots, badges, map live flags + cluster pins, the TODAY pill, Spotd Original, switch tracks) is unchanged.
+  - **#361 verified:** Far Corner's (East Village) card shows `.ph-art card-std-nophoto` with no emoji, and its venue-sheet hero paints the navy placeholder.
+  - **Defect found + fixed:** Far Corner has 3 stored `photo_urls` that all 301 to its /gallery/ HTML page, so the sheet built a 3-slide carousel of identical placeholders with 3 dots.
+    - New `_heroImgFailed(img)` (`js/app.js`, the hero `onerror` after the `IMG_FALLBACK` raw retry) removes the failed slide AND its dot, and drops the dots when ≤1 slide is left.
+    - With none left (and no loaded primary), the hero becomes the single `.modal-hero-wrap--nophoto` hero: no track, no dots, no lightbox tap. The single-photo hero uses the same path.
+    - Guard: `tests/hero-photo-fail.test.mjs` (5; it runs the real function on a fake DOM). Cache → `?v=20261210b`.
+  - **Photo backlog data (public PostgREST, read-only):**
+    - 5 of 3,969 active venues have an empty `photo_url`: SD 4 (Andale Restaurant Bar, Alpine Tavern & Grill, Trattoria I Trulli, Ariana Restaurant) and Austin 1 (Sosu Izakaya & Sushi Bar).
+    - The bigger risk is the 3,862 active photos **hotlinked** from third-party hosts (squarespace 502, timeout 479, cloudinary 412, wix 216, yelp 205, …) versus 102 in our own storage. Far Corner shows that a non-empty `photo_url` can still be dead.
+    - Far Corner's own site has real photos, e.g. `https://www.farcornersd.com/wp-content/uploads/IMG_0897.jpg` (alt "The bar at Far Corner, East Village San Diego") and `…/far-corner-home-banner-bar.jpg` (in its JSON-LD). No DB writes were made.
+
+- 2026-12-10 · **Slim Discover header (Shane-approved Dec 9, PR #362): one row on phones, city picker moved into the Filters sheet, one meta line.** Content starts ~104px higher (first card 191 → 87px at 390×844).
+  - **Header (`index.html`):** List|Map (`#viewToggle`) and Filters (`#filterToggle`) moved into the top `.city-bar` inside a new `.cb-actions`. The ids and handlers are unchanged.
+    - Phones (<1024): logo left, actions right, 58px row. The city pill (`.city-selector-wrap`) is hidden.
+    - Desktop: keeps the pill; the actions sit between it and the top nav.
+  - **Controls bar:** `.controls` now holds only Clear + the active-filter chips. It is `display:none` while `#chipsRow` is empty (`:has`), and sticks at `top:58px` under the header when filters are on.
+  - **City picker:** `#fsCitySec` is the TOP section of the Filters sheet. `_fsRenderCities()` runs on `openFilters` and shows the 7 live cities with the current one checked (`aria-checked`). Tapping one calls `fsPickCity` → `selectCity()`, the same path as the pill dropdown.
+  - **One meta line:** `#resultsCount` reads "718 venues" when unfiltered ("N of M venues" when filtered), sentence case, muted.
+    - On the Tonight home, `_syncResultsLive()` prepends "● Live now · " while the Live now row has venues. That row's own label becomes `.sr-only` (`merged` opt in `_homeRowHTML`).
+    - The sort caption is unchanged.
+    - `_syncResultsLive` runs after every `_renderCardsNow` (which resets `_homeRows`), because `renderCards` is rAF-deferred.
+  - Nothing removed: same toggle, filters, sort and city switching.
+  - CSS: the "SLIM DISCOVER HEADER" block at the end of `15-overhaul.css`. Guard: `tests/slim-discover-header.test.mjs` (16). Cache → `?v=20261210a`.
+  - Verified on production at 390×844 and 1100/1440: 18/18.
 
 - 2026-12-09 · **No-photo placeholder: `.ph-art` is THE fallback for missing/broken venue photos.** Shane flagged the cream panel + beer-mug emoji on photo-less cards (Far Corner — whose stored photo URLs 301 to an HTML page, so the img errors). `venuePhHTML(v, cls)` in app.js renders a deep-navy night panel (string-lights dots, coral→amber glow, white brand pin; `_phCls` alternates the variant per venue id) — pure CSS/SVG, no image weight. Wired into the standard card (no-photo + img-error swap), hero/compact cards, Concierge plan stops, and the venue sheet (the `.modal-hero-wrap` paints the same navy stack; photo-less venues now get a designed hero with pin + neighborhood + name instead of a bare header). Guard: `tests/ph-placeholder.test.mjs`. Cache → `?v=20261209g`.
 
