@@ -39,7 +39,7 @@
   .desktop-nav-btn:hover { color: var(--ink); background: var(--bg2); }
   .desktop-nav-btn.active { color: var(--teal); background: var(--coral-dim); }
   .desktop-nav-post {
-    background: var(--coral); color: #fff; border: none; cursor: pointer;
+    background: var(--grad-primary); color: #fff; border: none; cursor: pointer;
     font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700;
     padding: 9px 18px; border-radius: 12px; margin: 0 4px;
     box-shadow: var(--clay-sm); transition: filter .15s, transform .12s, scale var(--motion-fast) var(--ease-out);

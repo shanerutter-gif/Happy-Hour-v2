@@ -36,6 +36,10 @@
   --coral-dim:rgba(255,107,74,0.10);
   --coral-glow:rgba(255,107,74,0.22);
   --amber:#E8943A;
+  /* Primary brand gradient (2026-12-09 gradient sweep): THE fill for primary
+     buttons, submit buttons, follow buttons and selected chips/pills/tabs.
+     Use var(--grad-primary); never hand-roll the gradient or use flat coral. */
+  --grad-primary:linear-gradient(135deg, var(--coral), var(--amber));
   --card-shadow:var(--clay-md);
   --card-shadow-hover:var(--clay-lg);
   --transition-fast:.15s cubic-bezier(.4,0,.2,1);

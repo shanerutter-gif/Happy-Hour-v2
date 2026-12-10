@@ -374,7 +374,7 @@ footer{text-align:center;padding:20px;font-family:'DM Sans',sans-serif;font-size
 .feed-header{display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap}
 .feed-header .s-name{flex:1;min-width:0}
 .feed-tab-btn{padding:8px 18px;border-radius:12px;font-size:13px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;background:var(--bg);border:1.5px solid var(--border);color:var(--muted);transition:all .18s}
-.feed-tab-btn.active{background:var(--coral);color:#fff;border-color:var(--coral)}
+.feed-tab-btn.active{background:var(--grad-primary);color:#fff;border-color:transparent}
 .feed-row--link{cursor:pointer;transition:transform .15s ease,box-shadow .15s ease, scale var(--motion-fast) var(--ease-out)}
 .feed-row--link:active{scale: .98;box-shadow:0 1px 6px rgba(0,0,0,0.08)}
 .feed-avatar--link{cursor:pointer}

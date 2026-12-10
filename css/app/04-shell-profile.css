@@ -69,10 +69,10 @@ body.has-app-banner .bottom-nav { bottom: calc(12px + env(safe-area-inset-bottom
 .s-act-btn .s-btn-icon { font-size: 20px; line-height: 1; }
 .s-act-btn:active { background: rgba(42,31,20,.06); border-color: var(--coral); scale: .98; }
 .s-act-primary {
-  background: var(--coral); color: #fff; border: 1.5px solid var(--coral);
+  background: var(--grad-primary); color: #fff; border: 1.5px solid transparent;
   font-size: 20px;
 }
-.s-act-primary:hover, .s-act-primary:active { opacity: .88; background: var(--coral); }
+.s-act-primary:hover, .s-act-primary:active { opacity: .88; background: var(--grad-primary); }
 
 /* ══════════════════════════════════════════════
    PROFILE — tab strip + social row

@@ -496,7 +496,7 @@
   align-items: center;
   gap: 8px;
   margin-top: 12px;
-  background: var(--coral);
+  background: var(--grad-primary);
   color: #fff;
   border: none;
   border-radius: 24px;

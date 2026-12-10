@@ -225,7 +225,7 @@ function showPushPromptBanner() {
         Get a heads-up at 4pm when spots near you kick off their deals.
       </div>
       <button onclick="acceptPushBanner()" style="
-        background:#FF6B4A; color:#fff; border:none; border-radius:12px;
+        background:linear-gradient(135deg,#FF6B4A,#E8943A); color:#fff; border:none; border-radius:12px;
         padding:14px 0; font-weight:700; font-size:16px;
         cursor:pointer; font-family:inherit; width:100%;
       ">Turn on notifications</button>
