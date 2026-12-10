@@ -669,6 +669,8 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-09 · **Primary gradient sweep: `--grad-primary` in tokens.css is THE fill for primary/selected surfaces.** Shane flagged flat-coral buttons sitting next to gradient ones (profile "Invite friends" vs the referral "Share" button). All primary buttons, submit buttons, follow buttons and selected chips/pills/tabs now use `background: var(--grad-primary)` (= `linear-gradient(135deg, var(--coral), var(--amber))`, usually with `border-color: transparent`). The old 10-features group rule's coral→#FF8566 pseudo-gradient (read as flat) is gone. Deliberately left flat: indicators/dots/badges, the map live flag + cluster pins (live=coral vs soon=amber is a signal, not decoration), the TODAY pill, the Spotd Original badge, and switch tracks (`--switch-on` solid coral is the documented toggle design). Guard: `tests/gradient-primary.test.mjs`. Cache → `?v=20261209f`.
+
 - 2026-12-09 · **Map sheet A5: one full-bleed surface that travels the whole screen height and passes BEHIND the floating tab bar** (Shane, 5ish reference; extends A4, the gestures are unchanged).
   - **Before:** the sheet's box stopped above the bar (it was inset by the bar's height + safe area), so pulling it up read as a card hitting a ceiling.
   - **Geometry (phones, <1200px):**

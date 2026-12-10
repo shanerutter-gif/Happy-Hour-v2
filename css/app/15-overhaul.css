@@ -383,12 +383,12 @@
 }
 .pfb:active { scale: .98; }
 .pfb svg { width: 16px; height: 16px; flex-shrink: 0; }
-.pfb--primary { background: var(--coral); color: #fff; border-color: var(--coral); }
+.pfb--primary { background: var(--grad-primary); color: #fff; border-color: transparent; }
 .pfb--secondary { background: transparent; color: var(--ink); border-color: rgba(42,31,20,.18); }
 [data-theme="dark"] .pfb--secondary { border-color: rgba(255,255,255,0.18); }
 .pfb--icon { width: 40px; padding: 0; flex: 0 0 40px; }
 /* Follow toggles in place (toggleFollowUser adds .following) → secondary look */
-.pfb.pub-follow-btn { width: auto; margin: 0; padding: 0 18px; border-radius: var(--r-pill); box-shadow: none; background: var(--coral); }
+.pfb.pub-follow-btn { width: auto; margin: 0; padding: 0 18px; border-radius: var(--r-pill); box-shadow: none; background: var(--grad-primary); }
 .pfb.pub-follow-btn:active { scale: .98; box-shadow: none; }
 .pfb.pub-follow-btn.following { box-shadow: none; background: transparent; color: var(--ink); border-color: rgba(42,31,20,.18); }
 [data-theme="dark"] .pfb.pub-follow-btn.following { border-color: rgba(255,255,255,0.18); }
@@ -429,7 +429,7 @@
 .pf2-avatar-cam {
   position: absolute; right: -2px; bottom: -2px;
   width: 26px; height: 26px; border-radius: 50%;
-  background: var(--coral); color: #fff; border: 2px solid var(--card);
+  background: var(--grad-primary); color: #fff; border: 2px solid var(--card);
   display: flex; align-items: center; justify-content: center;
 }
 .pf2-name {
@@ -710,7 +710,7 @@
   border: 1.5px solid var(--coral);
   transition: scale var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
-.people-follow-btn:not(.following) { background: var(--coral); color: var(--on-accent); }
+.people-follow-btn:not(.following) { background: var(--grad-primary); border-color: transparent; color: var(--on-accent); }
 .people-follow-btn.following { background: transparent; color: var(--ink); border-color: var(--ink-18); }
 .people-follow-btn:hover { opacity: 1; }
 /* The pill wrapper shows focus (:focus-within); no second ring on the input */
@@ -851,7 +851,7 @@
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out),
               scale var(--motion-fast) var(--ease-out);
 }
-.cc-chip--on { background: var(--coral); border-color: var(--coral); color: var(--on-accent); }
+.cc-chip--on { background: var(--grad-primary); border-color: transparent; color: var(--on-accent); }
 .cc-chip-dot { width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--live); flex-shrink: 0; }
 .cc-chip--on .cc-chip-dot { background: var(--on-accent); }
 
@@ -884,7 +884,7 @@
 .cc-live { display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-weight: 600; }
 .cc-showall {
   flex-shrink: 0; margin-top: var(--space-3); height: 48px; border: 0;
-  border-radius: var(--r-pill); background: var(--coral); color: var(--on-accent);
+  border-radius: var(--r-pill); background: var(--grad-primary); color: var(--on-accent);
   font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 700; cursor: pointer;
   transition: scale var(--motion-fast) var(--ease-out);
 }
@@ -990,7 +990,7 @@ body.has-app-banner .cc-bubble { bottom: calc(var(--nav-clear) + 100px); }
 #onboardingOverlay .ob-attr-grid--chips .ob-attr-emoji { font-size: 16px; width: auto; }
 #onboardingOverlay .ob-attr-grid--chips .ob-attr-label { flex: 0 0 auto; }
 #onboardingOverlay .ob-attr-grid--chips .ob-attr-btn--selected {
-  background: var(--coral); border-color: var(--coral); color: var(--on-accent);
+  background: var(--grad-primary); border-color: transparent; color: var(--on-accent);
 }
 
 /* ── (c)/(e) Permission steps ── */
@@ -1038,7 +1038,7 @@ body.has-app-banner .cc-bubble { bottom: calc(var(--nav-clear) + 100px); }
 .gate-actions .btn-apple, .gate-actions .btn-google { border-radius: var(--r-pill); min-height: 48px; }
 .gate-email, .gate-primary {
   height: 48px; border: 0; border-radius: var(--r-pill);
-  background: var(--coral); color: var(--on-accent);
+  background: var(--grad-primary); color: var(--on-accent);
   font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 700; cursor: pointer;
   transition: scale var(--motion-fast) var(--ease-out);
 }
@@ -1076,7 +1076,7 @@ body.has-app-banner .cc-bubble { bottom: calc(var(--nav-clear) + 100px); }
 .ob-acct-email[hidden], #obAcctCodeRow[hidden] { display: none; }
 .ob-acct-go {
   flex-shrink: 0; padding: 0 var(--space-4); border: 0; border-radius: var(--r-pill);
-  background: var(--coral); color: var(--on-accent); font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer;
+  background: var(--grad-primary); color: var(--on-accent); font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer;
   transition: scale var(--motion-fast) var(--ease-out);
 }
 .ob-acct-go:disabled, #obLocAllowBtn:disabled, #obAlertsBtn:disabled { opacity: .7; }
@@ -1156,7 +1156,7 @@ body.has-app-banner .cc-bubble { bottom: calc(var(--nav-clear) + 100px); }
   font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out);
 }
-.map-cat--on { background: var(--coral); border-color: var(--coral); color: var(--on-accent); }
+.map-cat--on { background: var(--grad-primary); border-color: transparent; color: var(--on-accent); }
 
 /* ── Recenter: above the sheet's peek; hidden while the sheet is open ── */
 #mapView .map-recenter {
@@ -1289,7 +1289,7 @@ body:has(#mapView.map-view--sheet-open.active) .cc-bubble { opacity: 0; pointer-
   transition: scale var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
 }
 .mp-btn:active { scale: .98; }
-.mp-btn--primary { background: var(--coral); border-color: var(--coral); color: var(--on-accent); }
+.mp-btn--primary { background: var(--grad-primary); border-color: transparent; color: var(--on-accent); }
 
 /* ── Sheet: three snaps on transform; list scrolls only when full ── */
 @media (max-width: 1199px) {

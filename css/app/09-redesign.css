@@ -857,7 +857,7 @@
 [data-theme="dark"] .field { background: var(--bg2); color: var(--text); border-color: var(--border2); }
 [data-theme="dark"] .field::placeholder { color: var(--muted); }
 [data-theme="dark"] .amenity-card { background: var(--bg2); border-color: var(--border2); color: var(--muted); }
-[data-theme="dark"] .amenity-card.active { background: var(--coral); border-color: var(--coral); color: #fff; }
+[data-theme="dark"] .amenity-card.active { background: var(--grad-primary); border-color: transparent; color: #fff; }
 [data-theme="dark"] .going-btn { border-color: var(--border2); color: var(--muted); }
 [data-theme="dark"] .going-btn.going-active { background: var(--coral-dim); border-color: rgba(255,107,74,0.3); color: var(--teal); }
 [data-theme="dark"] .sf-wide { background: var(--card); }
@@ -944,7 +944,7 @@
 }
 .guest-signup-wall-btn {
   display: inline-block;
-  background: var(--coral);
+  background: var(--grad-primary);
   color: #fff;
   border: none;
   border-radius: 14px;

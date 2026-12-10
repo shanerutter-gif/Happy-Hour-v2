@@ -36,7 +36,7 @@ check('action row is the only per-profile difference', /pf2-actions/.test(hdr) &
 check('Follow is primary, Message is secondary', /class="pfb pfb--primary pub-follow-btn/.test(pub) && /class="pfb pfb--secondary" onclick="dmOpenFromProfile/.test(pub));
 check('Following state restyles as secondary', /\.pfb\.pub-follow-btn\.following\s*\{[^}]*background:\s*transparent/.test(css));
 check('one height + radius for every button', /\.pfb\s*\{[^}]*height:\s*40px[^}]*border-radius:\s*var\(--r-pill\)/.test(css));
-check('primary = coral filled', /\.pfb--primary\s*\{[^}]*background:\s*var\(--coral\)/.test(css));
+check('primary = brand gradient filled', /\.pfb--primary\s*\{[^}]*background:\s*var\(--grad-primary\)/.test(css));
 check('secondary = ghost', /\.pfb--secondary\s*\{[^}]*background:\s*transparent/.test(css));
 check('own profile: Edit profile opens settings', /class="pfb pfb--secondary" onclick="openProfileSettings\(\)"/.test(own));
 check('pub-follow-btn id kept', /id="pub-follow-btn"/.test(pub));

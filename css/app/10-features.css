@@ -124,7 +124,7 @@
 .tt-skip:active { color: var(--coral); }
 /* Next / Let's go button */
 .tt-btn {
-  background: linear-gradient(135deg, #FF6B4A 0%, #FF8C6B 100%);
+  background: var(--grad-primary);
   color: #fff;
   border: none;
   border-radius: var(--r-pill);
@@ -278,7 +278,7 @@
    CURATED LISTS
    ═══════════════════════════════════════ */
 .list-create-btn {
-  background: var(--coral); color: #fff; border: none;
+  background: var(--grad-primary); color: #fff; border: none;
   border-radius: var(--r-pill); padding: 6px 16px;
   font-family: 'DM Sans', sans-serif; font-size: 12px;
   font-weight: 700; cursor: pointer; min-height: 32px;
@@ -391,7 +391,7 @@
 .list-share-btn {
   display: inline-flex; align-items: center; gap: 6px;
   margin-top: 12px; padding: 8px 20px;
-  background: var(--coral); color: #fff;
+  background: var(--grad-primary); color: #fff;
   border: none; border-radius: var(--r-pill);
   font-family: 'DM Sans', sans-serif;
   font-size: 13px; font-weight: 700; cursor: pointer;
@@ -476,7 +476,7 @@ button:not([disabled]),
 .pub-follow-btn:not(.following),
 .people-follow-btn:not(.following),
 .home-cta-primary {
-  background: linear-gradient(135deg, var(--coral) 0%, #FF8566 100%);
+  background: var(--grad-primary);
 }
 
 /* ── Deeper overlay backdrop ── */
@@ -699,7 +699,7 @@ button:not([disabled]),
 .ref-modal__msg--ok  { color: #1F6B3A; }
 .ref-modal__cta {
   width: 100%;
-  background: #FF6B4A;
+  background: var(--grad-primary);
   color: #FFFFFF;
   border: none;
   border-radius: 12px;
@@ -1209,7 +1209,7 @@ button:not([disabled]),
 }
 .vt-composer input:focus { border-color: #FF6B4A; outline: none; }
 .vt-composer button {
-  background: #FF6B4A; color: #fff; border: none;
+  background: var(--grad-primary); color: #fff; border: none;
   border-radius: 10px; padding: 0 16px;
   font-family: 'DM Sans', sans-serif;
   font-weight: 700; font-size: 13px; cursor: pointer;
