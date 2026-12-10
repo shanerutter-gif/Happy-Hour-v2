@@ -52,6 +52,24 @@ const TITLE_META_OVERRIDES = {
   'sushi-san': {
     title: 'Sushi-San Happy Hour in River North: $6 Beer, Sake & Wine | Spotd',
     meta: 'Sushi-San happy hour in River North, Chicago: Mon-Thu 4-6pm, Fri-Sun 3-5pm. $6 Japanese beer, sake & wine, $10 cocktails, $6 snacks & maki. Verified Dec 2026 on Spotd.'
+  },
+  // Added 2026-12-10 (queue item 3, next: highest-impression zero-click
+  // venue page — 1,714 imp / 0 clicks Dec 2–8, query "night hawk
+  // coronado" 904 imp / 0 clicks). Facts verified 2026-12-10 against
+  // the venue's own site (thebabygrandcoronado.com/night-hawk):
+  // 1315 Orange Ave, Coronado, at the Baby Grand Hotel; open-air
+  // live-fire Greek/Mediterranean; hours Mon–Thu 11am–10pm, Fri
+  // 11am–11pm, Sat 10am–11pm, Sun 10am–10pm, weekend brunch 10am–2pm.
+  // The venue publishes no happy hour and its record has
+  // has_happy_hour: false — no HH claim (BondST/By The Sea pattern).
+  // The same verification found the DB hours string WRONG (it read
+  // "Mon–Fri 11:30am–10pm", rendering Sat–Sun as Closed); the hours
+  // correction was applied to the DB in the same pass. Kill rule: <5
+  // clicks by day 14 (2026-12-24) at >=400 impressions in that window
+  // gets reverted.
+  'night-hawk': {
+    title: 'Night Hawk Coronado: Live-Fire Greek Restaurant at 1315 Orange Ave | Spotd',
+    meta: 'Night Hawk in Coronado, San Diego — open-air live-fire Greek & Mediterranean dining at the Baby Grand Hotel, 1315 Orange Ave. Open daily: Mon–Thu 11am–10pm, Fri–Sat till 11pm, weekend brunch 10am–2pm. Hours, reviews & check-ins on Spotd.'
   }
 };
 
