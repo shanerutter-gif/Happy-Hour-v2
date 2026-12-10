@@ -673,29 +673,7 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
-- 2026-12-10 · **Liquid Glass Tier 1, controls: the lens behaviour carried past the nav.** CSS is the "LIQUID GLASS — CONTROLS" block at the end of `15-overhaul.css`; JS is `_lgPillTravel` / `_lgGlowRing` / `initLiquidControls` in `js/app.js`.
-  - **List/Map `#viewToggle` is now a seg slider** (added to `SEG_SELECTORS`). `toggleView` keeps `.active` on `.vs-list` / `.vs-map`, and the static half-fill is gone. Every `.seg-pill` (List/Map, social + profile tabs) now travels as a lens and lands with the 75ms/700ms glow (`.lg-travel` / `.lg-land`).
-  - **One delegated `initLiquidControls`** (passive listeners, started at boot) drives the rest:
-    - Chips (`LG_CHIP_SEL`: filter sheet chips, amenities, `.map-cat`, `.cc-chip`) land with a glow when they become selected. The state is read after the app's own handler runs.
-    - Any `--grad-primary` button, detected by its computed coral gradient, swells to `scale: 1.05` under the finger (`.lg-press`) and lands with a spring settle plus glow on release.
-    - Switch knobs (`.t-thumb` / `.cp-switch-knob`) swell into clear glass mid-travel (`lgKnobSwell`: scale 1.3/1.12, opacity .55) and settle white.
-    - The chip/button glow is a fixed `.lg-glow-ring` overlay that removes itself, so the controls' own pseudos and ripple `overflow:hidden` stay untouched.
-  - Nothing runs at rest; reduced motion turns everything off.
-  - Guard: `tests/liquid-glass-controls.test.mjs` (17). Cache → `?v=20261210d`.
-
-- 2026-12-10 · **Liquid Glass Item 3 started: feasibility note + Tier 1 nav lens.**
-  - **Feasibility note** (`docs/liquid-glass-feasibility.md`): the liquidglass.onemorethink.dev library is MIT, copy-in React components over ONE plain-TS WebGL2 engine. The engine chunk is 71 KB raw / 25 KB gzipped and has no React in it.
-    - Tier 2 = port the engine to vanilla JS and pilot it ONLY on `.mp-popup`, behind `localStorage['spotd-lg-webgl']`, after Tier 1 ships.
-    - Kill criteria: any frame >24ms, a WKWebView process kill, or no WebGL2 context on device.
-    - The Sweep for List→Map is feasible only as a transform-only gradient band (no `clip-path`), as an opt-in follow-up gated on the D3 profile.
-  - **Nav lens** (`_navLensTravel` / `_initNavLensHold` in `js/app.js`, the "LIQUID GLASS — NAV LENS" block at the end of `15-overhaul.css`):
-    - Every animated `_moveNavPill` glide now stretches the capsule like a lens (`lgLensTravel`, individual `scale` property).
-    - The tabs it crosses bend, staggered by distance (`.bn-bend`, `--lg-delay`).
-    - It lands with a glow on `::after` (opacity peak at 75ms, gone at 700ms), then a spring settle.
-    - Press-hold (180ms) swells the lens open at the finger; dragging moves it along the bar; release calls the tab's own `.click()`, and the trusted click that follows is suppressed.
-    - **`.bottom-nav { touch-action: none }` is required.** iOS locks touch-action at touch-down, so setting it once a hold starts is too late and the drag got a pointercancel.
-    - Nothing animates at rest; reduced motion disables the lens.
-  - Guard: `tests/liquid-glass-nav-lens.test.mjs` (16). Cache → `?v=20261210c`.
+- 2026-12-10 · **ROLLED BACK: all of Item 3 (Liquid Glass), at Shane's direction ("looks shitty").** Reverted #364 (feasibility note + traveling nav lens) and #365 (List/Map + tab lens, chip/button landing glow, switch swell). The code is byte-identical to `36abef9` (#363) except the cache, which moved FORWARD to `?v=20261210e` so phones refetch. Items 1 (#362) and 2 (#363) stand. **Item 3 is paused until Shane says otherwise; build nothing further from it.** The code and `docs/liquid-glass-feasibility.md` (engine: MIT, 25 KB gzip, plain-TS WebGL2) remain in git history at `3dcb023` / `aa4e07b`, if revisited.
 
 - 2026-12-10 · **Verified #360 (gradient sweep) + #361 (`.ph-art` placeholder) on production; fixed the dead-photo hero carousel.**
   - **#360 verified** at 390×844: profile "Invite friends" (`.pfb--primary`), venue-sheet "Post Review" (`.btn-submit`) and the selected map chip (`.map-cat--on`) all compute `linear-gradient(135deg, #FF6B4A, #E8943A)`; unselected map chips stay glass.
