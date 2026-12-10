@@ -673,6 +673,20 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-10 · **Liquid Glass Item 3 started: feasibility note + Tier 1 nav lens.**
+  - **Feasibility note** (`docs/liquid-glass-feasibility.md`): the liquidglass.onemorethink.dev library is MIT, copy-in React components over ONE plain-TS WebGL2 engine. The engine chunk is 71 KB raw / 25 KB gzipped and has no React in it.
+    - Tier 2 = port the engine to vanilla JS and pilot it ONLY on `.mp-popup`, behind `localStorage['spotd-lg-webgl']`, after Tier 1 ships.
+    - Kill criteria: any frame >24ms, a WKWebView process kill, or no WebGL2 context on device.
+    - The Sweep for List→Map is feasible only as a transform-only gradient band (no `clip-path`), as an opt-in follow-up gated on the D3 profile.
+  - **Nav lens** (`_navLensTravel` / `_initNavLensHold` in `js/app.js`, the "LIQUID GLASS — NAV LENS" block at the end of `15-overhaul.css`):
+    - Every animated `_moveNavPill` glide now stretches the capsule like a lens (`lgLensTravel`, individual `scale` property).
+    - The tabs it crosses bend, staggered by distance (`.bn-bend`, `--lg-delay`).
+    - It lands with a glow on `::after` (opacity peak at 75ms, gone at 700ms), then a spring settle.
+    - Press-hold (180ms) swells the lens open at the finger; dragging moves it along the bar; release calls the tab's own `.click()`, and the trusted click that follows is suppressed.
+    - **`.bottom-nav { touch-action: none }` is required.** iOS locks touch-action at touch-down, so setting it once a hold starts is too late and the drag got a pointercancel.
+    - Nothing animates at rest; reduced motion disables the lens.
+  - Guard: `tests/liquid-glass-nav-lens.test.mjs` (16). Cache → `?v=20261210c`.
+
 - 2026-12-10 · **Verified #360 (gradient sweep) + #361 (`.ph-art` placeholder) on production; fixed the dead-photo hero carousel.**
   - **#360 verified** at 390×844: profile "Invite friends" (`.pfb--primary`), venue-sheet "Post Review" (`.btn-submit`) and the selected map chip (`.map-cat--on`) all compute `linear-gradient(135deg, #FF6B4A, #E8943A)`; unselected map chips stay glass.
     - A probe of 15 primary/selected selectors in the live CSS found only `.type-tab.active` and `.popup-btn` still flat coral. Both are dead CSS (no markup anywhere), so they were left alone.
