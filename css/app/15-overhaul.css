@@ -1838,3 +1838,41 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 .modal-action.primary .modal-action-icon {
   box-shadow: var(--elev-primary) !important;
 }
+
+/* ════════════════════════════════════════════════════════════════
+   POST-CHECK-IN SHEET LAYOUT (Item 6, 2026-12-10)
+   The composer card was cramped: a 1-row caption clipped its own prompt
+   mid-second-line, and a dashed "Add a photo" box sat nested inside the
+   card. Now the caption opens at 3 lines and grows (_ckAutoGrow on open +
+   on input), the photo row is its own solid glass row below the card
+   (.ck-photo), and the sections breathe. Plus the inline retry state shown
+   when the background check-in write fails. No new motion.
+   ════════════════════════════════════════════════════════════════ */
+.ck-scroll { padding: var(--space-5) var(--space-5) max(48px, calc(env(safe-area-inset-bottom, 0px) + 40px)); }
+.ck-venue { margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3); }
+.ck-write { padding: var(--space-4); }
+.ck-write-row { gap: var(--space-3); }
+.ck-caption { min-height: calc(1.4em * 3 + 16px); max-height: 220px; }
+.ck-photo { margin-top: var(--space-4); }
+.ck-photo .ck-photo-pick {
+  margin: 0; padding: var(--space-3) var(--space-4); min-height: 64px;
+  border-radius: var(--r-lg); border: 1px solid var(--glass-border);
+  background: var(--glass-tint); box-shadow: var(--glass-highlight);
+}
+.ck-photo .ck-photo-pick:active { background: var(--glass-tint); border-color: var(--glass-border); }
+.ck-photo .ck-preview { margin-top: 0; }
+.ck-label { margin: var(--space-6) 2px var(--space-3); }
+.ck-skip { margin-top: var(--space-6); min-height: 44px; }
+
+/* Background write failed: the status line becomes an inline retry. */
+.ck-overlay[data-ck-state="failed"] .ck-venue-sub {
+  flex-wrap: wrap; white-space: normal; gap: var(--space-1) var(--space-2); color: #C2410C;
+}
+[data-theme="dark"] .ck-overlay[data-ck-state="failed"] .ck-venue-sub { color: #FDBA74; }
+.ck-retry {
+  position: relative; height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--r-pill);
+  background: var(--coral-dim); color: var(--coral); font: inherit; font-weight: 700; cursor: pointer;
+}
+.ck-retry::before { content: ''; position: absolute; inset: -6px; }
+/* The status line wraps instead of clipping "just now" on long neighbourhoods. */
+.ck-venue-sub { flex-wrap: wrap; white-space: normal; row-gap: 2px; }

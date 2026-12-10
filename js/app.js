@@ -10315,6 +10315,62 @@ function _rollbackCheckIn(venueId, btn) {
 // add, then immediate remove — ending unchecked-in despite one intent, with
 // the photo prompt still firing for the undone check-in.
 const _checkinInFlight = new Set();
+// The check-in write behind the optimistic sheet. Resolves true when the row
+// is in the DB (or already was, via another tab). On a verified miss it rolls
+// the optimistic state back and puts the open sheet into its retry state.
+// submitCheckin awaits the same promise, so nothing posts against a
+// check-in that never saved.
+function _ckWrite(venueId, btn, today) {
+  today = today || localDateKey();
+  _ckSetState(venueId, 'saving');
+  const p = (async () => {
+    let landed = false;
+    try {
+      landed = await addCheckIn({ userId: currentUser.id, venueId, citySlug: state.city.slug, date: today });
+    } catch (e) { landed = false; /* addCheckIn never rejects, but stay honest */ }
+    if (landed || await _checkInRowExists(currentUser.id, venueId, today)) {
+      // Row is in the DB: the full side-effect chain (feed, badges, Loops,
+      // analytics) has fired.
+      checkStreakAfterCheckIn();
+      _trackFirstCheckin(venueId);
+      _ckSetState(venueId, 'saved');
+      return true;
+    }
+    _rollbackCheckIn(venueId, btn);
+    _ckSetState(venueId, 'failed');
+    return false;
+  })();
+  window._ckWritePromise = { venueId: String(venueId), p };
+  return p;
+}
+// Reflect the write in the open sheet (only if it is for this venue).
+function _ckSetState(venueId, st) {
+  const ov = document.querySelector(`.ck-overlay[data-venue="${CSS.escape(String(venueId))}"]`);
+  if (!ov) return;
+  ov.dataset.ckState = st;
+  const sub = ov.querySelector('.ck-venue-sub');
+  const post = ov.querySelector('#checkinShareBtn');
+  const title = ov.querySelector('.ck-head .cp-edit-title');
+  if (title) title.textContent = st === 'failed' ? 'Not checked in yet' : 'Checked in';
+  if (st === 'failed') {
+    if (sub) sub.innerHTML = `<span class="ck-err-txt">Couldn't save your check-in</span><button type="button" class="ck-retry" onclick="_ckRetry('${_jsq(String(venueId))}')">Try again</button>`;
+    if (post) post.disabled = true;
+  } else if (sub && sub.dataset.ok) {
+    sub.innerHTML = sub.dataset.ok;
+    if (post && !window._ckSubmitting) { post.disabled = false; _updateCheckinShareLabel(); }
+  }
+}
+// Retry from inside the sheet: re-apply the optimistic state and write again.
+function _ckRetry(venueId) {
+  if (!currentUser || state.goingByMe.has(venueId) || _checkinInFlight.has(venueId)) return;
+  if (state.todayCheckInCount >= CHECK_IN_DAILY_LIMIT) { showToast(`You've hit the ${CHECK_IN_DAILY_LIMIT} check-in limit for today`); return; }
+  _checkinInFlight.add(venueId);
+  state.goingByMe.add(venueId);
+  state.todayCheckInCount++;
+  state.goingCounts[venueId] = (state.goingCounts[venueId] || 0) + 1;
+  syncGoingTonightUI(venueId, null);
+  _ckWrite(venueId, null).finally(() => { _checkinInFlight.delete(venueId); syncGoingTonightUI(venueId, null); });
+}
 async function doGoingTonight(venueId, btn) {
   if (!currentUser) { openAuth('signin', 'checkin'); return; }
   if (_checkinInFlight.has(venueId)) return;
@@ -10364,23 +10420,14 @@ async function doGoingTonight(venueId, btn) {
     state.todayCheckInCount++;
     state.goingCounts[venueId] = (state.goingCounts[venueId] || 0) + 1;
     if(typeof haptic==='function')haptic('medium');
-    showToast('Checked in!');
     syncGoingTonightUI(venueId, btn);
-    let landed = false;
-    try {
-      landed = await addCheckIn({ userId: currentUser.id, venueId, citySlug: state.city.slug, date: today });
-    } catch (e) { landed = false; /* addCheckIn never rejects, but stay honest */ }
-    if (landed || await _checkInRowExists(currentUser.id, venueId, today)) {
-      // Row is in the DB (or was already there via another tab) — the full
-      // side-effect chain (feed, badges, Loops, analytics) has fired.
-      checkStreakAfterCheckIn();
-      _trackFirstCheckin(venueId);
-      // Re-check at fire time: the user may have removed the check-in in
-      // this 600ms window, and the prompt announces "You're checked in!".
-      setTimeout(() => { if (state.goingByMe.has(venueId)) maybeOpenPhotoCheckin(venueId); }, 600);
-    } else {
-      _rollbackCheckIn(venueId, btn);
-    }
+    // Item 6 (2026-12-10): present the post-check-in sheet IMMEDIATELY, in the
+    // same tap, showing "Checked in · just now". The write confirms in the
+    // background (_ckWrite); a failure rolls the optimistic state back and
+    // turns the sheet's status line into an inline retry, instead of the old
+    // await-the-write + 600ms delay before anything appeared.
+    maybeOpenPhotoCheckin(venueId);
+    await _ckWrite(venueId, btn, today);
   }
   syncGoingTonightUI(venueId, btn);
   } finally {
@@ -11368,6 +11415,7 @@ function openPhotoCheckinPrompt(venueId, venueName) {
 
   const overlay = document.createElement('div');
   overlay.className = 'overlay overlay--full ck-overlay';
+  overlay.dataset.venue = String(venueId);
   // While submitCheckin is in flight the ✕ / "Skip for now" exits must NOT
   // act as a cancel (Sofia 2026-11-12): submit captured file/caption/tags
   // locally, so a bail mid-upload only cleared the globals and dismissed
@@ -11407,18 +11455,20 @@ function openPhotoCheckinPrompt(venueId, venueName) {
           <div class="ck-venue-img">${venuePhoto}</div>
           <div class="ck-venue-main">
             <div class="ck-venue-name">${esc(venueName || 'this spot')}</div>
-            <div class="ck-venue-sub"><span class="ck-tick" aria-hidden="true"></span>Checked in${venueSub ? ' · ' + esc(venueSub) : ''}</div>
+            <div class="ck-venue-sub" role="status" aria-live="polite"><span class="ck-tick" aria-hidden="true"></span>Checked in${venueSub ? ' · ' + esc(venueSub) : ''}</div>
           </div>
         </div>
 
         <div class="cp-card ck-write">
           <div class="ck-write-row">
             <div class="ck-me">${initialsAvatar(myName, '', prof.avatar_emoji, prof.avatar_url)}</div>
-            <textarea class="ck-caption" id="photoCaptionField" maxlength="500" rows="1"
+            <textarea class="ck-caption" id="photoCaptionField" maxlength="500" rows="3"
               placeholder="What's the vibe at ${esc(venueName || 'the spot')}?"
               oninput="_ckAutoGrow(this);_updateCheckinShareLabel()"></textarea>
           </div>
+        </div>
 
+        <div class="ck-photo">
           <label class="ck-photo-pick" id="photoUploadArea">
             <input type="file" accept="image/*" id="photoFileInput" hidden>
             <span class="ck-photo-ic">${icn('camera', 20)}</span>
@@ -11474,7 +11524,13 @@ function openPhotoCheckinPrompt(venueId, venueName) {
     _updateCheckinShareLabel();
   });
 
+  // The success status line, so a retry can restore it after a failed write.
+  const subEl = overlay.querySelector('.ck-venue-sub');
+  if (subEl) subEl.dataset.ok = subEl.innerHTML;
   presentOverlay(overlay);
+  // Size the caption to its (placeholder) text so nothing ever clips.
+  const cap = overlay.querySelector('#photoCaptionField');
+  if (cap) requestAnimationFrame(() => _ckAutoGrow(cap));
   _loadTagFriendsInline(venueId, venueName);
 }
 
@@ -11610,6 +11666,18 @@ async function submitCheckin(venueId, venueName) {
 
   window._ckSubmitting = true;
   if (btn) { btn.disabled = true; btn.textContent = file ? 'Sharing…' : 'Posting…'; }
+  // The sheet opens before the check-in write lands (Item 6): never post
+  // against a check-in that didn't save.
+  const w = window._ckWritePromise;
+  if (w && w.venueId === String(venueId)) {
+    const saved = await w.p;
+    if (!saved) {
+      window._ckSubmitting = false;
+      if (btn) btn.textContent = 'Done';
+      showToast("Your check-in didn't save — tap Try again first");
+      return;
+    }
+  }
 
   try {
     let post = null;
