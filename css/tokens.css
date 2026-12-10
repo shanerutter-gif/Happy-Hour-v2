@@ -21,15 +21,19 @@
   --ring:0 0 0 3px rgba(255,107,74,0.18);
   --glass:rgba(247,241,234,0.85);
   --nav-bg:rgba(247,241,234,0.95);
-  /* ── Clay shadow system (directional light from top-left) ── */
-  --clay-highlight:-4px -4px 10px rgba(255,255,255,0.75);
-  --clay-depth:6px 6px 14px rgba(42,31,20,0.10);
-  --clay-inset:inset 0 2px 0 rgba(255,255,255,0.55);
-  --clay-sm:3px 3px 8px rgba(42,31,20,0.07), -2px -2px 6px rgba(255,255,255,0.65), inset 0 1px 0 rgba(255,255,255,0.5);
-  --clay-md:5px 5px 14px rgba(42,31,20,0.10), -4px -4px 10px rgba(255,255,255,0.7), inset 0 2px 0 rgba(255,255,255,0.55);
-  --clay-lg:8px 8px 20px rgba(42,31,20,0.12), -6px -6px 16px rgba(255,255,255,0.75), inset 0 2px 0 rgba(255,255,255,0.6);
-  --clay-pressed:inset 3px 3px 8px rgba(42,31,20,0.10), inset -2px -2px 6px rgba(255,255,255,0.5);
-  --clay-input:inset 2px 2px 6px rgba(42,31,20,0.06), inset -1px -1px 4px rgba(255,255,255,0.5);
+  /* ── Depth (2026-12-10): soft, centred, diffuse elevation only. No directional
+     offsets, no white counter-shadow, no inset lines: the old neumorphic "clay"
+     values read as a second pill stacked behind the first. Names kept so every
+     consumer updates at once. elev-primary = a raised gradient pill on a light bg. ── */
+  --elev-primary:0 1px 2px rgba(42,31,20,0.10), 0 6px 16px -6px rgba(232,110,60,0.45);
+  --clay-highlight:0 0 0 transparent;
+  --clay-depth:0 6px 18px -6px rgba(42,31,20,0.14);
+  --clay-inset:0 0 0 transparent;
+  --clay-sm:0 1px 2px rgba(42,31,20,0.05), 0 4px 12px -4px rgba(42,31,20,0.10);
+  --clay-md:0 1px 3px rgba(42,31,20,0.06), 0 8px 22px -8px rgba(42,31,20,0.16);
+  --clay-lg:0 2px 6px rgba(42,31,20,0.06), 0 16px 36px -12px rgba(42,31,20,0.20);
+  --clay-pressed:inset 0 1px 3px rgba(42,31,20,0.10);
+  --clay-input:inset 0 1px 2px rgba(42,31,20,0.06);
   --shadow:var(--clay-sm);
   --shadow-md:var(--clay-md);
   --shadow-lg:var(--clay-lg);
@@ -56,14 +60,15 @@
   --glass:rgba(255,255,255,0.04);
   --nav-bg:rgba(14,11,9,0.95);
   /* ── Clay shadows — dark mode uses warm amber highlights ── */
-  --clay-highlight:-3px -3px 8px rgba(255,200,150,0.04);
-  --clay-depth:5px 5px 14px rgba(0,0,0,0.35);
-  --clay-inset:inset 0 1px 0 rgba(255,200,150,0.06);
-  --clay-sm:3px 3px 8px rgba(0,0,0,0.25), -2px -2px 6px rgba(255,200,150,0.03), inset 0 1px 0 rgba(255,200,150,0.05);
-  --clay-md:5px 5px 14px rgba(0,0,0,0.30), -3px -3px 10px rgba(255,200,150,0.04), inset 0 1px 0 rgba(255,200,150,0.06);
-  --clay-lg:8px 8px 20px rgba(0,0,0,0.40), -4px -4px 14px rgba(255,200,150,0.05), inset 0 2px 0 rgba(255,200,150,0.07);
-  --clay-pressed:inset 3px 3px 8px rgba(0,0,0,0.30), inset -2px -2px 6px rgba(255,200,150,0.03);
-  --clay-input:inset 2px 2px 6px rgba(0,0,0,0.2), inset -1px -1px 4px rgba(255,200,150,0.03);
+  --elev-primary:none; /* a coloured lift can't read on the dark bg: ships flat */
+  --clay-highlight:0 0 0 transparent;
+  --clay-depth:0 6px 18px -6px rgba(0,0,0,0.45);
+  --clay-inset:0 0 0 transparent;
+  --clay-sm:0 1px 2px rgba(0,0,0,0.25), 0 4px 12px -4px rgba(0,0,0,0.35);
+  --clay-md:0 1px 3px rgba(0,0,0,0.28), 0 8px 22px -8px rgba(0,0,0,0.45);
+  --clay-lg:0 2px 6px rgba(0,0,0,0.30), 0 16px 36px -12px rgba(0,0,0,0.55);
+  --clay-pressed:inset 0 1px 3px rgba(0,0,0,0.30);
+  --clay-input:inset 0 1px 2px rgba(0,0,0,0.2);
   --shadow:var(--clay-sm);
   --shadow-lg:var(--clay-lg);
   --coral-dim:rgba(255,107,74,0.12);

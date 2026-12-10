@@ -186,7 +186,7 @@ transform:translateZ(0);-webkit-transform:translateZ(0)}
 .filter-toggle,.view-toggle{background:var(--card);border:none;border-radius:var(--r-lg);color:var(--muted);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;padding:10px 14px;cursor:pointer;min-height:var(--tap);display:flex;align-items:center;justify-content:center;gap:6px;transition:background .2s,color .2s,transform .15s,box-shadow .2s, scale var(--motion-fast) var(--ease-out);white-space:nowrap;flex-shrink:0;box-shadow:var(--clay-sm)}
 .controls-actions .filter-toggle{flex:1}
 .filter-toggle:active,.view-toggle:active{scale: .98;box-shadow:var(--clay-pressed)}
-.filter-toggle.active,.view-toggle.map-active{color:var(--teal);background:var(--coral-dim);box-shadow:var(--ring), var(--clay-sm)}
+.filter-toggle.active,.view-toggle.map-active{color:var(--teal);background:var(--coral-dim);box-shadow:var(--clay-sm)} /* Item 5: the focus ring was used as a decorative double outline */
 .filter-dot{width:6px;height:6px;border-radius:50%;background:var(--teal);display:none;flex-shrink:0}
 .filter-dot.show{display:block}
 .chips-row{display:flex;gap:6px;overflow-x:auto;padding:0 20px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:none}

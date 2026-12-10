@@ -188,18 +188,13 @@ h2,
 .sf-editorial,
 .ref-tile,
 .pf-lb-section {
-  box-shadow:
-    3px 3px 12px rgba(42,31,20,0.07),
-    -2px -2px 8px rgba(255,255,255,0.55),
-    inset 0 1px 0 rgba(255,255,255,0.45);
+  box-shadow: var(--clay-sm); /* Item 5: soft centred elevation, no layered stack */
 }
 [data-theme="dark"] .sf-hero,
 [data-theme="dark"] .sf-editorial,
 [data-theme="dark"] .ref-tile,
 [data-theme="dark"] .pf-lb-section {
-  box-shadow:
-    3px 3px 12px rgba(0,0,0,0.4),
-    -1px -1px 6px rgba(255,200,150,0.025);
+  box-shadow: var(--clay-sm);
 }
 
 /* ── Avatar status dot ──
