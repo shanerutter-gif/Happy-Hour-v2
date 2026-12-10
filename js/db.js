@@ -2811,6 +2811,18 @@ function setPendingReferralCode(code) {
 
 // Client that carries the signed-in user's JWT, so RLS (auth.uid()) and the
 // referral RPCs see the user even if the shared client's session is late.
+// Profile stat lists (Item 8, 2026-12-10): followers / following / checkins
+// for any user, through the profile_list RPC, which decides privacy
+// server-side BEFORE reading rows. Returns { private: true } for a private
+// profile the viewer may not see, { private: false, items: [...] }, or null
+// when the read FAILED. Sent with the user's JWT so auth.uid() is the viewer.
+async function fetchProfileList(userId, kind) {
+  try {
+    const { data, error } = await _referralClient().rpc('profile_list', { p_user: userId, p_kind: kind });
+    if (error || !data) { console.warn('fetchProfileList error', error); return null; }
+    return data;
+  } catch (e) { return null; }
+}
 function _referralClient() {
   const session = getSession();
   return session?.access_token

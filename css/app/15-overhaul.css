@@ -1935,3 +1935,26 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
   .sf-actions .sf-action-btn svg { transition: none; }
   .sf-actions .sf-action-btn.heart-bounce svg, .sf-actions .sf-count--tick { animation: none; }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   PROFILE STAT LISTS (Item 8, 2026-12-10) — #profileListPage
+   Followers / Following use the shared .people-row (Find People) look;
+   Check-ins use the profile .pf-row. Only the page states are new.
+   ════════════════════════════════════════════════════════════════ */
+#profileListPage .pl-body { padding: var(--space-2) 0 var(--nav-clear); }
+#profileListPage .pl-body > .pf-row { margin-left: var(--space-4); margin-right: var(--space-4); }
+.pl-extra { padding: var(--space-3) var(--space-4) 0; }
+.pl-link {
+  min-height: 44px; padding: 0 var(--space-4); border: 0; border-radius: var(--r-pill);
+  background: var(--coral-dim); color: var(--coral); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer;
+}
+.pl-state {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
+  margin: var(--space-6) var(--space-4); padding: var(--space-6) var(--space-4);
+  border-radius: var(--r-md); background: var(--ink-06); color: var(--muted);
+  font-size: 14px; line-height: 1.45; text-align: center;
+}
+.pl-state .pl-link { margin-top: var(--space-2); }
+.pl-state--private { color: var(--muted); }
+.pl-state-t { font-weight: 800; font-size: 16px; color: var(--text); }
+.pl-state-s { font-size: 13px; }
