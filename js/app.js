@@ -2080,7 +2080,7 @@ function renderSocialItem(item, variant) {
         </div>`
       : `<div class="sf-hero-media" onclick="handleFeedPhotoTap(event,'${postId}','${postType}')">
           <img class="sf-hero-img" src="${esc(photoUrl)}" alt="${esc(venueName)}" loading="lazy" decoding="async"
-            onerror="this.closest('.sf-hero').style.background='linear-gradient(135deg,#2A1F14,#1A1208)';this.remove()">
+            onerror="this.closest('.sf-hero').style.background='linear-gradient(155deg,#26305A,#161E3A 48%,#0B1122)';this.remove()">
           <div class="sf-hero-grad"></div>
           ${infoOverlay}
         </div>`;
@@ -4024,7 +4024,7 @@ function _npRenderResults() {
       <div class="np-stop" onclick="npOpenStop('${v.id}')">
         <div class="np-stop-num">${i + 1}</div>
         <div class="np-stop-card">
-          ${photo ? `<img class="np-stop-photo" src="${esc(optImg(photo, 240))}" data-raw="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="${IMG_FALLBACK}this.outerHTML='<div class=\\'np-stop-photo np-stop-photo--none\\'>🍸</div>'">` : `<div class="np-stop-photo np-stop-photo--none">🍸</div>`}
+          ${photo ? `<img class="np-stop-photo" src="${esc(optImg(photo, 240))}" data-raw="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="${IMG_FALLBACK}this.outerHTML='<div class=\\'np-stop-photo ph-art${_phCls(v)}\\"></div>'">` : `<div class="np-stop-photo ph-art${_phCls(v)}"></div>`}
           <div class="np-stop-body">
             <div class="np-stop-name">${esc(v.name)}</div>
             <div class="np-stop-meta">${_npMatchTag(v)}${v.neighborhood ? ` · ${esc(v.neighborhood)}` : ''}</div>
@@ -5155,8 +5155,8 @@ function _emptyGoingLine(venueId) {
 
   return `<div class="card-hero" data-id="${v.id}" data-vid="${v.id}" role="article" aria-label="${esc(v.name)}"
     onclick="openModal('${v.id}','venue')" style="${delay === false ? 'animation:none' : `animation-delay:${delay}ms`}">
-    <img class="card-hero-img" src="${esc(optImg(photoUrl, 960))}" data-raw="${esc(photoUrl)}" alt="${esc(v.name)}" loading="${idx === 0 ? 'eager' : 'lazy'}" decoding="async"${idx === 0 ? ' fetchpriority="high"' : ''}
-      onerror="${IMG_FALLBACK}this.remove()">
+    ${photoUrl ? `<img class="card-hero-img" src="${esc(optImg(photoUrl, 960))}" data-raw="${esc(photoUrl)}" alt="${esc(v.name)}" loading="${idx === 0 ? 'eager' : 'lazy'}" decoding="async"${idx === 0 ? ' fetchpriority="high"' : ''}
+      onerror="${IMG_FALLBACK}this.outerHTML='<div class=\\'ph-art${_phCls(v)} ph-art--fill\\'></div>'">` : venuePhHTML(v, 'ph-art--fill')}
 
     <button class="card-hero-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}" aria-label="Save ${esc(v.name)}" aria-pressed="${faved}"
       onclick="event.stopPropagation();doFavorite('${v.id}','venue',this)">${faved ? '★' : '☆'}</button>
@@ -5199,8 +5199,8 @@ function compactCardHTML(v, delay) {
 
   return `<div class="card-compact" data-id="${v.id}" data-vid="${v.id}" role="article" aria-label="${esc(v.name)}"
     onclick="openModal('${v.id}','venue')" style="${delay === false ? 'animation:none' : `animation-delay:${delay}ms`}">
-    <img class="card-compact-img" src="${esc(optImg(photoUrl, 640))}" data-raw="${esc(photoUrl)}" alt="${esc(v.name)}" loading="lazy" decoding="async"
-      onerror="${IMG_FALLBACK}this.closest('.card-compact').style.background='linear-gradient(135deg,#2A1F14,#1A1208)';this.remove()">
+    ${photoUrl ? `<img class="card-compact-img" src="${esc(optImg(photoUrl, 640))}" data-raw="${esc(photoUrl)}" alt="${esc(v.name)}" loading="lazy" decoding="async"
+      onerror="${IMG_FALLBACK}this.outerHTML='<div class=\\'ph-art${_phCls(v)} ph-art--fill\\'></div>'">` : venuePhHTML(v, 'ph-art--fill')}
     <div class="card-compact-overlay"></div>
     <button class="card-compact-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}" aria-label="Save ${esc(v.name)}" aria-pressed="${faved}"
       onclick="event.stopPropagation();doFavorite('${v.id}','venue',this)">${faved ? '★' : '☆'}</button>
@@ -5228,6 +5228,22 @@ function _spotdStarsHTML(cached) {
   const avg = avgFromList(cached);
   return `<div class="card-std-stars">${Array.from({length:5},(_,i) => `<span class="${i < Math.round(avg) ? 's-lit' : 's-unlit'}">★</span>`).join('')}<span class="s-count">(${cached.length})</span></div>`;
 }
+// ── No-photo placeholder (2026-12-09) ─────────────────────────────
+// Venues with no cover photo (or a photo URL that errors) render .ph-art:
+// a designed deep-navy night panel with string-lights dots and the brand
+// pin — pure CSS, no image weight, no emoji (replaces the cream panel +
+// beer-mug fallback). _phCls alternates the glow/dot variant
+// deterministically per venue so a run of photo-less cards in a feed
+// doesn't read as identical clones.
+function _phCls(v) {
+  const s = String((v && v.id) || '');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h % 2 ? ' ph-art--alt' : '';
+}
+function venuePhHTML(v, cls = '') {
+  return `<div class="ph-art${_phCls(v)}${cls ? ' ' + cls : ''}" aria-hidden="true"></div>`;
+}
 function standardCardHTML(v, delay, first = false) {
   const hasPhoto = !!(v.photo_url || (v.photo_urls && v.photo_urls.length));
   const photoUrl = v.photo_url || (v.photo_urls && v.photo_urls[0]) || '';
@@ -5239,8 +5255,8 @@ function standardCardHTML(v, delay, first = false) {
 
   const photoEl = hasPhoto
     ? `<img class="card-std-img" src="${esc(optImg(photoUrl, 320))}" data-raw="${esc(photoUrl)}" alt="${esc(v.name)}" loading="${first ? 'eager' : 'lazy'}" decoding="async"${first ? ' fetchpriority="high"' : ''}
-        onerror="${IMG_FALLBACK}this.outerHTML='<div class=\\'card-std-nophoto\\'>🍺</div>'">`
-    : `<div class="card-std-nophoto">🍺</div>`;
+        onerror="${IMG_FALLBACK}this.outerHTML='<div class=\\'ph-art${_phCls(v)} card-std-nophoto\\'></div>'">`
+    : venuePhHTML(v, 'card-std-nophoto');
 
   const yelpEl = v.yelp_rating ? `<div class="card-std-stars"><span class="s-lit">★</span> ${v.yelp_rating}${v.yelp_review_count ? `<span class="s-count">(${v.yelp_review_count})</span>` : ''}</div>` : '';
   const starsEl = yelpEl || _spotdStarsHTML(cached);
@@ -5532,19 +5548,19 @@ function renderModal(v, type, reviews) {
         ? `<div class="modal-hero-track" onscroll="_syncModalDots(this)">
             ${photos.map((p, i) => `<div class="modal-hero-slide" onclick="openPhotoLightbox('${_jsq(p)}','${_jsq(v.name)}')"><img src="${esc(optImg(p, 1080))}" data-raw="${esc(p)}" alt="${esc(v.name)}" ${i === 0 ? 'loading="eager" fetchpriority="high" decoding="sync"' : 'loading="lazy" decoding="async"'} onload="_heroImgLoaded(this,${i === 0})" onerror="${IMG_FALLBACK}this.style.display='none';var w=this.closest('.modal-hero-wrap');if(w)w.classList.add('img-ready')"></div>`).join('')}
           </div>`
-        : `<img src="${esc(optImg(photo, 1080))}" data-raw="${esc(photo)}" alt="${esc(v.name)}" loading="eager" fetchpriority="high" decoding="sync" onload="_heroImgLoaded(this,true)" onerror="${IMG_FALLBACK}var w=this.closest('.modal-hero-wrap');if(w){w.style.background='linear-gradient(135deg,#2A1F14,#1A1208)';w.classList.add('img-ready')}this.remove()">`}
+        : `<img src="${esc(optImg(photo, 1080))}" data-raw="${esc(photo)}" alt="${esc(v.name)}" loading="eager" fetchpriority="high" decoding="sync" onload="_heroImgLoaded(this,true)" onerror="${IMG_FALLBACK}var w=this.closest('.modal-hero-wrap');if(w){w.classList.add('img-ready')}this.remove()">`}
       <div class="modal-hero-grad"></div>
       ${!isVenue ? `<div class="modal-hero-tag">${esc(v.event_type || 'Event')}</div>` : ''}
       <div class="modal-hero-name">${esc(v.name)}${v.owner_verified ? ' ✓' : ''}</div>
       <button class="modal-hero-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}" onclick="event.stopPropagation();doFavorite('${v.id}','${type}',this)">${faved ? '★' : '☆'}</button>
       ${photos.length > 1 ? `<div class="modal-hero-dots">${photos.map((_, i) => `<span class="modal-hero-dot${i === 0 ? ' on' : ''}"></span>`).join('')}</div>` : ''}
     </div>` : `
-    <div style="padding:26px 18px 0;display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
-      <div>
-        ${!isVenue ? `<div class="s-tag ev">${esc(v.event_type || 'Event')}</div>` : ''}
-        <div class="s-name">${esc(v.name)}${v.owner_verified ? ' <span class="verified-badge verified-badge--modal">✓ Verified</span>' : ''}</div>
-      </div>
-      <button class="heart-btn heart-btn--lg${faved ? ' faved' : ''}" data-fav-for="${v.id}" onclick="doFavorite('${v.id}','${type}',this)" style="margin-top:4px;flex-shrink:0">${faved ? '★' : '☆'}</button>
+    <div class="modal-hero-wrap modal-hero-wrap--nophoto img-ready">
+      <div class="modal-hero-empty">${icn('pin', 44)}${v.neighborhood ? `<div class="modal-hero-hood">${esc(v.neighborhood)}</div>` : ''}</div>
+      <div class="modal-hero-grad"></div>
+      ${!isVenue ? `<div class="modal-hero-tag">${esc(v.event_type || 'Event')}</div>` : ''}
+      <div class="modal-hero-name">${esc(v.name)}${v.owner_verified ? ' ✓' : ''}</div>
+      <button class="modal-hero-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}" onclick="event.stopPropagation();doFavorite('${v.id}','${type}',this)">${faved ? '★' : '☆'}</button>
     </div>`}
 
     ${isVenue ? _vsNowBlockHTML(v, isMeIn, checkInCount) : ''}

@@ -1639,3 +1639,41 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 @media (max-width: 1199px) and (prefers-reduced-motion: reduce) {
   #mapView .map-sheet .ms-panel.ms-panel--anim { transition: none; }
 }
+
+/* ══════════════════════════════════════════════
+   NO-PHOTO PLACEHOLDER — .ph-art (2026-12-09)
+   The designed panel for venues with no cover photo (or a photo URL that
+   errors): deep-navy night gradient, faint string-lights dots, a warm
+   coral→amber glow and the white brand pin centred. Pure CSS/SVG — zero
+   image weight, no emoji, no stock. Replaces the cream panel + 🍺 fallback.
+   .ph-art--alt flips the glow/dot pattern (JS picks per venue id) so a run
+   of photo-less cards doesn't read as identical clones. .ph-art--fill
+   stretches the panel over a card media area (hero / compact cards).
+   The venue sheet hero paints the same stack on .modal-hero-wrap.
+   ══════════════════════════════════════════════ */
+.ph-art {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 85% 115%, rgba(232,148,58,.38) 0%, rgba(232,148,58,0) 55%),
+    radial-gradient(rgba(255,214,170,.5) 1.2px, transparent 1.6px),
+    radial-gradient(rgba(255,255,255,.34) 1px, transparent 1.4px),
+    linear-gradient(155deg, #26305A 0%, #161E3A 48%, #0B1122 100%);
+  background-size: auto, 46px 34px, 34px 46px, auto;
+  background-position: 0 0, 6px 8px, 18px 20px, 0 0;
+}
+.ph-art::before {
+  content: ''; position: absolute; inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23FFFFFF' d='M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 1 1 18 0z'/%3E%3Ccircle fill='%23161E3A' cx='12' cy='10' r='3.2'/%3E%3C/svg%3E") center / auto 46% no-repeat;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,.35));
+}
+.ph-art--alt {
+  background:
+    radial-gradient(120% 90% at 12% -15%, rgba(255,107,74,.32) 0%, rgba(255,107,74,0) 55%),
+    radial-gradient(rgba(255,214,170,.5) 1.2px, transparent 1.6px),
+    radial-gradient(rgba(255,255,255,.34) 1px, transparent 1.4px),
+    linear-gradient(205deg, #26305A 0%, #161E3A 48%, #0B1122 100%);
+  background-size: auto, 34px 46px, 46px 34px, auto;
+  background-position: 0 0, 16px 4px, 4px 18px, 0 0;
+}
+.ph-art--fill { position: absolute; inset: 0; }
