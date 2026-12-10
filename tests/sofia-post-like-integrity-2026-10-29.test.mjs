@@ -105,16 +105,22 @@ check('toggleLike reads error on lookup, delete and insert',
 // ---- doToggleLike: failure bail, generic toast, in-flight guard, sync ----
 const dtSrc = extract(appSrc, 'doToggleLike');
 check('doToggleLike found in js/app.js', !!dtSrc);
+// Item 7 (2026-12-10): doToggleLike is optimistic. The per-post in-flight
+// guard now lets a single write loop reconcile to the latest intent instead
+// of dropping the tap; the button sync lives in _likeTargets/_setLikeUI.
+const syncSrc = (appSrc.match(/function _likeTargets[\s\S]*?\n\}\n/) || [''])[0];
 check('doToggleLike has a per-post in-flight guard',
-  /_likeInFlight\.has\(likeKey\)/.test(dtSrc) && /_likeInFlight\.delete\(likeKey\)/.test(dtSrc));
+  /_likeInFlight\.has\(key\)/.test(dtSrc) && /_likeInFlight\.delete\(key\)/.test(dtSrc));
+check('a failed write rolls the optimistic like back to the last confirmed state',
+  /if \(!result \|\| result\.error\) \{ _setLikeUI\(postId, server, null\);/.test(dtSrc));
 check('doToggleLike bails on a rejected (error) or thrown (null) result',
   /!result \|\| result\.error/.test(dtSrc));
 check('doToggleLike toasts a generic failure and does not surface the raw error',
   /Could not like/.test(dtSrc) && !/showToast\(result\.error\)/.test(dtSrc));
-check('doToggleLike syncs immersive-viewer like buttons from the confirmed result',
-  /data-post-like-for/.test(dtSrc));
-check('doToggleLike syncs feed like buttons from the confirmed result',
-  /\[id="like-/.test(dtSrc));
+check('like UI sync covers immersive-viewer like buttons',
+  /data-post-like-for/.test(syncSrc));
+check('like UI sync covers feed like buttons',
+  /\[id="like-/.test(syncSrc));
 
 // ---- Immersive template: no inline flip, button is in the sync set ----
 const likeLine = appSrc.split('\n').find(l => l.includes('doToggleLike') && l.includes('imv-rail-btn')) || '';
