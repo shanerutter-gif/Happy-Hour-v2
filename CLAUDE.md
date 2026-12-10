@@ -675,6 +675,22 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-10 · **Item 6: the post-check-in sheet appears instantly, and its layout no longer cramps (Shane, Bub's at the Ballpark screenshot).**
+  - **Cause of the slow sheet:** `doGoingTonight` awaited the `addCheckIn` write and, on a reported miss, a second round trip (`_checkInRowExists`), THEN a fixed `setTimeout(…, 600)` before `maybeOpenPhotoCheckin`. So the sheet arrived one or two network round trips plus 600ms after the tap.
+  - **Now optimistic:** the add path applies the optimistic state and calls `maybeOpenPhotoCheckin` synchronously in the tap (sheet open ~16–19ms after the tap, measured), showing "Checked in · just now". The write runs in `_ckWrite(venueId, btn, today)` in the background:
+    - confirmed → streak/first-check-in side effects, `_ckSetState('saved')`;
+    - verified miss → `_rollbackCheckIn` + `_ckSetState('failed')`. The status line becomes "Couldn't save your check-in · Try again" (`_ckRetry` re-applies the optimistic state, respects the daily limit, writes again), the title reads "Not checked in yet", and Done is disabled.
+  - `submitCheckin` awaits `window._ckWritePromise` for that venue, so nothing ever posts against an unsaved check-in. The sheet carries `data-venue` + `data-ck-state` (`saving`/`saved`/`failed`).
+  - The old "Checked in!" toast is dropped: the instant sheet says it.
+  - **Rule: never await a network write before presenting UI the user just asked for. Present optimistically, confirm in the background, roll back into an inline error.**
+  - **Layout** ("POST-CHECK-IN SHEET LAYOUT" block at the end of `15-overhaul.css`):
+    - The caption opens at 3 lines (`rows="3"`, min-height 3 lines) and `_ckAutoGrow` runs on open, so the "What's the vibe at …?" prompt never clips.
+    - "Add a photo" moved OUT of the composer card into its own solid glass row (`.ck-photo`, no dashed border).
+    - Sections spaced on tokens (`--space-4/5/6`).
+    - The status line wraps instead of ellipsising "just now".
+  - Every element and function kept (photo pick/preview/change/remove, friend tagging, Skip for now, Done/Post, ✕). No new motion: the existing slide tokens.
+  - Guard: `tests/checkin-sheet-instant.test.mjs` (18). Cache → `?v=20261210h`.
+
 - 2026-12-10 · **Item 5: the "layered" button look is gone app-wide (Shane: "looks terrible and it's all over the app").** Shared fixes only, no per-screen patches.
   - **Cause 1, the gradient seam:** backgrounds are sized to the padding box by default, so on every pill with `border-color: transparent` the `--grad-primary` tile repeated under the 1px border and drew an offset second pill (selected chips, the SDSU chip, map chips, follow/primary buttons). Fix: one base rule, `:where(*, *::before, *::after) { background-origin: border-box !important; }` (`!important` because `background:` shorthands reset the origin). **Rule: never rely on padding-box sizing for a gradient behind a transparent border.**
   - **Cause 2, the neumorphic "clay" shadows:** the `--clay-*` tokens (dark offset +5px/+5px, a white ghost at −4px/−4px, a 2px white inset line) read as a stacked pill everywhere they're used (~130 places). The same token names now hold soft, centred, diffuse elevation, light and dark. The few hand-rolled copies were swapped for the tokens: `.sheet` (white side-ghost + inset line), `.toast`, and the `.sf-hero/.sf-editorial/.ref-tile/.pf-lb-section` stack in `11-design-system.css`.
