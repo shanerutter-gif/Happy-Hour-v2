@@ -969,6 +969,25 @@ async function fetchDbBlogPosts() {
     return data || [];
   } catch (e) { return []; }
 }
+// Campus Guide: weekly schedule columns (trivia / live music / karaoke / bingo)
+// for the venues inside a campus's bounding box only — the main venue load
+// stays lean. Every column named here exists on `venues`. null = failed read.
+async function fetchCampusVenueSchedules(citySlug, box) {
+  try {
+    const { data, error } = await db.from('venues')
+      .select([
+        'id', 'lat', 'lng',
+        'trivia_days', 'trivia_time', 'live_music_days', 'live_music_time',
+        'karaoke_days', 'karaoke_time', 'bingo_days', 'bingo_time',
+      ].join(', '))
+      .eq('city_slug', citySlug)
+      .eq('active', true)
+      .gte('lat', box.minLat).lte('lat', box.maxLat)
+      .gte('lng', box.minLng).lte('lng', box.maxLng);
+    if (error) { console.warn('fetchCampusVenueSchedules error', error); return null; }
+    return data || [];
+  } catch (e) { return null; }
+}
 async function fetchEvents(citySlug) {
   // Same rule as fetchVenues — `deals`/`photo_url`/`photo_urls` do NOT exist on
   // the `events` table, so selecting them 400s the query and drops all events.

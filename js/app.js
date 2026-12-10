@@ -4798,6 +4798,219 @@ function _feedArmObserver() {
 // app has few users and near-zero organic check-ins, so the people row only
 // appears when a real count is > 0 — never a placeholder or invented number.
 // ══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════
+// CAMPUS GUIDE (Item 4, 2026-12-10) — "Near SDSU"
+// Bars and events around a campus, from existing data only: venues inside
+// the campus radius (state.venues for cards + the venue sheet), their weekly
+// schedule columns (trivia / live music / karaoke / bingo, read on open via
+// fetchCampusVenueSchedules), and any `events` rows in range. Adding a
+// campus = one CAMPUSES entry (city must be the city it sits in).
+// No new animation: the screen is a .sub-page on its existing slide.
+// ══════════════════════════════════════════════════════════
+const CAMPUSES = [
+  { slug: 'sdsu', name: 'SDSU', full: 'San Diego State', city: 'san-diego', lat: 32.7757, lng: -117.0719, radius: 3 },
+];
+const CG_SCHED = [
+  { key: 'trivia',     label: 'Trivia',     icon: 'brain' },
+  { key: 'live_music', label: 'Live music', icon: 'music' },
+  { key: 'karaoke',    label: 'Karaoke',    icon: 'mic' },
+  { key: 'bingo',      label: 'Bingo',      icon: 'dice' },
+];
+const CG_EVENT_ICON = { trivia: 'brain', 'live music': 'music', karaoke: 'mic', bingo: 'dice', comedy: 'masks', 'game night': 'target' };
+let _cg = { campus: null, sched: {} };
+
+function campusBySlug(slug) { return CAMPUSES.find(c => c.slug === slug) || null; }
+function campusForCity(citySlug) { return CAMPUSES.find(c => c.city === citySlug) || null; }
+function _cgBox(c) {
+  const dLat = c.radius / 69, dLng = c.radius / (69 * Math.cos(c.lat * Math.PI / 180));
+  return { minLat: c.lat - dLat, maxLat: c.lat + dLat, minLng: c.lng - dLng, maxLng: c.lng + dLng };
+}
+// Venues inside the campus radius, nearest first: [{ v, mi }].
+function campusVenues(c) {
+  return (state.venues || []).filter(v => v.lat != null && v.lng != null)
+    .map(v => ({ v, mi: haversine(c.lat, c.lng, v.lat, v.lng) }))
+    .filter(x => x.mi <= c.radius).sort((a, b) => a.mi - b.mi);
+}
+// "Bars": serves alcohol, judged from the venue's own data (name, cuisine,
+// deal lines). Coffee/dessert spots with no drink signal are left out.
+const CG_BAR_RE = /\b(bar|pub|brew\w*|tavern|ale ?house|alehouse|saloon|lounge|club|tap ?room|taproom|cantina|winery|wine|beer|cocktails?|drafts?|wells?|ipas?|lagers?|margaritas?|mai tais?|sangria|mimosas?|spirits|happy hour)\b/i;
+function campusServesAlcohol(v) {
+  const text = [v.name, v.cuisine, ...(v.deals || [])].filter(Boolean).join(' · ');
+  return CG_BAR_RE.test(text) || !!v.has_happy_hour;
+}
+// Start time "7:00 PM" / "7pm - 9pm" / "6:30 PM - 9:00 PM" → { start, end, label }.
+function _cgParseTime(t) {
+  const s = String(t || '');
+  const w = parseHHWindow(s);
+  if (w) return { start: w.start, end: w.end, label: _fmtHHClock(w.start) };
+  const m = s.match(/(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m/i);
+  if (!m) return { start: null, end: null, label: '' };
+  let h = +m[1] % 12; if (m[3].toLowerCase() === 'p') h += 12;
+  const start = h * 60 + (+m[2] || 0);
+  return { start, end: null, label: _fmtHHClock(start) };
+}
+// Every scheduled night near campus: venue schedule columns + events rows.
+// → [{ day (0–6), start, end, label, kind, icon, venue, mi, eventId }]
+function campusScheduleItems(c) {
+  const out = [];
+  const near = campusVenues(c);
+  const byId = {};
+  near.forEach(x => { byId[String(x.v.id)] = x; });
+  near.forEach(({ v, mi }) => {
+    const s = _cg.sched[String(v.id)] || {};
+    CG_SCHED.forEach(k => {
+      const days = s[k.key + '_days'];
+      if (!Array.isArray(days) || !days.length) return;
+      const t = _cgParseTime(s[k.key + '_time']);
+      new Set(days.map(_hhDayName).filter(d => d >= 0)).forEach(day => out.push({ day, ...t, kind: k.label, icon: k.icon, venue: v, mi }));
+    });
+  });
+  (state.events || []).forEach(e => {
+    const linked = e.venue_id != null ? byId[String(e.venue_id)] : null;
+    const mi = linked ? linked.mi : (e.lat != null ? haversine(c.lat, c.lng, e.lat, e.lng) : Infinity);
+    if (!(mi <= c.radius)) return;
+    const t = _cgParseTime(e.hours);
+    const kind = e.event_type || e.name || 'Event';
+    new Set((e.days || []).map(_hhDayName).filter(d => d >= 0)).forEach(day => out.push({
+      day, ...t, kind, icon: CG_EVENT_ICON[String(kind).toLowerCase()] || 'party',
+      venue: linked ? linked.v : null, mi, eventId: linked ? null : e.id, eventName: e.venue_name || e.name || '',
+    }));
+  });
+  return out.sort((a, b) => (a.start ?? 9999) - (b.start ?? 9999) || a.mi - b.mi);
+}
+function _cgItemHTML(it) {
+  const where = it.venue ? it.venue.name : it.eventName;
+  const open = it.venue ? `openModal('${esc(String(it.venue.id))}','venue')` : `openModal('${esc(String(it.eventId))}','event')`;
+  const meta = [it.label, where, fmtDistance(it.mi)].filter(Boolean).map(esc).join(' · ');
+  return `<button type="button" class="cg-ev" onclick="${open}">`
+    + `<span class="cg-ev-ic" aria-hidden="true">${icn(it.icon, 18)}</span>`
+    + `<span class="cg-ev-txt"><span class="cg-ev-kind">${esc(it.kind)}</span><span class="cg-ev-meta">${meta}</span></span>`
+    + `<span class="cg-ev-chev" aria-hidden="true">${icn('chevron', 16)}</span></button>`;
+}
+function _cgCardsHTML(list) {
+  return `<div class="cg-cards">` + list.map(({ v, mi }) =>
+    `<div class="cg-card"><div class="cg-dist">${esc(fmtDistance(mi))} from campus</div>${standardCardHTML(v, false)}</div>`).join('') + `</div>`;
+}
+function _cgDayLabel(offset, tz) {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(Date.now() + offset * 864e5));
+  } catch (e) { return DAYS[(hhNow().day + offset) % 7]; }
+}
+
+// Entry card on the Tonight home (only where a campus has spots in range).
+function campusEntryHTML() {
+  const c = state.city && campusForCity(state.city.slug);
+  if (!c) return '';
+  const near = campusVenues(c);
+  if (!near.length) return '';
+  const live = near.filter(x => hhActive(x.v)).length;
+  const sub = `${near.length} spot${near.length === 1 ? '' : 's'} within ${c.radius} mi` + (live ? ` · ${live} happy hour${live === 1 ? '' : 's'} on now` : '');
+  return `<button type="button" class="cg-entry" onclick="openCampusGuide('${c.slug}','home_card')">`
+    + `<span class="cg-entry-ic" aria-hidden="true">${icn('pin', 20)}</span>`
+    + `<span class="cg-entry-txt"><span class="cg-entry-title">Near ${esc(c.name)}: bars &amp; events tonight</span><span class="cg-entry-sub">${esc(sub)}</span></span>`
+    + `<span class="cg-entry-chev" aria-hidden="true">${icn('chevron', 18)}</span></button>`;
+}
+
+function openCampusGuide(slug, via) {
+  const c = campusBySlug(slug) || CAMPUSES[0];
+  _cg.campus = c;
+  track('campus_guide_open', { campus: c.slug, via: via || 'other' });
+  let page = document.getElementById('campusPage');
+  if (!page) {
+    page = document.createElement('div');
+    page.id = 'campusPage';
+    page.className = 'sub-page cg-page';
+    page.style.display = 'none';
+    page.addEventListener('click', e => {
+      if (e.target.closest('button, a')) return;
+      const card = e.target.closest('.card-std');
+      if (card && card.dataset.id) openModal(card.dataset.id, 'venue');
+    });
+    document.body.appendChild(page);
+  }
+  renderCampusGuide();
+  openSubPage('campusPage');
+  page.scrollTop = 0;
+  // Schedules: one bounded read per open; the screen re-renders when it lands.
+  _cg.loading = true; _cg.failed = false;
+  fetchCampusVenueSchedules(c.city, _cgBox(c)).then(rows => {
+    _cg.loading = false;
+    if (rows === null) { _cg.failed = true; } else { _cg.sched = {}; rows.forEach(r => { _cg.sched[String(r.id)] = r; }); }
+    if (_cg.campus === c) renderCampusGuide();
+  });
+}
+function closeCampusGuide() { closeSubPage('campusPage'); }
+
+function renderCampusGuide() {
+  const page = document.getElementById('campusPage');
+  const c = _cg.campus;
+  if (!page || !c) return;
+  const inCity = state.city && state.city.slug === c.city;
+  const near = inCity ? campusVenues(c) : [];
+  const { day, min } = hhNow();
+  const tz = (CITY_TZ && CITY_TZ[c.city]) || 'America/Los_Angeles';
+
+  let h = `<div class="sub-page-header"><button class="sub-page-back" onclick="closeCampusGuide()" aria-label="Back">${icn('back', 20)}</button>`
+    + `<span class="sub-page-title">Near ${esc(c.name)}</span></div>`
+    + `<div class="cg-body">`
+    + `<div class="cg-campuses" role="tablist" aria-label="Campus">`
+    + CAMPUSES.map(x => `<button type="button" role="tab" class="cg-campus${x.slug === c.slug ? ' active' : ''}" aria-selected="${x.slug === c.slug}" onclick="openCampusGuide('${x.slug}','switcher')">${esc(x.name)}</button>`).join('')
+    + `<span class="cg-campuses-note">More campuses coming</span></div>`
+    + `<p class="cg-intro">${esc(c.full)} · within ${c.radius} miles of campus${near.length ? ` · ${near.length} spot${near.length === 1 ? '' : 's'}` : ''}</p>`;
+
+  if (!inCity) {
+    const cc = CITIES.find(x => x.slug === c.city) || { name: c.city, state: '' };
+    h += `<div class="cg-empty">The ${esc(c.name)} guide covers ${esc(c.full)} in ${esc(cc.name)}.`
+      + ` <button type="button" class="cg-link" onclick="closeCampusGuide();selectCity('${c.city}','${esc(cc.name)}','${esc(cc.state_code || '')}')">Switch to ${esc(cc.name)}</button></div></div>`;
+    page.innerHTML = h; return;
+  }
+
+  // 1 — Tonight near campus: scheduled nights today (not over), then happy
+  //     hours on now, ending soonest first.
+  const items = campusScheduleItems(c);
+  const tonight = items.filter(it => it.day === day && !(it.end != null && it.end <= 1440 ? min >= it.end : it.start != null && min >= it.start + 180));
+  const live = near.map(x => ({ ...x, a: hhActive(x.v) })).filter(x => x.a).sort((a, b) => a.a.remaining - b.a.remaining);
+  h += `<section class="cg-sec" aria-labelledby="cgT1"><h2 class="cg-h" id="cgT1">Tonight near ${esc(c.name)}</h2>`;
+  if (tonight.length) h += `<div class="cg-evs">${tonight.map(_cgItemHTML).join('')}</div>`;
+  else if (_cg.loading) h += `<div class="cg-note">Checking tonight's trivia, music and karaoke…</div>`;
+  if (live.length) h += `<div class="cg-subh"><span class="hh-live-dot"></span>Happy hour on now</div>` + _cgCardsHTML(live);
+  if (!tonight.length && !live.length && !_cg.loading) {
+    const next = near.map(x => hhNextStartToday(x.v)).filter(x => x !== null).sort((a, b) => a - b)[0];
+    h += `<div class="cg-empty">Nothing on near campus right now.${next != null ? ` The first happy hour starts at ${_fmtHHClock(next)}.` : ''} See this week's nights below.</div>`;
+  }
+  h += `</section>`;
+
+  // 2 — Bars near campus, nearest first.
+  const bars = near.filter(x => campusServesAlcohol(x.v));
+  h += `<section class="cg-sec" aria-labelledby="cgT2"><h2 class="cg-h" id="cgT2">Bars near ${esc(c.name)} <span class="cg-count">${bars.length}</span></h2>`;
+  h += bars.length ? _cgCardsHTML(bars) : `<div class="cg-empty">No bars listed near campus yet.</div>`;
+  if (bars.length < 12) {
+    h += `<div class="cg-grow"><div class="cg-grow-t">More spots around campus are on the way.</div>`
+      + `<div class="cg-grow-s">Know a bar near ${esc(c.name)} we're missing?</div>`
+      + `<button type="button" class="cg-link" onclick="openRequestVenue()">Suggest a spot</button></div>`;
+  }
+  h += `</section>`;
+
+  // 3 — This week: the next 7 days, grouped by day.
+  h += `<section class="cg-sec" aria-labelledby="cgT3"><h2 class="cg-h" id="cgT3">This week</h2>`;
+  if (_cg.loading) h += `<div class="cg-note">Loading the week…</div>`;
+  else if (_cg.failed) h += `<div class="cg-empty">This week's schedule couldn't be loaded. <button type="button" class="cg-link" onclick="openCampusGuide('${c.slug}','retry')">Try again</button></div>`;
+  else {
+    let any = false;
+    for (let off = 1; off <= 7; off++) {
+      const d = (day + off) % 7;
+      const list = items.filter(it => it.day === d);
+      if (!list.length) continue;
+      any = true;
+      h += `<div class="cg-day"><div class="cg-day-h">${esc(_cgDayLabel(off, tz))}</div><div class="cg-evs">${list.map(_cgItemHTML).join('')}</div></div>`;
+    }
+    if (!any) h += `<div class="cg-empty">No trivia, music or karaoke nights listed near campus this week yet.</div>`;
+  }
+  h += `</section></div>`;
+  page.innerHTML = h;
+  try { window.spotdImpScan && window.spotdImpScan(); } catch (e) {}
+}
+
 const HOME_ROW_CAP = 3;
 let _homeRows = {};
 function _isTonightHomeView() {
@@ -4865,6 +5078,9 @@ function _tonightHomeHTML(venues, nextDelay) {
   // Starting soon — the next 3 hours, earliest first.
   const soon = venues.map(v => [v, hhNextStartToday(v)]).filter(x => x[1] !== null && x[1] - min <= 180)
     .sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  // Campus Guide entry (only where a campus has spots in range).
+  h += campusEntryHTML();
+
   if (soon.length) h += _homeRowHTML('soon', 'Starting soon', 'next 3 hours', soon, nextDelay);
 
   // Tonight's events — events rows linked to a venue that run today.
