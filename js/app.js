@@ -509,6 +509,7 @@ function renderBottomNav(user) {
         <span id="bnProfileLabel">Profile</span>
       </button>`;
     document.body.appendChild(bar);
+    _initNavLensHold(bar);
   } else {
     const avatar = document.getElementById('bnAvatarCircle');
     if (avatar) {
@@ -543,9 +544,121 @@ function _moveNavPill(btn, animate = true) {
   pill.style.width  = r.width  + 'px';
   pill.style.height = r.height + 'px';
   // The pill is positioned inside the bar's border, so measure from the padding box.
-  pill.style.transform = `translate(${r.left - barRect.left - bar.clientLeft}px, ${r.top - barRect.top - bar.clientTop}px)`;
+  const x = r.left - barRect.left - bar.clientLeft;
+  const fromX = parseFloat(pill.dataset.x);
+  pill.style.transform = `translate(${x}px, ${r.top - barRect.top - bar.clientTop}px)`;
   pill.style.opacity = '1';
+  pill.dataset.x = x;
   if (!animate) { void pill.offsetWidth; pill.style.transition = ''; } // restore after reflow
+  else if (!isNaN(fromX) && Math.abs(x - fromX) > 2) _navLensTravel(bar, pill, fromX, x, r.width);
+}
+
+// ── Liquid Glass lens (Item 3, Tier 1) ─────────────────────────────
+// Port of the liquidglass.onemorethink.dev Tabs behaviour in CSS/JS:
+// the capsule stretches like a lens while it travels, the tabs it crosses
+// bend as it passes (staggered by distance), and it lands with a brief
+// glow (peak ~75ms, gone by ~0.7s). Press-hold opens the lens at the
+// finger; drag along the bar and release to select. Everything is a
+// one-shot CSS animation (transform/opacity) — nothing runs at rest.
+const LG_TRAVEL_MS = 320;   // = --motion-slow, the capsule glide
+const LG_GLOW_MS   = 700;   // landing glow lifetime
+const LG_HOLD_MS   = 180;   // press-hold threshold
+function _lgReduced() {
+  return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function _lgRestart(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+function _navLensTravel(bar, pill, fromX, toX, w) {
+  if (_lgReduced()) return;
+  try {
+    clearTimeout(pill._lgT1); clearTimeout(pill._lgT2);
+    pill.classList.remove('bn-pill--land');
+    _lgRestart(pill, 'bn-pill--travel');
+    const dir = toX > fromX ? 1 : -1;
+    pill.style.setProperty('--lg-dir', dir);
+    const a = fromX + w / 2, b = toX + w / 2, span = Math.abs(b - a);
+    const barLeft = bar.getBoundingClientRect().left + bar.clientLeft;
+    bar.querySelectorAll('.bottom-nav-btn, .bottom-nav-post').forEach(t => {
+      const tr = t.getBoundingClientRect();
+      const c = tr.left - barLeft + tr.width / 2;
+      const f = (c - a) / (b - a);               // 0 = start tab, 1 = target
+      if (f <= 0.05 || f > 1.05) return;          // only tabs the lens crosses
+      t.style.setProperty('--lg-delay', Math.round(Math.min(f, 1) * LG_TRAVEL_MS * 0.8) + 'ms');
+      t.style.setProperty('--lg-dir', dir);
+      _lgRestart(t, 'bn-bend');
+      clearTimeout(t._lgT); t._lgT = setTimeout(() => t.classList.remove('bn-bend'), LG_TRAVEL_MS + 320);
+    });
+    pill._lgT1 = setTimeout(() => {
+      pill.classList.remove('bn-pill--travel');
+      _lgRestart(pill, 'bn-pill--land');
+      pill._lgT2 = setTimeout(() => pill.classList.remove('bn-pill--land'), LG_GLOW_MS);
+    }, Math.min(LG_TRAVEL_MS, 120 + span * 0.9));
+  } catch (_) {}
+}
+
+// Press-hold → lens opens at the press point; drag to select.
+function _initNavLensHold(bar) {
+  if (!bar || bar._lgHold) return;
+  bar._lgHold = true;
+  let timer = null, holding = false, pid = null, suppressClick = false;
+  const pill = () => document.getElementById('bnPill');
+  const tabAt = x => [...bar.querySelectorAll('.bottom-nav-btn')].find(b => {
+    const r = b.getBoundingClientRect(); return x >= r.left && x <= r.right;
+  });
+  const follow = clientX => {
+    const p = pill(); if (!p) return;
+    const br = bar.getBoundingClientRect();
+    const w = p.offsetWidth;
+    let x = clientX - br.left - bar.clientLeft - w / 2;
+    x = Math.max(0, Math.min(x, bar.clientWidth - w));
+    const y = (p.style.transform.match(/,\s*(-?[\d.]+)px/) || [0, 0])[1];
+    p.style.transform = `translate(${x}px, ${y}px)`;
+    p.dataset.x = x;
+    const t = tabAt(clientX);
+    bar.querySelectorAll('.bottom-nav-btn.bn-lens-over').forEach(b => b !== t && b.classList.remove('bn-lens-over'));
+    if (t) t.classList.add('bn-lens-over');
+  };
+  const end = (commit, clientX) => {
+    clearTimeout(timer); timer = null;
+    if (!holding) return;
+    holding = false;
+    const p = pill();
+    bar.classList.remove('bn-holding');
+    if (p) p.classList.remove('bn-pill--hold');
+    bar.querySelectorAll('.bn-lens-over').forEach(b => b.classList.remove('bn-lens-over'));
+    try { if (pid != null) bar.releasePointerCapture(pid); } catch (_) {}
+    const t = commit ? tabAt(clientX) : null;
+    const active = bar.querySelector('.bottom-nav-btn.active');
+    suppressClick = true; setTimeout(() => { suppressClick = false; }, 400);
+    if (t && t !== active) t.click();            // same path as a tap
+    else _moveNavPill(active);                    // glide back home
+  };
+  bar.addEventListener('pointerdown', e => {
+    if (e.button > 0 || !e.target.closest('.bottom-nav-btn')) return;
+    pid = e.pointerId;
+    const x = e.clientX;
+    timer = setTimeout(() => {
+      const p = pill(); if (!p) return;
+      holding = true;
+      try { bar.setPointerCapture(pid); } catch (_) {}
+      bar.classList.add('bn-holding');
+      p.classList.add('bn-pill--hold');
+      const tab = tabAt(x);
+      if (tab) {
+        const r = tab.getBoundingClientRect();
+        p.style.setProperty('--lg-px', Math.round(((x - r.left) / r.width) * 100) + '%');
+      }
+      follow(x);
+    }, LG_HOLD_MS);
+  }, { passive: true });
+  bar.addEventListener('pointermove', e => { if (holding) follow(e.clientX); }, { passive: true });
+  bar.addEventListener('pointerup', e => end(true, e.clientX));
+  bar.addEventListener('pointercancel', () => end(false, 0));
+  bar.addEventListener('lostpointercapture', () => { if (holding) end(false, 0); });
+  bar.addEventListener('contextmenu', e => { if (holding || timer) e.preventDefault(); });
+  // The tap that ends a hold must not also fire the tab's own click.
+  bar.addEventListener('click', e => {
+    if (suppressClick && e.isTrusted) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
 }
 
 // ── Segmented-control sliding pill (same glide, app-wide) ──────────
