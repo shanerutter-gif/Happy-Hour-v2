@@ -9,9 +9,18 @@
   position: relative; margin: 0;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: linear-gradient(135deg, #2A1F14, #1A1208);
+  /* No-photo / loading backdrop = the .ph-art night panel (2026-12-09):
+     deep navy + string-lights dots under the shimmer and the pin state. */
+  background:
+    radial-gradient(120% 90% at 85% 115%, rgba(232,148,58,.38) 0%, rgba(232,148,58,0) 55%),
+    radial-gradient(rgba(255,214,170,.5) 1.2px, transparent 1.6px),
+    radial-gradient(rgba(255,255,255,.34) 1px, transparent 1.4px),
+    linear-gradient(155deg, #26305A 0%, #161E3A 48%, #0B1122 100%);
+  background-size: auto, 46px 34px, 34px 46px, auto;
+  background-position: 0 0, 6px 8px, 18px 20px, 0 0;
   cursor: pointer;
 }
+.modal-hero-wrap--nophoto { cursor: default; }
 .modal-hero-wrap img {
   width: 100%; height: 100%; object-fit: cover; display: block;
 }
@@ -28,8 +37,8 @@
 .modal-hero-wrap.img-ready::after { display: none; }
 @keyframes modalHeroShimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 /* Broken/missing-photo placeholder (Leo P4, 2026-10-12): sits BEHIND the
-   photo (z-index 0; photo/track/gradient at z-index 1) on the espresso
-   gradient the wrap already paints. A loaded photo covers it completely;
+   photo (z-index 0; photo/track/gradient at z-index 1) on the navy night
+   panel the wrap paints (aligned with .ph-art, 2026-12-09). A loaded photo covers it completely;
    when the img errors and removes/hides itself, the coral pin + neighborhood
    show through instead of the solid near-black void 710 Beach Club rendered. */
 .modal-hero-empty {
