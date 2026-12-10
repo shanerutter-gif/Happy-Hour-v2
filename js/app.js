@@ -4356,9 +4356,14 @@ function applyFilters() {
   else _mapMarkersStale();
   const rc = document.getElementById('resultsCount');
   if (rc) {
+    // Slim header (2026-12-10): ONE quiet meta line. With no filter on it's
+    // "718 venues" (not "718 of 718"); on the Tonight home it also carries the
+    // "● Live now" lead-in that used to be the first row's own label line.
+    const n = state.filtered.length;
     rc.textContent = state.happeningNow
-      ? `${state.filtered.length} happy hour${state.filtered.length === 1 ? '' : 's'} on right now`
-      : `${state.filtered.length} of ${pool.length} venues`;
+      ? `${n} happy hour${n === 1 ? '' : 's'} on right now`
+      : (n === pool.length ? `${n} venue${n === 1 ? '' : 's'}` : `${n} of ${pool.length} venues`);
+    _syncResultsLive();
     // Say what the list is actually sorted by: "Happening now" forces
     // ends-soonest ordering no matter which sort pill is selected. At zero
     // results the suffix is nonsense ("0 happy hours on right now · ending
@@ -4679,6 +4684,7 @@ function openFilters() {
   // ancestor (it would become their containing block): live under <body>.
   if (ov.parentNode !== document.body) document.body.appendChild(ov);
   syncFilterControls();
+  _fsRenderCities();
   _fsUpdateCount();
   const sheet = document.getElementById('filterPanel');
   if (sheet) sheet.scrollTop = 0;
@@ -4688,6 +4694,27 @@ function openFilters() {
   track('filters_opened');
 }
 function closeFilters() { _closeFilterSheet(false); }
+// Slim header (2026-12-10): on phones the city picker is the TOP section of the
+// Filters sheet (the header pill is desktop-only). Same cities, same
+// selectCity() path as the pill's dropdown; the current city is checked.
+function _fsRenderCities() {
+  const el = document.getElementById('fsCityChips');
+  if (!el) return;
+  el.innerHTML = CITIES.filter(c => c.active).map(c => {
+    const on = state.city?.slug === c.slug;
+    return `<button type="button" class="pill fs-city-chip${on ? ' active' : ''}" role="radio" aria-checked="${on}" data-slug="${c.slug}" onclick="fsPickCity(this.dataset.slug)">`
+      + (on ? '<svg class="fs-city-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>' : '')
+      + `${esc(c.name)}</button>`;
+  }).join('');
+}
+function fsPickCity(slug) {
+  const c = CITIES.find(x => x.slug === slug);
+  if (!c) return;
+  if (state.city?.slug === slug) { closeFilters(); return; }
+  track('city_switched', { from: state.city?.slug || null, to: slug, via: 'filters_sheet' });
+  _closeFilterSheet(true);
+  selectCity(c.slug, c.name, c.state_code);
+}
 function _closeFilterSheet(silent) {
   const ov = document.getElementById('filterOverlay');
   state.filtersOpen = false;
@@ -4699,6 +4726,19 @@ function _closeFilterSheet(silent) {
 
 // ── CARDS ──────────────────────────────────────────────
 let _renderCardsRaf = null;
+// "● Live now · " lead-in on the results line — only on the Tonight home and
+// only while its Live now row has venues (that row's own label is then
+// sr-only, so the two former meta lines read as one). Runs after every render,
+// because renderCards is rAF-deferred and decides the live row.
+function _syncResultsLive() {
+  const rc = document.getElementById('resultsCount');
+  if (!rc) return;
+  const on = !state.happeningNow && _isTonightHomeView() && !!(_homeRows.live && _homeRows.live.length);
+  const lead = rc.querySelector('.results-live-lead');
+  rc.classList.toggle('results-count--live', on);
+  if (on && !lead) rc.insertAdjacentHTML('afterbegin', '<span class="results-live-lead"><span class="hh-live-dot" aria-hidden="true"></span>Live now · </span>');
+  else if (!on && lead) lead.remove();
+}
 function renderCards() {
   if (_renderCardsRaf) cancelAnimationFrame(_renderCardsRaf);
   _renderCardsRaf = requestAnimationFrame(_renderCardsNow);
@@ -4771,7 +4811,7 @@ function _homeRowHTML(key, title, sub, list, nextDelay, opts = {}) {
   const shown = list.slice(0, opts.cap || HOME_ROW_CAP);
   const more = list.length - shown.length;
   let h = `<section class="home-row" id="homeRow-${key}" aria-labelledby="homeRowT-${key}">`
-    + `<div class="feed-label home-row-label" id="homeRowT-${key}">${title}${sub ? ` <span class="home-row-sub">· ${sub}</span>` : ''}</div>`;
+    + `<div class="feed-label home-row-label${opts.merged ? ' sr-only' : ''}" id="homeRowT-${key}">${title}${sub ? ` <span class="home-row-sub">· ${sub}</span>` : ''}</div>`;
   if (!shown.length) {
     h += `<div class="home-row-empty">${opts.empty || ''}</div>`;
   } else {
@@ -4814,7 +4854,10 @@ function _tonightHomeHTML(venues, nextDelay) {
   const live = venues.map(v => [v, hhActive(v)]).filter(x => x[1])
     .sort((a, b) => a[1].remaining - b[1].remaining).map(x => x[0]);
   const nextStart = live.length ? null : _nextHHStartToday();
+  // With venues live, this row's label merges into the results line above
+  // ("● Live now · 718 venues · …"); it stays for screen readers (.sr-only).
   h += _homeRowHTML('live', '<span class="hh-live-dot"></span>Live now', live.length ? 'happy hour on, ending soonest first' : '', live, nextDelay, {
+    merged: live.length > 0,
     seeAll: 'toggleHappeningNow()',
     empty: nextStart !== null ? `No happy hours on right now. First deals start at ${_fmtHHClock(nextStart)} today.` : 'No happy hours on right now.',
   });
@@ -4877,6 +4920,7 @@ function _renderCardsNow() {
   const grid = document.getElementById('cardsGrid');
   if (!grid) return;
   _feedRest = null;
+  _homeRows = {};   // reset; the Tonight home re-fills it (drives _syncResultsLive)
   if (_feedObserver) { _feedObserver.disconnect(); _feedObserver = null; }
 
   if (!state.filtered.length) {
@@ -4892,7 +4936,7 @@ function _renderCardsNow() {
         ${(() => { const n = _nextHHStartToday(); return n === null ? '' : `<div class="empty-state-sub">First deals start at ${_fmtHHClock(n)} today.</div>`; })()}
         <button class="request-venue-btn request-venue-btn--empty" onclick="toggleHappeningNow()">Show all spots</button>
       </div>`;
-      return;
+      _syncResultsLive(); return;
     }
     grid.innerHTML = `<div class="empty-state">
       <svg width="96" height="96" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -4906,7 +4950,7 @@ function _renderCardsNow() {
       <div class="empty-state-sub">Try removing a filter or searching something different</div>
       <button class="request-venue-btn request-venue-btn--empty" onclick="openRequestVenue()">+ Request a Venue</button>
     </div>`;
-    return;
+    _syncResultsLive(); return;
   }
 
   const items = state.filtered;
@@ -5024,6 +5068,7 @@ function _guidesRailHTML() {
   grid.innerHTML = html;
   _feedArmObserver();
   try { window.spotdImpScan && window.spotdImpScan(); } catch (e) {}
+  _syncResultsLive();
 
   // Attach delegated click handler once for reliable iOS taps
   if (!grid._cardDelegateAttached) {

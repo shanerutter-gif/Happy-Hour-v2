@@ -1677,3 +1677,49 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
   background-position: 0 0, 16px 4px, 4px 18px, 0 0;
 }
 .ph-art--fill { position: absolute; inset: 0; }
+
+/* ════════════════════════════════════════════════════════════════
+   SLIM DISCOVER HEADER (2026-12-10, Shane-approved): phones get ONE header
+   row — logo left, List|Map + a compact Filters button right (.cb-actions,
+   moved into .city-bar; same ids and handlers). The city pill is
+   desktop-only; on phones the city picker is the top section of the
+   Filters sheet (#fsCitySec). The old controls bar now only carries the
+   active-filter chips + Clear and takes no space when there are none. The
+   two meta lines merge into one quiet sentence-case line
+   ("● Live now · 718 venues · nearest first"). Tokens only; no motion added.
+   ════════════════════════════════════════════════════════════════ */
+.cb-actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+.cb-actions .filter-toggle { flex: 0 0 auto; }
+@media (max-width: 1023px) {
+  .city-bar { flex-wrap: nowrap; padding: var(--space-1) var(--space-4); }
+  .city-bar .city-selector-wrap { display: none; }
+  .cb-actions { margin-left: auto; }
+  .cb-actions .view-seg { padding: 2px; }
+  .cb-actions .vs-btn { padding: 6px 12px; }
+  .cb-actions .filter-toggle { min-height: 44px; padding: 0 var(--space-3); border-radius: var(--r-md); }
+  .controls { top: 58px; }
+  .controls:has(> .chips-row:empty) { display: none; }
+  .controls > .controls-top { padding: var(--space-2) 0 var(--space-2) var(--space-4); }
+}
+/* Desktop keeps its pill; the actions sit between it and the top nav. */
+@media (min-width: 1024px) {
+  .city-bar .city-selector-wrap { flex: 1; }
+  .cb-actions .filter-toggle { min-height: 40px; padding: 8px 14px; }
+  .controls:has(> .chips-row:empty) { display: none; }
+}
+
+/* One quiet meta line: sentence case, no tracking (was uppercase DM Mono-ish). */
+.results-bar { padding: var(--space-2) var(--space-5) var(--space-1); }
+#resultsCount {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 4px;
+  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 500;
+  letter-spacing: 0; text-transform: none; color: var(--muted);
+}
+.results-live-lead { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 700; }
+.results-live-lead .hh-live-dot { margin: 0; }
+/* The first home row's label merged into the line above: drop its top gap. */
+#homeRow-live .home-row-label.sr-only + .home-row-cards { margin-top: 0; }
+
+/* City picker: the top section of the Filters sheet (current city checked). */
+.fsheet .fs-city .fs-city-chip { display: inline-flex; align-items: center; gap: 6px; }
+.fsheet .fs-city .fs-city-check { flex-shrink: 0; }
