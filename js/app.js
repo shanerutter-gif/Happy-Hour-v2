@@ -6774,6 +6774,7 @@ function _pfHeaderHTML(o) {
   const stat = (n, label, attrs, id) =>
     `<button type="button" class="pf2-stat"${attrs ? ' ' + attrs : ' disabled'}><b${id ? ` id="${id}"` : ''}>${n}</b> ${label}</button>`;
   const s = o.stats;
+  const uid = o.userId ? _jsq(String(o.userId)) : '';
   const badges = o.badges || [];
   return `
     <section class="pf2" aria-label="Profile">
@@ -6793,10 +6794,10 @@ function _pfHeaderHTML(o) {
           ? `<p class="pf2-bio">${esc(p.bio)}</p>`
           : (own ? `<button type="button" class="pf2-bio pf2-bio--empty" onclick="openProfileSettings()">+ Add a bio</button>` : '')}
         <div class="pf2-stats">
-          ${stat(s.checkins, s.checkins === 1 ? 'check-in' : 'check-ins', own ? 'onclick="openActivityFeed()"' : '')}
+          ${stat(s.checkins, s.checkins === 1 ? 'check-in' : 'check-ins', uid ? `onclick="openProfileList('${uid}','checkins')"` : '')}
           ${stat(s.reviews, s.reviews === 1 ? 'review' : 'reviews', '')}
-          ${stat(s.following, 'following', own ? 'onclick="openFindPeople()"' : '', own ? 'stat-following' : '')}
-          ${stat(s.followers, s.followers === 1 ? 'follower' : 'followers', own ? 'onclick="showFollowersList()"' : '', own ? 'stat-followers' : '')}
+          ${stat(s.following, 'following', uid ? `onclick="openProfileList('${uid}','following')"` : '', own ? 'stat-following' : '')}
+          ${stat(s.followers, s.followers === 1 ? 'follower' : 'followers', uid ? `onclick="openProfileList('${uid}','followers')"` : '', own ? 'stat-followers' : '')}
         </div>
         ${badges.length ? `
         <div class="pf2-badges-wrap">
@@ -6884,7 +6885,7 @@ async function renderProfile(user, seq) {
     </div>
 
     ${_pfHeaderHTML({
-      own: true, profile, displayName, streakId: `pf-streak-${user.id}`,
+      own: true, userId: user.id, profile, displayName, streakId: `pf-streak-${user.id}`,
       stats: { checkins: checkIns.length, reviews: myReviews.length, following: following.length, followers: followers.length },
       badges,
       actionsHTML: `<button type="button" class="pfb pfb--secondary" onclick="openProfileSettings()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Edit profile</button>
@@ -8478,6 +8479,87 @@ async function showFollowersList() {
       </div>
       <div style="color:var(--muted);font-size:18px;">›</div>
     </div>`).join('') || '<div style="text-align:center;padding:32px;color:var(--muted)">No followers yet</div>';
+}
+// ── PROFILE STAT LISTS (Item 8, 2026-12-10) ─────────────────────────────
+// Tapping Followers / Following / Check-ins on ANY profile (yours or someone
+// else's) opens the real list on one sub-page (#profileListPage). Contents
+// come only from the profile_list RPC (fetchProfileList), which decides
+// privacy server-side before reading rows: a private profile the viewer may
+// not see returns { private: true } and this page shows the private state.
+// Privacy model today: profiles.is_public; private = owner-only (there is
+// no follow-request / approved-follower model yet).
+const _PL_TITLES = { followers: 'Followers', following: 'Following', checkins: 'Check-ins' };
+let _plSeq = 0;
+function _plPersonRow(p) {
+  const name = p.display_name || 'Spotd User';
+  const me = currentUser && currentUser.id === p.id;
+  const open = `closeSubPage('profileListPage');${me ? 'openProfile()' : `openPublicProfile('${_jsq(p.id)}')`}`;
+  const btn = me ? '' : (currentUser
+    ? `<button class="people-follow-btn ${p.viewer_follows ? 'following' : ''}" onclick="toggleFollowFromSearch('${_jsq(p.id)}',this)">${p.viewer_follows ? '✓ Following' : '+ Follow'}</button>`
+    : `<button class="people-follow-btn" onclick="openAuth('signin','follow')">+ Follow</button>`);
+  return `<div class="people-row">
+    <div class="people-avatar" onclick="${open}">${initialsAvatar(name, '', p.avatar_emoji, p.avatar_url)}</div>
+    <div class="people-info" onclick="${open}">
+      <div class="people-name">${esc(name)}</div>
+      ${p.username ? `<div class="people-bio">@${esc(p.username)}</div>` : ''}
+    </div>
+    ${btn}
+  </div>`;
+}
+function _plCheckinRow(c) {
+  const v = (state.venues || []).find(x => String(x.id) === String(c.venue_id));
+  const when = c.created_at ? (typeof timeAgo === 'function' ? timeAgo(c.created_at) : fmtDate(c.created_at)) : (c.date ? fmtDate(c.date) : '');
+  const meta = [c.neighborhood, when].filter(Boolean).map(esc).join(' · ');
+  return `<div class="pf-row"${v ? ` onclick="closeSubPage('profileListPage');openModal('${_jsq(String(c.venue_id))}','venue')"` : ''}>
+    ${_pfThumbHTML(c.venue_id, v, _PF_PIN)}
+    <div class="pf-row-body">
+      <div class="pf-row-name">${esc(c.venue_name || (v && v.name) || 'A spot')}</div>
+      <div class="pf-row-meta">${meta}</div>
+    </div>
+  </div>`;
+}
+async function openProfileList(userId, kind) {
+  if (!userId || !_PL_TITLES[kind]) return;
+  const own = !!(currentUser && currentUser.id === userId);
+  track('profile_list_open', { kind, own });
+  let page = document.getElementById('profileListPage');
+  if (!page) {
+    page = document.createElement('div');
+    page.id = 'profileListPage';
+    page.className = 'sub-page';
+    page.style.display = 'none';
+    document.body.appendChild(page);
+  }
+  const seq = ++_plSeq;
+  const head = `<div class="sub-page-header"><button class="sub-page-back" onclick="closeSubPage('profileListPage')" aria-label="Back">${icn('back', 20)}</button><span class="sub-page-title">${_PL_TITLES[kind]}</span></div>`;
+  const extra = own && kind === 'following'
+    ? `<div class="pl-extra"><button type="button" class="pl-link" onclick="closeSubPage('profileListPage');openFindPeople()">Find people to follow</button></div>`
+    : own && kind === 'checkins'
+      ? `<div class="pl-extra"><button type="button" class="pl-link" onclick="closeSubPage('profileListPage');openActivityFeed()">Your activity</button></div>`
+      : '';
+  page.innerHTML = head + extra + `<div class="pl-body" id="plBody">${_rowSkeletonHTML(6)}</div>`;
+  openSubPage('profileListPage');
+  page.scrollTop = 0;
+  const res = await fetchProfileList(userId, kind);
+  if (seq !== _plSeq) return;
+  const body = document.getElementById('plBody');
+  if (!body) return;
+  if (res === null) {
+    body.innerHTML = `<div class="pl-state">Couldn't load this list.<button type="button" class="pl-link" onclick="openProfileList('${_jsq(userId)}','${kind}')">Try again</button></div>`;
+    return;
+  }
+  if (res.private) {
+    body.innerHTML = `<div class="pl-state pl-state--private">${icn('users', 28)}<div class="pl-state-t">This account is private</div><div class="pl-state-s">Only they can see their ${_PL_TITLES[kind].toLowerCase()}.</div></div>`;
+    return;
+  }
+  const items = res.items || [];
+  if (!items.length) {
+    const empty = { followers: own ? 'No followers yet.' : 'No followers yet.', following: own ? "You're not following anyone yet." : 'Not following anyone yet.', checkins: own ? 'No check-ins yet. Tap Check in when you’re out.' : 'No check-ins yet.' }[kind];
+    body.innerHTML = `<div class="pl-state">${esc(empty)}</div>`;
+    return;
+  }
+  body.innerHTML = kind === 'checkins' ? items.map(_plCheckinRow).join('') : items.map(_plPersonRow).join('');
+  if (kind === 'checkins' && typeof _pfHydrateThumbs === 'function') { try { _pfHydrateThumbs(body); } catch (e) {} }
 }
 function toggleAvatarPicker() {}
 async function pickAvatar() {}
@@ -10682,8 +10764,16 @@ async function openPublicProfile(userId) {
 
 async function renderPublicProfile(userId, seq) {
   state.viewingProfileUserId = userId;
-  const [profile, reviews, checkIns, badges, favItems, amIFollowing, following, followers] = await Promise.all([
-    fetchPublicProfile(userId),
+  // Privacy first (Item 8): a private profile's check-ins, follows, reviews
+  // and saves are never fetched for a viewer who may not see them. The
+  // profile read is the gate; everything else loads only after it.
+  const profile = await fetchPublicProfile(userId);
+  if (!profile) {
+    if (seq !== undefined && seq !== _pubProfileSeq) return;
+    document.getElementById('pubProfileContent').innerHTML = `<div style="text-align:center;padding:40px;color:var(--muted)">This profile is private.</div>`;
+    return;
+  }
+  const [reviews, checkIns, badges, favItems, amIFollowing, following, followers] = await Promise.all([
     fetchMyReviews(userId),
     fetchAllCheckIns(userId),
     getUserBadges(userId),
@@ -10720,7 +10810,7 @@ async function renderPublicProfile(userId, seq) {
 
   document.getElementById('pubProfileContent').innerHTML = `
     ${_pfHeaderHTML({
-      own: false, profile, displayName,
+      own: false, userId, profile, displayName,
       stats: { checkins: checkIns.length, reviews: reviews.length, following: following.length, followers: followers.length },
       badges,
       actionsHTML: currentUser && currentUser.id !== userId ? `

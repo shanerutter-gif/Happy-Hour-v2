@@ -645,6 +645,8 @@ Weekend-events posts (time-sensitive, short shelf life): font fix + Article sche
 
 - 2026-12-10 · **Campus Guide next steps (not built).** Add UCSD / USD / PLNU entries to `CAMPUSES`; a game-day/sports section once venues carry a sports schedule (today only `has_sports_tv`, no days/times); show the guide in the desktop two-pane and for other cities' campuses; consider loading the venue schedule columns more widely if other surfaces want "Trivia tonight".
 
+- 2026-12-10 · **Private accounts, properly (not built).** (1) A follow-request / approval model (`follow_requests` table, an approve/deny UI, `profile_list` allowing approved followers) if "private" should mean followers-only rather than owner-only. (2) Tighten the "Anyone can view" RLS on `check_ins` / `user_follows` for `is_public = false` owners; first move the public counts, map avatars, "who's here" and the feed onto definer RPCs that honour the flag.
+
 Append-only. Any unimplemented idea surfaced in conversation goes here so
 future sessions can see what's been considered but not shipped. When an idea
 ships, move it to "Recent decisions" with the PR or commit.
@@ -674,6 +676,21 @@ ships, move it to "Recent decisions" with the PR or commit.
 ## Recent decisions
 
 Append-only architectural / vendor decisions. One line per entry.
+
+- 2026-12-10 · **Item 8: profile stats open real lists, privacy decided server-side.**
+  - **Privacy model found:** `profiles.is_public` (default true; the Settings toggle "Only you can see your activity"). All 196 profiles were public on Dec 10. **There is no follow-request / approved-follower model**, so private = owner-only (+ admins). Before this, privacy was client-only: `getPublicProfile` returned null, while `check_ins` and `user_follows` stayed world-readable ("Anyone can view" RLS), and the public profile even fetched a private user's check-ins/follows before showing "This profile is private".
+  - **New RPC `profile_list(p_user, p_kind, p_limit)`** (`sql/profile-lists-20261210.sql`, applied via MCP): SECURITY DEFINER, kinds `followers|following|checkins`. It decides visibility BEFORE reading rows: a private profile + a viewer who isn't the owner or an admin gets `{private:true}` and nothing else. Otherwise it returns `{private:false, items}`: people rows with `viewer_follows`, or check-ins with venue name / neighbourhood / date.
+  - **App:** `fetchProfileList` (the data helper file; sent with the user JWT via `_referralClient` so `auth.uid()` is the viewer) is the only list data path.
+    - `openProfileList(userId, kind)` → `#profileListPage`, built on the shared `.people-row`/`.people-follow-btn` rows (tap → profile; you never see a follow button on yourself) and the profile `.pf-row` for check-ins.
+    - States: private ("This account is private"), honest failure with Try again, and empty states.
+    - The Followers / Following / Check-ins stats call it on BOTH own and other profiles (`_pfHeaderHTML` takes `userId`). Reviews is unchanged.
+    - Your own Following list keeps "Find people to follow" and your Check-ins list keeps "Your activity" (those stats used to open those screens).
+    - `renderPublicProfile` now reads the profile first and returns the private state without fetching any activity.
+  - **Follow-ups (not done):**
+    - (1) a follow-request / approved-follower model, if "private" should mean followers-only;
+    - (2) tightening the world-readable RLS on `check_ins` / `user_follows`. Counts, the map, "who's here" and the feed read them directly today, so a hand-written PostgREST read can still see a private user's rows.
+  - **Verification limit:** the live private-account e2e was not run against a real private row. Flipping a real user private, even in a rolled-back transaction, was refused by the session's safety check. The private path was verified with the RPC's real response shapes plus the static guard.
+  - Guard: `tests/profile-stat-lists.test.mjs` (17). Cache → `?v=20261210j`.
 
 - 2026-12-10 · **Item 7 (+ addendum): the feed action bar now follows the Threads/Instagram pattern and likes feel instant.**
   - **Why it was clunky:**
