@@ -643,6 +643,8 @@ Weekend-events posts (time-sensitive, short shelf life): font fix + Article sche
 
 - 2026-12-10 · **Photo backlog: dead hotlinked `photo_url`s.** 3,862 of 3,964 active venue photos are hotlinked from third-party hosts, and some are dead (Far Corner's 301 to an HTML page). Not done: a HEAD-check sweep of every `photo_url`/`photo_urls` (flag non-`image/*` / non-200), then re-host good photos into the `venue-photos` bucket (the enrichment path), starting with Far Corner's own `IMG_0897.jpg` / `far-corner-home-banner-bar.jpg`. Needs Shane's go-ahead (DB writes + photo sourcing decision).
 
+- 2026-12-10 · **Campus Guide next steps (not built).** Add UCSD / USD / PLNU entries to `CAMPUSES`; a game-day/sports section once venues carry a sports schedule (today only `has_sports_tv`, no days/times); show the guide in the desktop two-pane and for other cities' campuses; consider loading the venue schedule columns more widely if other surfaces want "Trivia tonight".
+
 Append-only. Any unimplemented idea surfaced in conversation goes here so
 future sessions can see what's been considered but not shipped. When an idea
 ships, move it to "Recent decisions" with the PR or commit.
@@ -672,6 +674,22 @@ ships, move it to "Recent decisions" with the PR or commit.
 ## Recent decisions
 
 Append-only architectural / vendor decisions. One line per entry.
+
+- 2026-12-10 · **Campus Guide v1: "Near SDSU" (Shane, Dec 9).** A dedicated screen for bars and events near a campus, built to branch to other colleges.
+  - **Config, not code:** `CAMPUSES` in `js/app.js` (the "CAMPUS GUIDE" block before `HOME_ROW_CAP`): `{slug, name, full, city, lat, lng, radius}`. SDSU = 32.7757, -117.0719, 3 mi, `san-diego`. **Adding UCSD/USD = one entry** (`city` must be the city the campus sits in). The header switcher renders one chip per campus.
+  - **Entry:** NOT a nav tab. `campusEntryHTML()` adds a "Near SDSU: bars & events tonight" glass card to the Tonight home (after Live now), only when the current city has a campus with spots in range. It opens `openCampusGuide(slug, via)` → `#campusPage`, a `.sub-page` on its existing slide.
+  - **Sections (`renderCampusGuide`):**
+    - **Tonight near SDSU:** today's scheduled nights that aren't over, then happy hours on now (ending soonest first).
+    - **Bars near SDSU:** `campusServesAlcohol` (name/cuisine/deal-line drink signal, or `has_happy_hour`), nearest first, using `standardCardHTML` + the existing venue sheet, each with "0.1 mi from campus".
+    - **This week:** the next 7 days, grouped by day.
+  - **Data, no schema change:**
+    - Venues in radius come from `state.venues`.
+    - "Events" = the venues' own weekly schedule columns (`trivia_*`, `live_music_*`, `karaoke_*`, `bingo_*`), plus any active `events` rows in range. San Diego has 0 active `events` rows today, so the schedules carry it.
+    - The schedule columns are NOT in the main venue fetch; `fetchCampusVenueSchedules(city, box)` (the data helper file) reads them for the campus bounding box only, once per open. Game-day/sports has no schedule data, so it isn't shown; nothing is invented.
+  - **States:** intentional copy for nothing-on-now (names the first HH start), a "More spots around campus are on the way · Suggest a spot" card while under 12 bars, an empty week, and a failed schedule read with Try again.
+  - **Design:** tokens + glass tint/highlight, no blur on rows, **no new animation** (Item 3 rollback).
+  - Coverage on Dec 9: 33 active venues within 3 mi, 31 counted as bars, 17 scheduled nights in the coming week.
+  - Guard: `tests/campus-guide.test.mjs` (20). Cache → `?v=20261210f` (CSS, app and data scripts).
 
 - 2026-12-10 · **ROLLED BACK: all of Item 3 (Liquid Glass), at Shane's direction ("looks shitty").** Reverted #364 (feasibility note + traveling nav lens) and #365 (List/Map + tab lens, chip/button landing glow, switch swell). The code is byte-identical to `36abef9` (#363) except the cache, which moved FORWARD to `?v=20261210e` so phones refetch. Items 1 (#362) and 2 (#363) stand. **Item 3 is paused until Shane says otherwise; build nothing further from it.** The code and `docs/liquid-glass-feasibility.md` (engine: MIT, 25 KB gzip, plain-TS WebGL2) remain in git history at `3dcb023` / `aa4e07b`, if revisited.
 

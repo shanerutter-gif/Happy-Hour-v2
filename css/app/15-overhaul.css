@@ -1723,3 +1723,84 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 /* City picker: the top section of the Filters sheet (current city checked). */
 .fsheet .fs-city .fs-city-chip { display: inline-flex; align-items: center; gap: 6px; }
 .fsheet .fs-city .fs-city-check { flex-shrink: 0; }
+
+/* ════════════════════════════════════════════════════════════════
+   CAMPUS GUIDE (Item 4, 2026-12-10) — "Near SDSU"
+   Entry card on the Tonight home + the #campusPage sub-page (it rides the
+   existing .sub-page slide). Static surfaces on the Liquid Glass tokens; no
+   backdrop-filter (rows repeat), no new animation of any kind.
+   ════════════════════════════════════════════════════════════════ */
+.cg-entry {
+  display: flex; align-items: center; gap: var(--space-3);
+  width: calc(100% - var(--space-4) * 2); margin: var(--space-2) var(--space-4) var(--space-4);
+  padding: var(--space-3) var(--space-4); min-height: 64px;
+  border-radius: var(--r-lg); border: 1px solid var(--glass-border);
+  background: var(--glass-tint); box-shadow: var(--glass-highlight), var(--glass-shadow);
+  color: var(--text); text-align: left; cursor: pointer; font: inherit;
+  grid-column: 1 / -1;
+}
+.cg-entry-ic, .cg-ev-ic {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: var(--r-md);
+  background: var(--coral-dim); color: var(--coral);
+}
+.cg-entry-txt, .cg-ev-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cg-entry-title { font-weight: 700; font-size: 15px; line-height: 1.25; }
+.cg-entry-sub, .cg-ev-meta { font-size: 13px; color: var(--muted); line-height: 1.3; }
+.cg-entry-chev, .cg-ev-chev { flex-shrink: 0; color: var(--muted); display: flex; }
+
+.cg-body { padding: var(--space-3) var(--space-4) calc(var(--nav-clear) + var(--space-4)); }
+.cg-campuses { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.cg-campus {
+  min-height: 36px; padding: 0 var(--space-4); border-radius: var(--r-pill);
+  border: 1px solid var(--glass-border); background: var(--glass-tint);
+  box-shadow: var(--glass-highlight); color: var(--text); font: inherit; font-weight: 700; font-size: 14px;
+}
+.cg-campus.active { background: var(--grad-primary); border-color: transparent; color: var(--on-accent, #fff); }
+.cg-campuses-note { font-size: 12px; color: var(--muted); }
+.cg-intro { margin: var(--space-2) 0 0; font-size: 13px; color: var(--muted); }
+
+.cg-sec { margin-top: var(--space-6); }
+.cg-h {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin: 0 0 var(--space-3); font-family: 'Cabinet Grotesk', sans-serif;
+  font-size: 19px; font-weight: 800; letter-spacing: -0.2px; color: var(--text);
+}
+.cg-count {
+  font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 700; color: var(--muted);
+  padding: 2px var(--space-2); border-radius: var(--r-pill); background: var(--ink-06);
+}
+.cg-subh {
+  display: flex; align-items: center; gap: 6px;
+  margin: var(--space-4) 0 var(--space-2); font-size: 13px; font-weight: 700; color: var(--text);
+}
+.cg-evs { display: flex; flex-direction: column; gap: var(--space-2); }
+.cg-ev {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%;
+  min-height: 60px; padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-md); border: 1px solid var(--glass-border);
+  background: var(--glass-tint); box-shadow: var(--glass-highlight);
+  color: var(--text); text-align: left; font: inherit; cursor: pointer;
+}
+.cg-ev-kind { font-weight: 700; font-size: 15px; }
+.cg-cards { display: flex; flex-direction: column; gap: var(--space-3); }
+.cg-card .card-std { margin: 0; width: 100%; }
+.cg-dist { font-size: 12px; font-weight: 700; color: var(--muted); margin: 0 0 var(--space-1) var(--space-1); }
+.cg-day + .cg-day { margin-top: var(--space-4); }
+.cg-day-h { font-size: 13px; font-weight: 700; color: var(--muted); margin: 0 0 var(--space-2); }
+.cg-note, .cg-empty {
+  font-size: 14px; color: var(--muted); line-height: 1.45;
+  padding: var(--space-3) var(--space-4); border-radius: var(--r-md); background: var(--ink-06);
+}
+.cg-grow {
+  margin-top: var(--space-3); padding: var(--space-4);
+  border-radius: var(--r-md); border: 1px dashed var(--border2); text-align: center;
+}
+.cg-grow-t { font-weight: 700; font-size: 14px; color: var(--text); }
+.cg-grow-s { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.cg-link {
+  margin-top: var(--space-2); min-height: 44px; padding: 0 var(--space-4);
+  border: 0; border-radius: var(--r-pill); background: var(--grad-primary);
+  color: var(--on-accent, #fff); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer;
+}
+.cg-empty .cg-link { margin: var(--space-2) 0 0; display: inline-flex; align-items: center; }
