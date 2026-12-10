@@ -675,6 +675,26 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-10 · **Item 7 (+ addendum): the feed action bar now follows the Threads/Instagram pattern and likes feel instant.**
+  - **Why it was clunky:**
+    - Look: four stacked CSS layers (`05`, `10`, `11`, `13`) made every action a filled glass pill with a border, a drop shadow and an inset highlight. Liked was a red-gradient pill, and pill widths varied.
+    - Feel: `doToggleLike` and `doToggleSave` awaited the network before ANY visual change, then rebuilt the button's innerHTML. The count `<span>` only existed above zero, so the row shifted. `savePop` was keyed to `.sf-saved`, so every saved bookmark re-popped on each feed render.
+  - **Layout + look** ("FEED ACTION BAR" block at the end of `15-overhaul.css`, `!important` to beat the old layers):
+    - One left-aligned row: like · comment · ···, with save alone at the right.
+    - Bare 24px outline icons with no bg/border/shadow and 44px tap targets from padding.
+    - Neutral `--ink-65` icons; 13px counts 6px right of the icon.
+    - **The liked heart is the only saturated colour (coral).** A saved bookmark fills neutral.
+  - **Motion** (transform/opacity, existing tokens; `--ease-spring` already overshoots):
+    - Press: the icon squashes to .86 via an `.is-pressed` pointer class (`_initFeedPress`, delegated + passive), because touch doesn't reliably set `:active`. This is a deliberate exception to the global `scale: .98` press rule.
+    - Like: fill + `sfLikePop` (.86 → 1.3 → 1, ~540ms on `--ease-spring`) plus `sfCountTick` on the count.
+    - **Unlike is quiet.** Save never pops. No particles. The existing double-tap-a-photo big heart (`.sf-heart-pop`) is kept as the Instagram double-tap pattern.
+  - **Optimistic likes** (`_setLikeUI`/`_likeTargets` and `_setSaveUI`):
+    - State + count flip in the same tap, updated in place (icon swap + count text; the count `<span>` is always present).
+    - The write runs behind; a failure rolls back to the last confirmed state with a toast.
+    - Taps during a write are never dead: `_likeWant`/`_saveWant` record the latest intent and the single in-flight loop reconciles to it (≤3 writes).
+  - Comment / ··· / save handlers are unchanged. Old guards updated to the new shape (`post-like-integrity`, `post-save-integrity`).
+  - Guard: `tests/feed-actions-smooth.test.mjs` (18). Cache → `?v=20261210i`.
+
 - 2026-12-10 · **Item 6: the post-check-in sheet appears instantly, and its layout no longer cramps (Shane, Bub's at the Ballpark screenshot).**
   - **Cause of the slow sheet:** `doGoingTonight` awaited the `addCheckIn` write and, on a reported miss, a second round trip (`_checkInRowExists`), THEN a fixed `setTimeout(…, 600)` before `maybeOpenPhotoCheckin`. So the sheet arrived one or two network round trips plus 600ms after the tap.
   - **Now optimistic:** the add path applies the optimistic state and calls `maybeOpenPhotoCheckin` synchronously in the tap (sheet open ~16–19ms after the tap, measured), showing "Checked in · just now". The write runs in `_ckWrite(venueId, btn, today)` in the background:

@@ -102,12 +102,17 @@ check('toggleSavePost reads error on lookup, delete and insert',
 // ---- doToggleSave: failure bail, generic toast, in-flight guard, imv sync ----
 const dtSrc = extract(appSrc, 'doToggleSave');
 check('doToggleSave found in js/app.js', !!dtSrc);
+// Item 7 (2026-12-10): doToggleSave is optimistic; the sync lives in
+// _setSaveUI and a failed write rolls back to the last confirmed state.
+const saveSyncSrc = (appSrc.match(/function _setSaveUI[\s\S]*?\n\}\n/) || [''])[0];
 check('doToggleSave has a per-post in-flight guard',
-  /_postSaveInFlight\.has\(saveKey\)/.test(dtSrc) && /_postSaveInFlight\.delete\(saveKey\)/.test(dtSrc));
+  /_postSaveInFlight\.has\(key\)/.test(dtSrc) && /_postSaveInFlight\.delete\(key\)/.test(dtSrc));
+check('a failed save write rolls the optimistic state back',
+  /if \(!result \|\| result\.error\) \{ _setSaveUI\(postId, server\);/.test(dtSrc));
 check('doToggleSave toasts a generic failure and does not surface the raw error',
   /Could not save/.test(dtSrc) && !/showToast\(result\.error\)/.test(dtSrc));
-check('doToggleSave syncs immersive-viewer save buttons from the confirmed result',
-  /data-post-save-for/.test(dtSrc));
+check('save UI sync covers immersive-viewer save buttons',
+  /data-post-save-for/.test(saveSyncSrc));
 
 // ---- Immersive template: no inline flip, button is in the sync set ----
 const saveLine = appSrc.split('\n').find(l => l.includes('doToggleSave') && l.includes('imv-rail-btn')) || '';

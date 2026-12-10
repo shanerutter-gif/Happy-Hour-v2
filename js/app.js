@@ -1979,16 +1979,16 @@ function renderSocialItem(item, variant) {
   const isSaved = !!item._saved;
   const actionBtns = `
     <div class="sf-actions">
-      <button class="sf-action-btn${isLiked ? ' sf-liked' : ''}" id="like-${postId}" onclick="event.stopPropagation();doToggleLike('${postId}','${postType}',this)">
-        ${isLiked ? ICN.heartFill : ICN.heart}${likeCount ? `<span>${likeCount}</span>` : ''}
+      <button class="sf-action-btn sf-action-like${isLiked ? ' sf-liked' : ''}" id="like-${postId}" aria-label="Like" aria-pressed="${isLiked}" onclick="event.stopPropagation();doToggleLike('${postId}','${postType}',this)">
+        ${isLiked ? ICN.heartFill : ICN.heart}<span class="sf-count">${likeCount || ''}</span>
       </button>
-      <button class="sf-action-btn sf-action-save${isSaved ? ' sf-saved' : ''}" data-post-id="${postId}" data-post-type="${postType}" onclick="event.stopPropagation();doToggleSave('${postId}','${postType}',this)" title="${isSaved ? 'Unsave' : 'Save'}" aria-pressed="${isSaved}">
+      <button class="sf-action-btn sf-action-comment" aria-label="Comments" onclick="event.stopPropagation();openCommentsSheet('${postId}','${postType}')">
+        ${ICN.comment}<span class="sf-count">${commentCount || ''}</span>
+      </button>
+      <button class="sf-action-btn sf-more" aria-label="${isMe ? 'Options' : 'Report'}" onclick="event.stopPropagation();openReportMenu('${postType}','${postId}','${item.user_id}',${isMe})" title="${isMe ? 'Options' : 'Report'}">···</button>
+      <button class="sf-action-btn sf-action-save${isSaved ? ' sf-saved' : ''}" data-post-id="${postId}" data-post-type="${postType}" onclick="event.stopPropagation();doToggleSave('${postId}','${postType}',this)" title="${isSaved ? 'Unsave' : 'Save'}" aria-label="Save" aria-pressed="${isSaved}">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="${isSaved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
       </button>
-      <button class="sf-action-btn" onclick="event.stopPropagation();openCommentsSheet('${postId}','${postType}')">
-        ${ICN.comment}${commentCount ? `<span>${commentCount}</span>` : ''}
-      </button>
-      <button class="sf-action-btn sf-more" onclick="event.stopPropagation();openReportMenu('${postType}','${postId}','${item.user_id}',${isMe})" title="${isMe ? 'Options' : 'Report'}">···</button>
     </div>`;
 
   // ═══════════════════════════════════════════
@@ -2108,11 +2108,11 @@ function renderSocialItem(item, variant) {
         <div class="sf-compact-meta">${esc(neighborhood || timeAgo)}</div>
       </div>
       <div class="sf-compact-actions">
-        <button class="sf-action-btn${isLiked ? ' sf-liked' : ''}" id="like-${postId}" onclick="event.stopPropagation();doToggleLike('${postId}','${postType}',this)">
-          ${isLiked ? ICN.heartFill : ICN.heart}${likeCount ? `<span>${likeCount}</span>` : ''}
+        <button class="sf-action-btn sf-action-like${isLiked ? ' sf-liked' : ''}" id="like-${postId}" aria-label="Like" aria-pressed="${isLiked}" onclick="event.stopPropagation();doToggleLike('${postId}','${postType}',this)">
+          ${isLiked ? ICN.heartFill : ICN.heart}<span class="sf-count">${likeCount || ''}</span>
         </button>
-        <button class="sf-action-btn" onclick="event.stopPropagation();openCommentsSheet('${postId}','${postType}')">
-          ${ICN.comment}${commentCount ? `<span>${commentCount}</span>` : ''}
+        <button class="sf-action-btn sf-action-comment" aria-label="Comments" onclick="event.stopPropagation();openCommentsSheet('${postId}','${postType}')">
+          ${ICN.comment}<span class="sf-count">${commentCount || ''}</span>
         </button>
       </div>
     </div>`;
@@ -2375,52 +2375,78 @@ function _syncModalDots(track) {
 }
 
 const _likeInFlight = new Set();
-async function doToggleLike(postId, postType, btn) {
-  if (!currentUser) { openAuth('signin', 'social'); return; }
-  // In-flight guard (mirrors _favInFlight, 2026-10-27, and
-  // _postSaveInFlight, 2026-10-29): a double-tap otherwise issues two
-  // toggles whose second insert hits the social_likes unique
-  // constraint — an error nobody read — so a like-then-unlike pair
-  // could land as a single like (Sofia 2026-10-29).
-  const likeKey = String(postId);
-  if (_likeInFlight.has(likeKey)) return;
-  _likeInFlight.add(likeKey);
-  try {
-  if(typeof haptic==='function')haptic('light');
-  const result = await toggleLike(postId, postType, currentUser.id);
-  // A rejected write (result.error) or a thrown one (toggleLike returns
-  // null) leaves every button exactly as it was; never surface the raw
-  // PostgREST message to the user.
-  if (!result || result.error) { showToast('Could not like — try again'); return; }
-  const liked = !!result.liked;
-  // Sync every visible button for this post (a single post can render in
-  // multiple places, e.g. feed + immersive viewer) from the confirmed
-  // result. Feed buttons carry id="like-<postId>"; immersive buttons
-  // carry data-post-like-for. The tapped button is synced even if it is
-  // in neither set.
-  let targets = [...document.querySelectorAll(`[id="like-${postId}"], [data-post-like-for="${postId}"]`)];
-  if (btn && !targets.includes(btn)) targets.push(btn);
-  if (!targets.length && btn) targets = [btn];
-  targets.forEach(b => {
-    const countEl = b.querySelector('span');
-    const currentCount = parseInt(countEl?.textContent || '0', 10) || 0;
+// Feed likes (Item 7, 2026-12-10): OPTIMISTIC. The heart fills, pops and
+// the count ticks in the same tap; the write runs behind it and the UI only
+// rolls back (visibly, with a toast) if it fails. Taps during a write are
+// never dead: the latest intent wins and the loop below reconciles to it.
+// Updates are in place (icon + count text only) so nothing shifts.
+const _likeWant = new Map();
+// Press squash for the feed action icons (Item 7): a pointer class, because
+// touch doesn't reliably set :active (WKWebView / emulators). One delegated,
+// passive listener set; transform-only in CSS.
+(function _initFeedPress() {
+  let cur = null;
+  const off = () => { if (cur) { cur.classList.remove('is-pressed'); cur = null; } };
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest && e.target.closest('.sf-actions .sf-action-btn');
+    if (!b) return;
+    off(); cur = b; b.classList.add('is-pressed');
+  }, { passive: true, capture: true });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => document.addEventListener(t, off, { passive: true, capture: true }));
+})();
+function _likeTargets(postId, btn) {
+  const t = [...document.querySelectorAll(`[id="like-${postId}"], [data-post-like-for="${postId}"]`)];
+  if (btn && !t.includes(btn)) t.push(btn);
+  return t;
+}
+function _isLikedUI(btn) { return !!btn && (btn.classList.contains('sf-liked') || (btn.classList.contains('imv-rail-btn') && btn.classList.contains('on'))); }
+function _restartClass(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+function _setLikeUI(postId, liked, popBtn) {
+  _likeTargets(postId, popBtn).forEach(b => {
     const isImv = b.classList.contains('imv-rail-btn');
-    if (liked) {
-      if (isImv) b.classList.add('on'); else b.classList.add('liked', 'sf-liked');
-      b.innerHTML = `${ICN.heartFill}<span>${currentCount + 1}</span>`;
-      if (b === btn) {
-        // Play the heart pop only on this user action (not on every feed render).
-        b.classList.remove('heart-bounce');
-        void b.offsetWidth; // reflow so the animation restarts on re-tap
-        b.classList.add('heart-bounce');
-      }
+    if (_isLikedUI(b) === liked) return;
+    const countEl = b.querySelector('span');
+    const n = Math.max(0, (parseInt(countEl?.textContent || '0', 10) || 0) + (liked ? 1 : -1));
+    if (isImv) {
+      b.classList.toggle('on', liked);
+      const first = b.firstChild;
+      if (first && first.nodeType === 3) first.textContent = liked ? '❤️' : '🤍';
     } else {
-      if (isImv) b.classList.remove('on'); else b.classList.remove('liked', 'sf-liked', 'heart-bounce');
-      const newCount = Math.max(0, currentCount - 1);
-      b.innerHTML = `${ICN.heart}${newCount ? `<span>${newCount}</span>` : ''}`;
+      b.classList.toggle('sf-liked', liked);
+      b.classList.remove('liked');
+      b.setAttribute('aria-pressed', String(liked));
+      const svg = b.querySelector('svg');
+      if (svg) svg.outerHTML = liked ? ICN.heartFill : ICN.heart;
+    }
+    if (countEl) { countEl.textContent = n ? String(n) : ''; if (b === popBtn) _restartClass(countEl, 'sf-count--tick'); }
+    if (b === popBtn) {
+      b.classList.remove('heart-bounce');
+      if (liked) _restartClass(b, 'heart-bounce');
     }
   });
-  } finally { _likeInFlight.delete(likeKey); }
+}
+async function doToggleLike(postId, postType, btn) {
+  if (!currentUser) { openAuth('signin', 'social'); return; }
+  const key = String(postId);
+  const cur = _likeWant.has(key) ? _likeWant.get(key) : _isLikedUI(btn || document.getElementById('like-' + postId));
+  const want = !cur;
+  _likeWant.set(key, want);
+  if (typeof haptic === 'function') haptic('light');
+  _setLikeUI(postId, want, btn);
+  // A write is already running: it reconciles to the latest intent.
+  if (_likeInFlight.has(key)) return;
+  _likeInFlight.add(key);
+  let server = cur;
+  try {
+    for (let i = 0; i < 3 && _likeWant.get(key) !== server; i++) {
+      const result = await toggleLike(postId, postType, currentUser.id);
+      // A rejected or thrown write: roll back to the last confirmed state.
+      // Never surface the raw PostgREST message.
+      if (!result || result.error) { _setLikeUI(postId, server, null); showToast('Could not like — try again'); return; }
+      server = !!result.liked;
+    }
+    if (_likeWant.get(key) !== server) _setLikeUI(postId, server, null);
+  } finally { _likeWant.delete(key); _likeInFlight.delete(key); }
 }
 
 // Single tap on a feed photo opens the immersive viewer; double tap likes
@@ -2520,24 +2546,9 @@ async function renderSavedPosts() {
 }
 
 const _postSaveInFlight = new Set();
-async function doToggleSave(postId, postType, btn) {
-  if (!currentUser) { openAuth('signin', 'social'); return; }
-  // In-flight guard (mirrors _favInFlight, 2026-10-27): a double-tap
-  // otherwise issues two toggles whose second insert hits the post_saves
-  // unique constraint — an error nobody read — so a save-then-unsave pair
-  // could land as a single save (Theo 2026-10-29).
-  const saveKey = String(postId);
-  if (_postSaveInFlight.has(saveKey)) return;
-  _postSaveInFlight.add(saveKey);
-  try {
-  if (typeof haptic === 'function') haptic('light');
-  const result = await toggleSavePost(postId, postType);
-  // A rejected write leaves every button exactly as it was; never surface
-  // the raw PostgREST message to the user.
-  if (result?.error) { showToast('Could not save — try again'); return; }
-  const saved = !!result?.saved;
-  // Sync every visible button for this post (a single post can render in
-  // multiple places, e.g. feed + saved tab + immersive viewer).
+const _saveWant = new Map();
+function _isSavedUI(b) { return !!b && (b.classList.contains('sf-saved') || (b.hasAttribute('data-post-save-for') && b.classList.contains('on'))); }
+function _setSaveUI(postId, saved) {
   document.querySelectorAll(`.sf-action-save[data-post-id="${postId}"]`).forEach(b => {
     b.classList.toggle('sf-saved', saved);
     b.title = saved ? 'Unsave' : 'Save';
@@ -2550,8 +2561,29 @@ async function doToggleSave(postId, postType, btn) {
     const svg = b.querySelector('svg');
     if (svg) svg.setAttribute('fill', saved ? 'currentColor' : 'none');
   });
-  showToast(saved ? 'Saved' : 'Removed');
-  } finally { _postSaveInFlight.delete(saveKey); }
+}
+// Optimistic like doToggleLike (Item 7): fills in the same tap, confirms
+// behind it, rolls back with a toast only if the write fails.
+async function doToggleSave(postId, postType, btn) {
+  if (!currentUser) { openAuth('signin', 'social'); return; }
+  const key = String(postId);
+  const cur = _saveWant.has(key) ? _saveWant.get(key) : _isSavedUI(btn || document.querySelector(`.sf-action-save[data-post-id="${postId}"]`));
+  const want = !cur;
+  _saveWant.set(key, want);
+  if (typeof haptic === 'function') haptic('light');
+  _setSaveUI(postId, want);
+  if (_postSaveInFlight.has(key)) return;
+  _postSaveInFlight.add(key);
+  let server = cur;
+  try {
+    for (let i = 0; i < 3 && _saveWant.get(key) !== server; i++) {
+      const result = await toggleSavePost(postId, postType);
+      if (!result || result.error) { _setSaveUI(postId, server); showToast('Could not save — try again'); return; }
+      server = !!result.saved;
+    }
+    if (_saveWant.get(key) !== server) _setSaveUI(postId, server);
+    showToast(server ? 'Saved' : 'Removed');
+  } finally { _saveWant.delete(key); _postSaveInFlight.delete(key); }
 }
 
 async function doSignOut() { await authSignOut(); showToast('Signed out'); }
