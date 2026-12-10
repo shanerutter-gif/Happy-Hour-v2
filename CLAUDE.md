@@ -673,6 +673,16 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-10 · **Liquid Glass Tier 1, controls: the lens behaviour carried past the nav.** CSS is the "LIQUID GLASS — CONTROLS" block at the end of `15-overhaul.css`; JS is `_lgPillTravel` / `_lgGlowRing` / `initLiquidControls` in `js/app.js`.
+  - **List/Map `#viewToggle` is now a seg slider** (added to `SEG_SELECTORS`). `toggleView` keeps `.active` on `.vs-list` / `.vs-map`, and the static half-fill is gone. Every `.seg-pill` (List/Map, social + profile tabs) now travels as a lens and lands with the 75ms/700ms glow (`.lg-travel` / `.lg-land`).
+  - **One delegated `initLiquidControls`** (passive listeners, started at boot) drives the rest:
+    - Chips (`LG_CHIP_SEL`: filter sheet chips, amenities, `.map-cat`, `.cc-chip`) land with a glow when they become selected. The state is read after the app's own handler runs.
+    - Any `--grad-primary` button, detected by its computed coral gradient, swells to `scale: 1.05` under the finger (`.lg-press`) and lands with a spring settle plus glow on release.
+    - Switch knobs (`.t-thumb` / `.cp-switch-knob`) swell into clear glass mid-travel (`lgKnobSwell`: scale 1.3/1.12, opacity .55) and settle white.
+    - The chip/button glow is a fixed `.lg-glow-ring` overlay that removes itself, so the controls' own pseudos and ripple `overflow:hidden` stay untouched.
+  - Nothing runs at rest; reduced motion turns everything off.
+  - Guard: `tests/liquid-glass-controls.test.mjs` (17). Cache → `?v=20261210d`.
+
 - 2026-12-10 · **Liquid Glass Item 3 started: feasibility note + Tier 1 nav lens.**
   - **Feasibility note** (`docs/liquid-glass-feasibility.md`): the liquidglass.onemorethink.dev library is MIT, copy-in React components over ONE plain-TS WebGL2 engine. The engine chunk is 71 KB raw / 25 KB gzipped and has no React in it.
     - Tier 2 = port the engine to vanilla JS and pilot it ONLY on `.mp-popup`, behind `localStorage['spotd-lg-webgl']`, after Tier 1 ships.

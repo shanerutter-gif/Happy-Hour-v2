@@ -1801,3 +1801,69 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
   .bn-bend > * { animation: none !important; }
   .bn-pill--hold { scale: 1; }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   LIQUID GLASS — CONTROLS (Item 3 Tier 1, 2026-12-10)
+   The nav-lens behaviour carried to the other controls:
+   • every sliding .seg-pill (List/Map — now a seg slider too — plus the
+     social / profile tabs) stretches in travel and lands with the glow
+     (_lgPillTravel → .lg-travel / .lg-land);
+   • a filter / map / Concierge chip that becomes selected lands with a
+     glow ring + spring settle; a --grad-primary button swells under the
+     finger (.lg-press) and lands the same way on release (the glow is a
+     fixed .lg-glow-ring overlay, so buttons keep their own pseudos);
+   • a switch knob swells into clear glass mid-travel and settles white
+     (.lg-swell).
+   One-shot transform/opacity only; nothing at rest; reduced motion = off.
+   ════════════════════════════════════════════════════════════════ */
+/* List/Map: the active half is the sliding lens, not a static fill. */
+.view-seg.seg-host .vs-btn,
+.view-seg.seg-host:not(.map-active) .vs-list,
+.view-seg.seg-host.map-active .vs-map { background: transparent; box-shadow: none; }
+#viewToggle > .seg-pill {
+  background: var(--card);
+  border-radius: 11px;
+  box-shadow: var(--glass-highlight), 0 1px 4px rgba(42,31,20,.12);
+  transition: transform var(--motion-slow) var(--ease-out), opacity var(--motion) var(--ease-out);
+}
+.seg-pill::after {
+  content: ""; position: absolute; inset: -2px; border-radius: inherit;
+  pointer-events: none; opacity: 0;
+  box-shadow: 0 0 0 1px rgba(255,107,74,.32), 0 0 14px 1px rgba(255,107,74,.30);
+}
+.seg-pill.lg-travel { animation: lgLensTravel 260ms var(--ease-out) both; }
+.seg-pill.lg-land { animation: lgLensSettle 360ms var(--ease-spring) both; }
+.seg-pill.lg-land::after { animation: lgLandGlow 700ms linear both; }
+
+/* Landing glow ring (chips + primary buttons). */
+.lg-glow-ring {
+  position: fixed; z-index: 10060; pointer-events: none; opacity: 0;
+  box-shadow: 0 0 0 1.5px rgba(255,255,255,.75), 0 0 0 3px rgba(255,107,74,.35), 0 0 22px 4px rgba(255,107,74,.40);
+  animation: lgLandGlow 700ms linear both;
+}
+/* Primary gradient buttons: swell under the finger, spring back on release. */
+.lg-press,
+.lg-press:active {
+  scale: 1.05 !important;
+  transition: scale var(--motion-fast) var(--ease-out) !important;
+}
+.lg-land:not(.seg-pill) { animation: lgSettle 380ms var(--ease-spring) both; }
+@keyframes lgSettle {
+  0%   { scale: 1.06; }
+  100% { scale: 1; }
+}
+/* Switch knob: swells into clear glass mid-travel, settles white. */
+.t-thumb.lg-swell,
+.cp-switch-knob.lg-swell { animation: lgKnobSwell 420ms var(--ease-out) both; }
+@keyframes lgKnobSwell {
+  0%   { scale: 1 1;       opacity: 1; }
+  40%  { scale: 1.3 1.12;  opacity: .55; }
+  70%  { scale: .96 1.02;  opacity: .9; }
+  100% { scale: 1 1;       opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg-pill.lg-travel, .seg-pill.lg-land, .seg-pill.lg-land::after,
+  .lg-land, .lg-swell, .lg-glow-ring { animation: none !important; }
+  .lg-glow-ring { display: none; }
+  .lg-press, .lg-press:active { scale: 1 !important; }
+}

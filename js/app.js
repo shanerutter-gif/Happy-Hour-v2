@@ -240,6 +240,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initSegSliders();
   // Tap ripple on composer surfaces + the nav "+" button.
   initRipples();
+  try { initLiquidControls(); } catch (_) {}
   // Global iOS tap fix — iOS WKWebView has unreliable click event delivery.
   // This handler synthesizes immediate clicks via touchend for ALL tappable elements.
   let _tapX = 0, _tapY = 0;
@@ -661,6 +662,95 @@ function _initNavLensHold(bar) {
   }, true);
 }
 
+// Seg-control lens: the same travel stretch + landing glow as the nav,
+// for every sliding .seg-pill (List/Map, social + profile tabs).
+function _lgPillTravel(pill) {
+  if (_lgReduced()) return;
+  clearTimeout(pill._lgT1); clearTimeout(pill._lgT2);
+  pill.classList.remove('lg-land');
+  _lgRestart(pill, 'lg-travel');
+  pill._lgT1 = setTimeout(() => {
+    pill.classList.remove('lg-travel');
+    _lgRestart(pill, 'lg-land');
+    pill._lgT2 = setTimeout(() => pill.classList.remove('lg-land'), LG_GLOW_MS);
+  }, 260);
+}
+
+// ── Liquid Glass controls: chips land, primary buttons swell, switches ──
+// One delegated pass, no per-element listeners:
+//  • a chip/pill that becomes selected lands with a brief glow (.lg-land)
+//  • a --grad-primary button swells under the finger (.lg-press) and lands
+//    with the same glow on release
+//  • a switch knob swells into clear glass mid-travel, then settles (.lg-swell)
+// All one-shot transform/opacity; nothing at rest; reduced motion = none.
+const LG_CHIP_SEL = '.fsheet .fs-chips > button, .fsheet .amenity-card, .map-cat, .cc-chip';
+function _lgIsPrimary(el) {
+  try {
+    const bg = getComputedStyle(el).backgroundImage || '';
+    return bg.indexOf('linear-gradient') === 0 && bg.indexOf('rgb(255, 107, 74)') > -1;
+  } catch (_) { return false; }
+}
+function _lgSelected(el) {
+  return el.classList.contains('active') || el.classList.contains('on') ||
+    el.classList.contains('map-cat--on') || el.getAttribute('aria-pressed') === 'true' ||
+    el.getAttribute('aria-checked') === 'true';
+}
+function _lgFlash(el, cls, ms) {
+  if (!el || !el.isConnected) return;
+  _lgRestart(el, cls);
+  clearTimeout(el['_lgF' + cls]);
+  el['_lgF' + cls] = setTimeout(() => el.classList.remove(cls), ms);
+}
+// Landing glow for chips/buttons: a fixed overlay ring over the element
+// (its own ::before/::after and overflow:hidden ripple clip stay untouched).
+// Opacity-only keyframe, removed when done.
+function _lgGlowRing(el) {
+  try {
+    if (!el || !el.isConnected) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const g = document.createElement('div');
+    g.className = 'lg-glow-ring';
+    g.setAttribute('aria-hidden', 'true');
+    g.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:${getComputedStyle(el).borderRadius || '999px'}`;
+    document.body.appendChild(g);
+    setTimeout(() => g.remove(), LG_GLOW_MS + 50);
+  } catch (_) {}
+}
+function initLiquidControls() {
+  if (window._lgControls) return; window._lgControls = true;
+  let pressed = null;
+  document.addEventListener('pointerdown', e => {
+    if (_lgReduced() || e.button > 0 || !e.target.closest) return;
+    const b = e.target.closest('button, a, [role="button"]');
+    if (!b || b.closest('#bottomNav') || b.matches(LG_CHIP_SEL) || !_lgIsPrimary(b)) return;
+    pressed = b; b.classList.add('lg-press');
+  }, { passive: true, capture: true });
+  document.addEventListener('pointerup', () => {
+    if (!pressed) return;
+    const el = pressed; pressed = null;
+    el.classList.remove('lg-press');
+    _lgFlash(el, 'lg-land', LG_GLOW_MS);
+    _lgGlowRing(el);
+  }, { passive: true, capture: true });
+  document.addEventListener('pointercancel', () => {
+    if (pressed) { pressed.classList.remove('lg-press'); pressed = null; }
+  }, { passive: true, capture: true });
+  document.addEventListener('click', e => {
+    if (_lgReduced() || !e.target.closest) return;
+    const chip = e.target.closest(LG_CHIP_SEL);
+    const sw = e.target.closest('.toggle-row, .cp-switch, .cp-row');
+    if (!chip && !sw) return;
+    // Let the app's own handler run first, then read the new state.
+    setTimeout(() => {
+      try {
+        if (chip && chip.isConnected && _lgSelected(chip)) { _lgFlash(chip, 'lg-land', LG_GLOW_MS); _lgGlowRing(chip); }
+        if (sw && sw.isConnected) _lgFlash(sw.querySelector('.t-thumb, .cp-switch-knob'), 'lg-swell', 420);
+      } catch (_) {}
+    }, 0);
+  }, { passive: true });
+}
+
 // ── Segmented-control sliding pill (same glide, app-wide) ──────────
 // Gives every segmented tab control (social Following/Public/Trending,
 // profile tabs, friend leaderboard, saved Spots/Posts) the same sliding
@@ -669,7 +759,7 @@ function _initNavLensHold(bar) {
 // the active class (.active or .on) moves — so the existing tab-switch
 // handlers need no changes. The static .active/.on backgrounds are removed
 // in CSS; this pill is the only highlight.
-const SEG_SELECTORS = '.social-sub-tabs-inner, .pf-tabs-inner, .pf-lb-tabs, .pf-saved-subtabs, #feedContent .feed-header';
+const SEG_SELECTORS = '.social-sub-tabs-inner, .pf-tabs-inner, .pf-lb-tabs, .pf-saved-subtabs, #feedContent .feed-header, #viewToggle';
 
 function _segActiveChild(c) {
   return c.querySelector(':scope > .active, :scope > .on');
@@ -702,11 +792,14 @@ function _moveSegPill(container, animate = true) {
     // offsetLeft/Top are relative to the (position:relative) container's padding
     // box; the pill shares that origin, and being inside the scroller it tracks
     // horizontal scroll on the profile tabs for free.
+    const fromX = parseFloat(pill.dataset.x);
     pill.style.width  = active.offsetWidth  + 'px';
     pill.style.height = active.offsetHeight + 'px';
     pill.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
     pill.style.opacity = '1';
+    pill.dataset.x = active.offsetLeft;
     if (!animate) { void pill.offsetWidth; pill.style.transition = ''; }
+    else if (!isNaN(fromX) && Math.abs(active.offsetLeft - fromX) > 2) _lgPillTravel(pill);
   } catch (e) { /* never let a pill measure crash a tab switch */ }
 }
 function _mountSegSlider(container) {
@@ -8804,6 +8897,8 @@ function toggleView() {
   const vi = document.getElementById('viewIcon');
   if (vi) vi.textContent = state.view === 'map' ? 'List' : 'Map';
   vt.classList.toggle('map-active', state.view === 'map');
+  vt.querySelector('.vs-list')?.classList.toggle('active', state.view !== 'map');
+  vt.querySelector('.vs-map')?.classList.toggle('active', state.view === 'map');
   _ccSync();
   if (state.view === 'map') {
     if (!state.map || !state._mapReady) initMap();
