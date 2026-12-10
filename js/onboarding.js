@@ -708,7 +708,14 @@ function obNext() {
 
 function obBack() {
   if (typeof haptic === 'function') haptic('light');
-  obGoTo(Math.max(obState.screen - 1, 0));
+  // Walk back over steps that no longer apply, using the same gates obGoTo
+  // uses going forward. Without this, Back from account (9) targeted alerts
+  // (8), which obGoTo auto-skips forward to 9 again, so Back did nothing; the
+  // same happened from alerts (8) → location (7) → 8 (Sofia audit 2026-12-10).
+  var t = Math.max(obState.screen - 1, 0);
+  if (t === OB_STEP.alerts && !_obAlertsStepApplies()) t = OB_STEP.location;
+  if (t === OB_STEP.location && !_obLocationStepApplies()) t = OB_STEP.social;
+  obGoTo(t);
 }
 
 function obSkip() {
