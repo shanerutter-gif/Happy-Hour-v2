@@ -70,6 +70,22 @@ const TITLE_META_OVERRIDES = {
   'night-hawk': {
     title: 'Night Hawk Coronado: Live-Fire Greek Restaurant at 1315 Orange Ave | Spotd',
     meta: 'Night Hawk in Coronado, San Diego — open-air live-fire Greek & Mediterranean dining at the Baby Grand Hotel, 1315 Orange Ave. Open daily: Mon–Thu 11am–10pm, Fri–Sat till 11pm, weekend brunch 10am–2pm. Hours, reviews & check-ins on Spotd.'
+  },
+  // Added 2026-12-11 (queue item 3, next: highest-impression zero-click
+  // venue page — 419 imp / 0 clicks Dec 3–9). Facts verified 2026-12-11
+  // against the venue's own site (yardhouse.com Brea location page +
+  // Brea-selected happy-hour page): 160 S Brea Blvd, Brea; happy hour
+  // Mon–Fri 3–6pm — half-off select apps & ALL pizzas, $2 off beer,
+  // wine, spirits & cocktails, $3 off 9oz wine, $4 off half yards; late
+  // night happy hour Sun–Wed 10pm–close (drink specials only). The same
+  // verification found the DB record stale: deals read "$2 off pints"
+  // (understates the drink discount, omits late night entirely) and
+  // hours claimed Sun 11am open (official: Sun 10am–12am); both were
+  // corrected in the DB in the same pass. Kill rule: <5 clicks by day
+  // 14 (2026-12-25) at >=400 impressions in that window gets reverted.
+  'yard-house-brea': {
+    title: 'Yard House Brea Happy Hour — Half-Off Apps & Pizzas, $2 Off Drafts | Spotd',
+    meta: 'Yard House Brea happy hour in Brea, Orange County: Mon-Fri 3-6pm — half-off select apps & all pizzas, $2 off beer, wine, spirits & cocktails. Late-night happy hour Sun-Wed 10pm-close. Hours, deals & check-ins on Spotd.'
   }
 };
 
