@@ -86,6 +86,22 @@ const TITLE_META_OVERRIDES = {
   'yard-house-brea': {
     title: 'Yard House Brea Happy Hour — Half-Off Apps & Pizzas, $2 Off Drafts | Spotd',
     meta: 'Yard House Brea happy hour in Brea, Orange County: Mon-Fri 3-6pm — half-off select apps & all pizzas, $2 off beer, wine, spirits & cocktails. Late-night happy hour Sun-Wed 10pm-close. Hours, deals & check-ins on Spotd.'
+  },
+  // Added 2026-12-12 (queue item 3, next: highest-impression zero-click
+  // venue page — 424 imp / 0 clicks Dec 4–10; query "miss ada" 317 imp /
+  // 0 clicks at position 11.3). Facts verified 2026-12-12 against the
+  // venue's own site (missadanyc.com): 184 DeKalb Ave, Brooklyn, NY
+  // 11205, Fort Greene; Mediterranean; dinner Tue–Sun, weekend brunch,
+  // closed Mon. The venue publishes no happy hour — no HH claim (BondST /
+  // By The Sea pattern). NOTE: the official site's structured hours
+  // snippet suggests later dinner closes (10:30pm/11:30pm) than the DB
+  // record (10pm/10pm/9pm); flagged for the venue-verification lane —
+  // the meta below carries no closing times. Kill rule: <5 clicks by
+  // day 14 (2026-12-26) at >=400 impressions in that window gets
+  // reverted.
+  'miss-ada': {
+    title: 'Miss Ada Fort Greene: Mediterranean Restaurant at 184 DeKalb Ave, Brooklyn | Spotd',
+    meta: 'Miss Ada in Fort Greene, Brooklyn — Mediterranean dining at 184 DeKalb Ave. Dinner Tue–Sun, weekend brunch Sat–Sun 11am–2:30pm, closed Mon. Hours, reviews & check-ins on Spotd.'
   }
 };
 
