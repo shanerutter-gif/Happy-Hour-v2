@@ -2849,16 +2849,56 @@ async function deleteList(listId) {
 }
 
 // ── CHECK-IN MAP DATA ─────────────────────────────────
+// check_ins has NO foreign key to profiles, so an embedded `profiles(...)`
+// select fails with PGRST200 and returns no rows (found 2026-12-12: the
+// venue-sheet "who's here" line and the Share "Out tonight" strip had read
+// [] since they shipped). Profiles are attached with a second query instead.
+async function _attachCheckinProfiles(rows) {
+  const ids = [...new Set((rows || []).map(r => r.user_id).filter(Boolean))];
+  if (!ids.length) return rows || [];
+  const { data, error } = await db.from('profiles')
+    .select('id, display_name, avatar_url, avatar_emoji, is_public').in('id', ids);
+  if (error) throw error;
+  const byId = {};
+  (data || []).forEach(p => { byId[p.id] = p; });
+  return rows.map(r => Object.assign({}, r, { profiles: byId[r.user_id] || null }));
+}
+
+// Tonight's user-attributed check-ins in a city, with profiles. Private
+// profiles (is_public = false) are dropped unless they're you: private is
+// owner-only (Item 8), so they're neither named nor counted to others.
 async function fetchTodayCheckInsWithProfiles(citySlug) {
   const today = localDateKey();
   try {
-    const { data } = await db.from('check_ins')
-      .select('venue_id, user_id, profiles(display_name, avatar_url, avatar_emoji)')
+    const { data, error } = await db.from('check_ins')
+      .select('venue_id, user_id, created_at')
       .eq('city_slug', citySlug)
       .eq('date', today)
       .not('user_id', 'is', null);
-    return data || [];
-  } catch(e) { return []; }
+    if (error) throw error;
+    const rows = await _attachCheckinProfiles(data || []);
+    const me = typeof currentUser !== 'undefined' && currentUser ? currentUser.id : null;
+    return rows.filter(r => r.user_id === me || (r.profiles && r.profiles.is_public !== false));
+  } catch(e) { console.warn('fetchTodayCheckInsWithProfiles error', e); return []; }
+}
+
+// People on the map (item 11): recent user check-ins in a city since `sinceIso`,
+// newest first, with the poster's public profile fields. Tri-state: null =
+// the read FAILED (the map shows nothing new and keeps quiet), [] = nobody.
+// The privacy filter (private profiles never shown to others) and the
+// "people you follow" scope are applied by the caller, mapPeopleVisible().
+async function fetchMapCheckIns(citySlug, sinceIso) {
+  try {
+    const { data, error } = await db.from('check_ins')
+      .select('venue_id, user_id, created_at')
+      .eq('city_slug', citySlug)
+      .gte('created_at', sinceIso)
+      .not('user_id', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(500);
+    if (error) throw error;
+    return await _attachCheckinProfiles(data || []);
+  } catch (e) { console.warn('fetchMapCheckIns error', e); return null; }
 }
 
 // ════════════════════════════════════════════════════════
