@@ -1451,6 +1451,97 @@ async function searchProfiles(query) {
     return data || [];
   } catch(e) { return []; }
 }
+// ── PEOPLE DISCOVERY (Share tab, item 10) ──────────────
+// Tri-state like the other integrity-fixed readers: null = the read FAILED,
+// [] = genuinely no matches. The Share-tab search paints an error state on
+// null and "No one found" only on [].
+async function searchPeople(query) {
+  // PostgREST or() filter: strip the characters that would break the
+  // filter syntax or act as wildcards, and quote the value.
+  const q = String(query || '').replace(/[%_,()*"\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!q) return [];
+  try {
+    const { data, error } = await db.from('profiles')
+      .select('id, display_name, username, avatar_emoji, avatar_url, is_official')
+      .not('display_name', 'is', null)
+      .or(`display_name.ilike."*${q}*",username.ilike."*${q}*"`)
+      .order('display_name')
+      .limit(20);
+    if (error) throw error;
+    const rows = data || [];
+    // Live follower counts for the result rows (profiles.follower_count
+    // drifts from user_follows, so it is never used). A failed count read
+    // only drops the count line; it never fails the search.
+    if (rows.length) {
+      const { data: f, error: fErr } = await db.from('user_follows')
+        .select('following_id').in('following_id', rows.map(r => r.id)).limit(5000);
+      if (!fErr) {
+        const n = {};
+        (f || []).forEach(e => { n[e.following_id] = (n[e.following_id] || 0) + 1; });
+        rows.forEach(r => { r.follower_count = n[r.id] || 0; });
+      }
+    }
+    return rows;
+  } catch (e) { console.warn('searchPeople error', e); return null; }
+}
+
+// Suggested people to follow. Ranking (V1), most specific signal first:
+//   1. followed by people you follow (friends-of-friends),
+//   2. live follower count (from user_follows),
+//   3. check-ins in the last 30 days, then the most recent one.
+// Excludes you, people you already follow, private profiles
+// (is_public = false) and profiles with no signal at all, so an empty list
+// is a real "nobody to suggest", not a padded random one.
+// Returns { following: [ids], items: [...] }, or null on a failed read.
+async function fetchPeopleSuggestions(viewerId, limit = 12) {
+  try {
+    const since = new Date(Date.now() - 30 * 86400000).toISOString();
+    const [f, c, p] = await Promise.all([
+      db.from('user_follows').select('follower_id, following_id').limit(10000),
+      db.from('check_ins').select('user_id, created_at').not('user_id', 'is', null).gte('created_at', since).limit(10000),
+      db.from('profiles').select('id, display_name, username, avatar_emoji, avatar_url, is_official, is_public')
+        .not('display_name', 'is', null).limit(5000),
+    ]);
+    const err = f.error || c.error || p.error;
+    if (err) throw err;
+    const edges = f.data || [];
+    const followers = {};
+    const mine = new Set();
+    edges.forEach(e => {
+      followers[e.following_id] = (followers[e.following_id] || 0) + 1;
+      if (e.follower_id === viewerId) mine.add(e.following_id);
+    });
+    const viaFriends = {};
+    edges.forEach(e => {
+      if (mine.has(e.follower_id) && e.following_id !== viewerId) (viaFriends[e.following_id] = viaFriends[e.following_id] || []).push(e.follower_id);
+    });
+    const recent = {}, last = {};
+    (c.data || []).forEach(r => {
+      recent[r.user_id] = (recent[r.user_id] || 0) + 1;
+      if (!last[r.user_id] || r.created_at > last[r.user_id]) last[r.user_id] = r.created_at;
+    });
+    const names = {};
+    (p.data || []).forEach(x => { names[x.id] = x.display_name; });
+    const items = (p.data || [])
+      .filter(x => x.id !== viewerId && !mine.has(x.id) && x.is_public !== false)
+      .map(x => ({
+        id: x.id, display_name: x.display_name, username: x.username,
+        avatar_emoji: x.avatar_emoji, avatar_url: x.avatar_url, is_official: x.is_official,
+        follower_count: followers[x.id] || 0,
+        recent_checkins: recent[x.id] || 0,
+        last_checkin: last[x.id] || '',
+        mutual_names: (viaFriends[x.id] || []).map(id => names[id]).filter(Boolean),
+      }))
+      .filter(x => x.mutual_names.length || x.follower_count || x.recent_checkins)
+      .sort((a, b) => (b.mutual_names.length - a.mutual_names.length)
+        || (b.follower_count - a.follower_count)
+        || (b.recent_checkins - a.recent_checkins)
+        || String(b.last_checkin).localeCompare(String(a.last_checkin)))
+      .slice(0, limit);
+    return { following: [...mine], items };
+  } catch (e) { console.warn('fetchPeopleSuggestions error', e); return null; }
+}
+
 async function savePrivacySetting(userId, isPublic) {
   try {
     // updateProfile resolves with the PostgREST result — a rejected upsert

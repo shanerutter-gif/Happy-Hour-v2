@@ -820,6 +820,7 @@ function openSocialTab() {
 
 function closeSocialTab() {
   document.getElementById('socialTab').classList.remove('tab-open');
+  sfPeopleClose();
   // Release the feed's video decoders when leaving the tab. The feed DOM stays in
   // place (hidden), so without this every <video> you scrolled past keeps its
   // native decode buffer alive in the background — a big chunk of the memory that
@@ -1798,7 +1799,7 @@ function renderSocialTab(tab) {
 
   // "Out tonight" strip always at the very top: venues with real
   // check-ins tonight (friends first), then 24h stories (item 6).
-  const storiesHtml = _outTonightStripHTML();
+  const storiesHtml = _outTonightStripHTML() + _sfpFeedRowHTML();
 
   // Pinned editorial posts always sit on top, in both Following and Public.
   const pinned = _socialItems.filter(i => i.type === 'editorial' && _socialPinnedIds.has(i.id));
@@ -8495,7 +8496,7 @@ function _plPersonRow(p) {
   const me = currentUser && currentUser.id === p.id;
   const open = `closeSubPage('profileListPage');${me ? 'openProfile()' : `openPublicProfile('${_jsq(p.id)}')`}`;
   const btn = me ? '' : (currentUser
-    ? `<button class="people-follow-btn ${p.viewer_follows ? 'following' : ''}" onclick="toggleFollowFromSearch('${_jsq(p.id)}',this)">${p.viewer_follows ? '✓ Following' : '+ Follow'}</button>`
+    ? `<button class="people-follow-btn ${p.viewer_follows ? 'following' : ''}" data-follow-uid="${esc(p.id)}" onclick="toggleFollowFromSearch('${_jsq(p.id)}',this)">${p.viewer_follows ? '✓ Following' : '+ Follow'}</button>`
     : `<button class="people-follow-btn" onclick="openAuth('signin','follow')">+ Follow</button>`);
   return `<div class="people-row">
     <div class="people-avatar" onclick="${open}">${initialsAvatar(name, '', p.avatar_emoji, p.avatar_url)}</div>
@@ -8927,7 +8928,7 @@ function peopleRowHTML(p, followingSet) {
       <div class="people-name">${esc(name)}</div>
       ${p.bio ? `<div class="people-bio">${esc(p.bio)}</div>` : ''}
     </div>
-    <button class="people-follow-btn ${isF ? 'following' : ''}" onclick="toggleFollowFromSearch('${p.id}',this)">
+    <button class="people-follow-btn ${isF ? 'following' : ''}" data-follow-uid="${esc(p.id)}" onclick="toggleFollowFromSearch('${p.id}',this)">
       ${isF ? '✓ Following' : '+ Follow'}
     </button>
   </div>`;
@@ -8946,27 +8947,276 @@ function refreshFollowStats() {
   // Also update pub-follow-btn in open public profiles
 }
 
-async function toggleFollowFromSearch(userId, btn) {
-  if (!currentUser) return;
-  if(typeof haptic==='function')haptic('light');
-  const isNowFollowing = btn.classList.contains('following');
-  if (isNowFollowing) {
-    const ok = await unfollowUser(currentUser.id, userId);
-    if (!ok) { showToast('Could not unfollow — try again'); return; }
-    state._following?.delete(userId);
-    btn.classList.remove('following');
-    btn.textContent = '+ Follow';
-    showToast('Unfollowed');
-  } else {
-    const ok = await followUser(currentUser.id, userId);
-    if (!ok) { showToast('Could not follow — try again'); return; }
-    state._following?.add(userId);
-    btn.classList.add('following');
-    btn.textContent = '✓ Following';
-    showToast('Following!');
-    await checkAndAwardBadges(currentUser.id);
+// Optimistic follow / unfollow (item 10), the same pattern as the feed's
+// likes (item 7): every button for that person flips in the same tap, the
+// write runs behind, a failure rolls back to the last confirmed state with
+// a toast, and taps during a write record the latest intent (<= 3 writes).
+// Used by the Share-tab people search + suggestions, Find People and the
+// profile follower/following lists. Writes go through the existing
+// followUser / unfollowUser (user_follows).
+const _followWant = {}, _followBusy = {};
+function _uidSel(id) { return String(id).replace(/["\\]/g, ''); }
+function _setFollowUI(userId, on, btn) {
+  const btns = new Set(document.querySelectorAll(`.people-follow-btn[data-follow-uid="${_uidSel(userId)}"]`));
+  if (btn) btns.add(btn);
+  btns.forEach(b => {
+    b.classList.toggle('following', on);
+    b.textContent = on ? '✓ Following' : '+ Follow';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  // Follower counts shown next to this person move with the button:
+  // data-fc-base is their count NOT including you.
+  document.querySelectorAll(`[data-fc-uid="${_uidSel(userId)}"]`).forEach(el => {
+    const n = (Number(el.dataset.fcBase) || 0) + (on ? 1 : 0);
+    el.textContent = n === 1 ? '1 follower' : `${n} followers`;
+  });
+  if (state._following instanceof Set) {
+    const was = state._following.has(userId);
+    const el = document.getElementById('stat-following');
+    if (el) el.textContent = state._following.size + (on && !was ? 1 : 0) - (!on && was ? 1 : 0);
   }
-  refreshFollowStats();
+}
+async function toggleFollowFromSearch(userId, btn) {
+  if (!currentUser) { openAuth('signin', 'follow'); return; }
+  if (!userId || userId === currentUser.id) return;
+  if (typeof haptic === 'function') haptic('light');
+  if (!(state._following instanceof Set)) state._following = new Set();
+  const shown = btn ? btn.classList.contains('following') : state._following.has(userId);
+  const cur = (userId in _followWant) ? _followWant[userId] : shown;
+  const want = !cur;
+  _followWant[userId] = want;
+  _setFollowUI(userId, want, btn);
+  track('people_follow_toggle', { follow: want, surface: (btn && btn.dataset.surface) || 'list' });
+  if (_followBusy[userId]) return;
+  _followBusy[userId] = true;
+  let confirmed = cur;
+  try {
+    for (let writes = 0; _followWant[userId] !== confirmed && writes < 3; writes++) {
+      const target = _followWant[userId];
+      const ok = target ? await followUser(currentUser.id, userId) : await unfollowUser(currentUser.id, userId);
+      if (!ok) {
+        delete _followWant[userId];
+        _setFollowUI(userId, confirmed, btn);
+        showToast(target ? 'Could not follow — try again' : 'Could not unfollow — try again');
+        return;
+      }
+      confirmed = target;
+      if (target) {
+        state._following.add(userId);
+        try { checkAndAwardBadges(currentUser.id); } catch (e) {}
+      } else state._following.delete(userId);
+    }
+    if ((userId in _followWant) && _followWant[userId] !== confirmed) _setFollowUI(userId, confirmed, btn);
+  } finally {
+    _followBusy[userId] = false;
+    delete _followWant[userId];
+    refreshFollowStats();
+  }
+}
+
+// ── SHARE TAB: PEOPLE DISCOVERY (item 10) ─────────────
+// A search bar at the top of the Share tab (above the sub-tabs and feed)
+// plus "Suggested for you". Focusing the search opens a people panel in
+// place of the feed: empty query = suggestions, typing = debounced search
+// over display name + username. A horizontal "Suggested for you" row also
+// sits at the top of the Following / Public feeds.
+// Data: searchPeople / fetchPeopleSuggestions (data helper file), tri-state,
+// so a failed read shows an error with Try again, never "No one found".
+// Follows go through toggleFollowFromSearch (optimistic, above). Profile
+// taps go through openPublicProfile, which runs the item 8 privacy check
+// server-side before showing anything.
+const SFP_DEBOUNCE_MS = 250;
+const SFP_SUGGEST_TTL = 5 * 60 * 1000;
+let _sfpTimer = null, _sfpSeq = 0, _sfpQuery = '';
+let _sfpSugg = undefined, _sfpSuggAt = 0, _sfpSuggFor = null, _sfpSuggPromise = null;
+
+function _sfpEls() {
+  return {
+    tab: document.getElementById('socialTab'),
+    input: document.getElementById('sfPeopleInput'),
+    panel: document.getElementById('sfPeoplePanel'),
+    cancel: document.getElementById('sfPeopleCancel'),
+  };
+}
+function _sfpFollowerText(p) {
+  const n = Number(p.follower_count) || 0;
+  const base = n - (state._following && state._following.has && state._following.has(p.id) ? 1 : 0);
+  return `<span data-fc-uid="${esc(p.id)}" data-fc-base="${Math.max(0, base)}">${n === 1 ? '1 follower' : `${n} followers`}</span>`;
+}
+function _sfpMetaHTML(p, kind) {
+  const parts = [];
+  if (p.username) parts.push(`@${esc(p.username)}`);
+  if (kind === 'suggest' && p.mutual_names && p.mutual_names.length) {
+    const more = p.mutual_names.length - 1;
+    parts.push(`Followed by ${esc(String(p.mutual_names[0]).split(' ')[0])}${more > 0 ? ` + ${more} more` : ''}`);
+  }
+  if (typeof p.follower_count === 'number' && (p.follower_count > 0 || kind === 'search')) parts.push(_sfpFollowerText(p));
+  if (kind === 'suggest' && !parts.length && p.recent_checkins) parts.push(`${p.recent_checkins} check-in${p.recent_checkins === 1 ? '' : 's'} this month`);
+  return parts.join(' · ');
+}
+function _sfpFollowBtn(p, surface) {
+  const isF = !!(state._following && state._following.has && state._following.has(p.id));
+  return `<button class="people-follow-btn ${isF ? 'following' : ''}" data-follow-uid="${esc(p.id)}" data-surface="${surface}" aria-pressed="${isF}" onclick="event.stopPropagation();toggleFollowFromSearch('${_jsq(p.id)}',this)">${isF ? '✓ Following' : '+ Follow'}</button>`;
+}
+function _sfpRowHTML(p, kind) {
+  const name = p.display_name || 'Spotd User';
+  const open = `openPublicProfile('${_jsq(p.id)}')`;
+  const meta = _sfpMetaHTML(p, kind);
+  return `<div class="people-row">
+    <div class="people-avatar" onclick="${open}">${initialsAvatar(name, '', p.avatar_emoji, p.avatar_url)}</div>
+    <div class="people-info" onclick="${open}">
+      <div class="people-name">${esc(name)}</div>
+      ${meta ? `<div class="people-bio">${meta}</div>` : ''}
+    </div>
+    ${_sfpFollowBtn(p, kind === 'search' ? 'share_search' : 'share_suggest_list')}
+  </div>`;
+}
+function _sfpStateHTML(title, sub, retry) {
+  return `<div class="sfp-state" role="status">
+    <div class="sfp-state-title">${title}</div>
+    ${sub ? `<div class="sfp-state-sub">${sub}</div>` : ''}
+    ${retry ? `<button class="sfp-retry" onclick="${retry}">Try again</button>` : ''}
+  </div>`;
+}
+
+// Suggestions, cached per signed-in user for 5 minutes.
+function _sfpLoadSuggestions(force) {
+  if (!currentUser) return Promise.resolve(null);
+  const fresh = _sfpSuggFor === currentUser.id && _sfpSugg && (Date.now() - _sfpSuggAt) < SFP_SUGGEST_TTL;
+  if (!force && fresh) return Promise.resolve(_sfpSugg);
+  if (!force && _sfpSuggPromise) return _sfpSuggPromise;
+  const uid = currentUser.id;
+  const p = fetchPeopleSuggestions(uid, 12).then(res => {
+    if (_sfpSuggPromise === p) _sfpSuggPromise = null;
+    if (!currentUser || currentUser.id !== uid) return null;
+    _sfpSuggFor = uid;
+    _sfpSugg = res;   // null = the read failed
+    _sfpSuggAt = res ? Date.now() : 0;
+    // The suggestion read also returns who you follow, which keeps every
+    // Follow button on these surfaces truthful.
+    if (res && !Object.keys(_followWant).length) state._following = new Set(res.following);
+    _sfpPaintFeedRow();
+    return res;
+  });
+  _sfpSuggPromise = p;
+  return p;
+}
+
+async function _sfpRenderSuggested() {
+  const { panel } = _sfpEls();
+  if (!panel) return;
+  const seq = ++_sfpSeq;
+  const label = `<div class="sfp-label">Suggested for you</div>`;
+  if (!(_sfpSuggFor === (currentUser && currentUser.id) && _sfpSugg)) panel.innerHTML = label + _rowSkeletonHTML(5);
+  const res = await _sfpLoadSuggestions(false);
+  if (seq !== _sfpSeq || _sfpQuery) return;
+  if (!res) {
+    panel.innerHTML = label + _sfpStateHTML("Couldn't load suggestions", 'Check your connection and try again.', 'sfpRetrySuggestions()');
+    return;
+  }
+  if (!res.items.length) {
+    panel.innerHTML = label + _sfpStateHTML('No suggestions right now', "There's no one new to suggest yet. Search above to find someone by name.");
+    return;
+  }
+  panel.innerHTML = label + res.items.map(p => _sfpRowHTML(p, 'suggest')).join('');
+}
+function sfpRetrySuggestions() {
+  _sfpLoadSuggestions(true);
+  _sfpRenderSuggested();
+}
+
+async function _sfpRunSearch(q) {
+  const { panel } = _sfpEls();
+  if (!panel || !currentUser) return;
+  const seq = ++_sfpSeq;
+  const [rows, following] = await Promise.all([
+    searchPeople(q),
+    state._following instanceof Set ? Promise.resolve(state._following) : getFollowing(currentUser.id).then(r => r && new Set(r)),
+  ]);
+  if (seq !== _sfpSeq) return;
+  if (rows === null || !following) {
+    panel.innerHTML = _sfpStateHTML("Couldn't search right now", 'Check your connection and try again.', 'sfpRetrySearch()');
+    return;
+  }
+  state._following = following;
+  const list = rows.filter(p => p.id !== currentUser.id);
+  if (!list.length) {
+    panel.innerHTML = _sfpStateHTML(`No one found for “${esc(q)}”`, 'Check the spelling or try another name.');
+    return;
+  }
+  panel.innerHTML = `<div class="sfp-label">People</div>` + list.map(p => _sfpRowHTML(p, 'search')).join('');
+}
+function sfpRetrySearch() {
+  const { panel } = _sfpEls();
+  if (_sfpQuery && panel) { panel.innerHTML = _rowSkeletonHTML(4); _sfpRunSearch(_sfpQuery); }
+}
+
+function sfPeopleOpen() {
+  if (!currentUser) { openAuth('signin', 'follow'); return; }
+  const { tab, panel, cancel } = _sfpEls();
+  if (!tab || !panel) return;
+  if (!tab.classList.contains('social-tab--people')) {
+    tab.classList.add('social-tab--people');
+    panel.hidden = false;
+    if (cancel) cancel.hidden = false;
+    track('people_search_open', {});
+  }
+  if (!_sfpQuery) _sfpRenderSuggested();
+}
+function sfPeopleInput(value) {
+  const { tab, panel } = _sfpEls();
+  if (!panel) return;
+  if (!tab.classList.contains('social-tab--people')) sfPeopleOpen();
+  _sfpQuery = String(value || '').trim();
+  clearTimeout(_sfpTimer);
+  if (!_sfpQuery) { _sfpRenderSuggested(); return; }
+  _sfpSeq++;   // a reply to an older query can no longer paint
+  if (!panel.querySelector('.sfp-skel')) panel.innerHTML = `<div class="sfp-skel">${_rowSkeletonHTML(4)}</div>`;
+  _sfpTimer = setTimeout(() => _sfpRunSearch(_sfpQuery), SFP_DEBOUNCE_MS);
+}
+function sfPeopleClose() {
+  const { tab, input, panel, cancel } = _sfpEls();
+  clearTimeout(_sfpTimer);
+  _sfpSeq++;
+  _sfpQuery = '';
+  if (input) { input.value = ''; input.blur(); }
+  if (tab) tab.classList.remove('social-tab--people');
+  if (panel) { panel.hidden = true; panel.innerHTML = ''; }
+  if (cancel) cancel.hidden = true;
+  _sfpPaintFeedRow();   // pick up follows made in the panel
+}
+
+// The horizontal "Suggested for you" row at the top of the feed. It renders
+// nothing until suggestions load, and nothing when there are none or the
+// read failed: the people panel shows those states, the feed stays clean.
+function _sfpFeedRowInnerHTML() {
+  const res = currentUser && _sfpSuggFor === currentUser.id ? _sfpSugg : null;
+  if (!res || !res.items.length) return '';
+  const cards = res.items.map(p => {
+    const name = p.display_name || 'Spotd User';
+    const open = `openPublicProfile('${_jsq(p.id)}')`;
+    return `<div class="sfp-card">
+      <div class="sfp-card-av" onclick="${open}">${initialsAvatar(name, '', p.avatar_emoji, p.avatar_url)}</div>
+      <div class="sfp-card-name" onclick="${open}">${esc(name)}</div>
+      <div class="sfp-card-meta">${_sfpMetaHTML(p, 'suggest') || '&nbsp;'}</div>
+      ${_sfpFollowBtn(p, 'share_suggest_row')}
+    </div>`;
+  }).join('');
+  return `<div class="sfp-row-head"><span class="sfp-label sfp-label--row">Suggested for you</span><button class="sfp-row-see" onclick="sfPeopleOpen();document.getElementById('sfPeopleInput')?.focus()">See all</button></div>
+    <div class="sfp-scroller">${cards}</div>`;
+}
+function _sfpFeedRowHTML() {
+  if (!currentUser) return '';
+  _sfpLoadSuggestions(false);
+  return `<section class="sfp-row" id="sfpFeedRow" aria-label="Suggested for you">${_sfpFeedRowInnerHTML()}</section>`;
+}
+function _sfpPaintFeedRow() {
+  const row = document.getElementById('sfpFeedRow');
+  if (!row) return;
+  const x = row.querySelector('.sfp-scroller')?.scrollLeft || 0;
+  row.innerHTML = _sfpFeedRowInnerHTML();
+  const sc = row.querySelector('.sfp-scroller');
+  if (sc && x) sc.scrollLeft = x;
 }
 
 

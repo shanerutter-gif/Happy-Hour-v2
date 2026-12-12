@@ -1958,3 +1958,84 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 .pl-state--private { color: var(--muted); }
 .pl-state-t { font-weight: 800; font-size: 16px; color: var(--text); }
 .pl-state-s { font-size: 13px; }
+
+/* ════════════════════════════════════════════════════════════════════════
+   SHARE PEOPLE DISCOVERY (item 10, 2026-12-12): a people search bar at the
+   top of the Share tab, a people panel that replaces the feed while it is in
+   use (suggestions when empty, results when typing), and a horizontal
+   "Suggested for you" row at the top of the feed. Tokens only; follow
+   buttons reuse .people-follow-btn (gradient when not following, ghost when
+   following). Cards use the soft centred --clay-sm, never a stacked look.
+   ════════════════════════════════════════════════════════════════════════ */
+.sfp-bar {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-3);
+  flex-shrink: 0; background: var(--bg);
+}
+.sfp-bar .pp-search { flex: 1; margin: 0; min-height: 40px; }
+.sfp-bar .pp-search-input { padding: var(--space-2) 0; }
+.sfp-cancel {
+  flex: 0 0 auto; min-height: var(--tap); padding: 0 var(--space-1);
+  border: 0; background: none; cursor: pointer;
+  font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 600; color: var(--coral);
+}
+.sfp-cancel[hidden] { display: none; }
+.sfp-panel { display: none; }
+.social-tab--people .sfp-panel {
+  display: block; flex: 1; min-height: 0;
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 0 0 var(--nav-clear);
+}
+.social-tab--people .social-sub-tabs,
+.social-tab--people .social-ptr,
+.social-tab--people #socialFeedContent { display: none; }
+.sfp-label {
+  margin: var(--space-2) var(--space-4) var(--space-1);
+  font-size: var(--fs-meta); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+}
+.sfp-label--row { margin: 0; }
+.sfp-panel .people-bio { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sfp-state { padding: var(--space-8) var(--space-6); text-align: center; }
+.sfp-state-title { font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 700; color: var(--ink); }
+.sfp-state-sub { margin-top: var(--space-1); font-size: 14px; color: var(--muted); line-height: 1.45; }
+.sfp-retry {
+  margin-top: var(--space-4); min-height: 40px; padding: 0 var(--space-5);
+  border: 1.5px solid var(--ink-18); border-radius: var(--r-pill); background: transparent;
+  font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer;
+}
+/* Feed row */
+.sfp-row:empty { display: none; }
+.sfp-row { padding: var(--space-3) 0 var(--space-4); }
+.sfp-row-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--space-4) var(--space-2);
+}
+.sfp-row-see {
+  min-height: 32px; padding: 0; border: 0; background: none; cursor: pointer;
+  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; color: var(--coral);
+}
+.sfp-scroller {
+  display: flex; gap: var(--space-3);
+  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity;
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  scrollbar-width: none;
+}
+.sfp-scroller::-webkit-scrollbar { display: none; }
+.sfp-card {
+  flex: 0 0 140px; scroll-snap-align: start;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: var(--space-4) var(--space-3) var(--space-3);
+  text-align: center; background: var(--card);
+  border-radius: var(--r-md); box-shadow: var(--clay-sm);
+}
+.sfp-card-av {
+  width: 56px; height: 56px; flex-shrink: 0; cursor: pointer;
+  border-radius: var(--r-pill); overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.sfp-card-av .initials-avatar { font-size: 22px; }
+.sfp-card-av img { width: 100%; height: 100%; object-fit: cover; }
+.sfp-card-name, .sfp-card-meta { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sfp-card-name { font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.sfp-card-meta { font-size: 12px; color: var(--muted); }
+.sfp-card .people-follow-btn { width: 100%; margin-top: var(--space-1); }

@@ -57,7 +57,7 @@ for (const fn of ['toggleFollowUser', 'toggleFollowFromSearch', 'toggleVenueFoll
   const fnSrc = extract(appSrc, fn);
   check(`${fn} found in js/app.js`, !!fnSrc);
   check(`${fn} captures the follow/unfollow result and bails on failure`,
-    /const ok = await (un)?follow(User|Venue)\(/.test(fnSrc) && /if \(!ok\)/.test(fnSrc));
+    /const ok = (target \? )?await (un)?follow(User|Venue)\(/.test(fnSrc) && /if \(!ok\)/.test(fnSrc));
 }
 
 console.log(`profile-follow-integrity: ${passed} passed, ${failed} failed`);
