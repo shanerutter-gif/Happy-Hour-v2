@@ -25,7 +25,7 @@ const counts = dataLayer.slice(dataLayer.indexOf('async function fetchCheckInCou
 check('fetchCheckInCounts excludes rows with no user_id', /\.not\('user_id', 'is', null\)/.test(counts));
 
 // Header chrome.
-const header = html.slice(html.indexOf('<div class="social-header">'), html.indexOf('<div class="social-sub-tabs"'));
+const header = html.slice(html.indexOf('<div class="social-header">'), html.indexOf('<div class="sfp-bar"'));
 check('share header has no find-people button', !header.includes('openFindPeople'));
 check('share header keeps guides (founder request)', header.includes('class="social-guides-btn"'));
 check('share header: guides + messages + notifications only', (header.match(/<button/g) || []).length === 3);
