@@ -9556,77 +9556,106 @@ function updateMapMarkers() {
   loadMapCheckIns();
 }
 
+// ── PEOPLE ON THE MAP (item 11) ───────────────────────
+// Your people's recent check-ins, as avatar markers above the venue pin.
+// Window: check-ins from the last MAP_PEOPLE_HOURS hours (one marker per
+// person, at their newest check-in). Scope: people you follow, plus you.
+// Privacy (hard rules): a private profile (is_public = false) is never shown
+// to anyone but its owner, which is the Item 8 rule; guests see no people.
+// Live location is NOT shown: there is no opt-in for it yet (see CLAUDE.md).
+const MAP_PEOPLE_HOURS = 4;
+let _mapPeopleSeq = 0;
+function _agoShort(iso) {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (!isFinite(m) || m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return `${h}h${r ? ` ${r}m` : ''} ago`;
+}
+// Pure: which check-in rows (newest first) this viewer may see on the map.
+function mapPeopleVisible(rows, viewerId, following) {
+  if (!viewerId || !Array.isArray(rows)) return [];
+  const seen = new Set(), out = [];
+  for (const r of rows) {
+    if (!r || !r.user_id || seen.has(r.user_id)) continue;
+    const me = r.user_id === viewerId;
+    if (!me && !(following && following.has(r.user_id))) continue;   // scope: people you follow
+    if (!me && (!r.profiles || r.profiles.is_public === false)) continue;   // private = owner-only; no profile = no marker
+    seen.add(r.user_id);
+    out.push(r);
+  }
+  return out;
+}
+function _mapPeopleClear() {
+  if (state._checkinMarkerLayer && state.map) state.map.removeLayer(state._checkinMarkerLayer);
+  state._checkinMarkerLayer = null;
+}
+function _mapPersonName(r) {
+  return r.user_id === (currentUser && currentUser.id) ? 'You' : ((r.profiles && r.profiles.display_name) || 'Someone');
+}
+function _mapPersonPopupHTML(venue, ppl) {
+  const rows = ppl.map(r => {
+    const me = r.user_id === (currentUser && currentUser.id);
+    const p = r.profiles || {};
+    const open = me ? `openProfile()` : `openPublicProfile('${_jsq(r.user_id)}')`;
+    return `<button class="mpp-row" onclick="${open}">
+      <span class="mpp-row-av">${initialsAvatar(p.display_name || '?', '', p.avatar_emoji, p.avatar_url)}</span>
+      <span class="mpp-row-txt"><b>${esc(_mapPersonName(r))}</b> at ${esc(venue.name)} · <span class="mpp-ago">${_agoShort(r.created_at)}</span></span>
+    </button>`;
+  }).join('');
+  return `<div class="mpp-pop">${rows}
+    <button class="mpp-venue" onclick="openModal('${_jsq(String(venue.id))}','venue')">View ${esc(venue.name)}</button>
+  </div>`;
+}
+function _mapPersonMarker(venue, ppl) {
+  const shown = ppl.slice(0, 3);
+  const extra = ppl.length - shown.length;
+  const avs = shown.map(r => {
+    const p = r.profiles || {};
+    return `<span class="mpp-av">${initialsAvatar(p.display_name || '?', '', p.avatar_emoji, p.avatar_url)}</span>`;
+  }).join('') + (extra > 0 ? `<span class="mpp-av mpp-more">+${extra}</span>` : '');
+  const n = shown.length + (extra > 0 ? 1 : 0);
+  const w = 48 + (n - 1) * 30;   // 3px pad + 42px first avatar, +30px per overlapping one
+  const label = `${ppl.map(_mapPersonName).join(', ')} at ${venue.name}`;
+  const icon = L.divIcon({
+    className: 'mpp-icon',
+    html: `<div class="mpp" role="button" aria-label="${esc(label)}">${avs}<span class="mpp-tail" aria-hidden="true"></span></div>`,
+    iconSize: [w, 48],
+    iconAnchor: [w / 2, 58],   // sits just above the venue pin
+    popupAnchor: [0, -56],
+  });
+  const marker = L.marker([venue.lat, venue.lng], { icon, zIndexOffset: 2000, keyboard: true, title: label });
+  marker.bindPopup(() => _mapPersonPopupHTML(venue, ppl), { maxWidth: 280, minWidth: 220, className: 'mp-popup mpp-popup', autoPan: true });
+  marker._people = ppl.map(r => r.user_id);
+  return marker;
+}
 async function loadMapCheckIns() {
   if (!state.city || !state.map) return;
-  var checkIns = await fetchTodayCheckInsWithProfiles(state.city.slug);
-  if (!checkIns.length) return;
-
-  // Group by venue
-  var byVenue = {};
-  checkIns.forEach(function(c) {
-    if (!byVenue[c.venue_id]) byVenue[c.venue_id] = [];
-    byVenue[c.venue_id].push(c);
-  });
-
-  // Remove old layer
-  if (state._checkinMarkerLayer) {
-    state.map.removeLayer(state._checkinMarkerLayer);
-  }
-  // Use MarkerCluster just like venue pins for proper clustering
-  state._checkinMarkerLayer = L.markerClusterGroup({
-    maxClusterRadius: 40,
-    spiderfyOnMaxZoom: true,
-    showCoverageOnHover: false,
-    zoomToBoundsOnClick: true,
-    disableClusteringAtZoom: 17,
-    animate: true,
-    animateAddingMarkers: false,
-    chunkedLoading: true,
-    iconCreateFunction: function(cluster) {
-      var count = cluster.getChildCount();
-      return L.divIcon({
-        className: '',
-        html: '<div class="map-checkin-cluster-icon">' + count + '</div>',
-        iconSize: [36, 36],
-        iconAnchor: [18, 18],
-      });
-    }
-  }).addTo(state.map);
-
-  var markers = [];
-  Object.keys(byVenue).forEach(function(venueId) {
-    var venue = state.venues.find(function(v) { return String(v.id) === String(venueId); });
+  const seq = ++_mapPeopleSeq;
+  if (!currentUser) { _mapPeopleClear(); return; }
+  const since = new Date(Date.now() - MAP_PEOPLE_HOURS * 3600000).toISOString();
+  const [rows, following] = await Promise.all([
+    fetchMapCheckIns(state.city.slug, since),
+    state._following instanceof Set ? Promise.resolve(state._following)
+      : getFollowing(currentUser.id).then(r => (r ? new Set(r) : null)),
+  ]);
+  if (seq !== _mapPeopleSeq || !state.map || !currentUser) return;
+  if (rows === null) return;   // failed read: leave the map as it was
+  if (following && !(state._following instanceof Set)) state._following = following;
+  const people = mapPeopleVisible(rows, currentUser.id, following);
+  _mapPeopleClear();
+  if (!people.length) return;
+  const byVenue = {};
+  people.forEach(r => { (byVenue[r.venue_id] = byVenue[r.venue_id] || []).push(r); });
+  const layer = L.layerGroup();
+  Object.keys(byVenue).forEach(vid => {
+    const venue = (state.venues || []).find(v => String(v.id) === String(vid));
     if (!venue || !venue.lat || !venue.lng) return;
-    var users = byVenue[venueId];
-    var names = users.slice(0, 3).map(function(u) {
-      return u.profiles?.display_name || 'Someone';
-    });
-    var label = names.join(', ');
-    if (users.length > 3) label += ' +' + (users.length - 3);
-
-    var avatarHtml = '<div class="map-checkin-cluster" title="' + label + '">';
-    users.slice(0, 3).forEach(function(u, i) {
-      var name = u.profiles?.display_name || '?';
-      var initials = name.split(' ').map(function(w) { return w[0]; }).join('').toUpperCase().slice(0, 2);
-      avatarHtml += '<div class="map-checkin-av" style="z-index:' + (3 - i) + '">' + initials + '</div>';
-    });
-    if (users.length > 3) {
-      avatarHtml += '<div class="map-checkin-av map-checkin-more">+' + (users.length - 3) + '</div>';
-    }
-    avatarHtml += '</div>';
-
-    var icon = L.divIcon({
-      className: '',
-      html: avatarHtml,
-      iconSize: [users.length > 1 ? 60 : 28, 28],
-      iconAnchor: [users.length > 1 ? 30 : 14, -8],
-    });
-
-    var marker = L.marker([venue.lat, venue.lng], { icon: icon, interactive: true });
-    marker.bindPopup('<div style="font-size:13px;font-weight:600;color:var(--text)">' + label + '</div><div style="font-size:11px;color:var(--muted)">checked in at ' + esc(venue.name) + '</div>', { maxWidth: 200 });
-    markers.push(marker);
+    layer.addLayer(_mapPersonMarker(venue, byVenue[vid]));
   });
-  state._checkinMarkerLayer.addLayers(markers);
+  layer.addTo(state.map);
+  state._checkinMarkerLayer = layer;
+  track('map_people_shown', { people: people.length, venues: Object.keys(byVenue).length });
 }
 
 // Map popup (Phase 7b, Liquid Glass): name, then "neighborhood · today's

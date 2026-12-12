@@ -2039,3 +2039,63 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 .sfp-card-name { font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer; }
 .sfp-card-meta { font-size: 12px; color: var(--muted); }
 .sfp-card .people-follow-btn { width: 100%; margin-top: var(--space-1); }
+
+/* ════════════════════════════════════════════════════════════════════════
+   PEOPLE ON THE MAP (item 11, 2026-12-12): avatar markers for the recent
+   check-ins of people you follow, sitting just above the venue pin, plus
+   their popup rows ("Alex at The Hills Pub · 24m ago"). Tokens only; one
+   soft centred shadow; no blur (markers repeat). Avatars are in fixed-size
+   frames (the initialsAvatar <img> is width:100%).
+   ════════════════════════════════════════════════════════════════════════ */
+.mpp-icon { background: none; border: 0; }
+.mpp {
+  position: relative; display: inline-flex; align-items: center;
+  padding: 3px; border-radius: var(--r-pill);
+  background: var(--card); box-shadow: var(--clay-sm);
+  cursor: pointer;
+  transition: scale var(--motion-fast) var(--ease-out);
+}
+.mpp:active { scale: .98; }
+.mpp-av {
+  width: 34px; height: 34px; flex-shrink: 0;
+  border-radius: var(--r-pill); overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg2);
+  border: 2px solid var(--coral);
+  margin: 4px;
+}
+.mpp-av + .mpp-av { margin-left: -8px; }
+.mpp-av img { width: 100%; height: 100%; object-fit: cover; }
+.mpp-av .initials-avatar { font-size: 17px; }
+.mpp-more {
+  font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 700;
+  color: var(--ink); border-color: var(--ink-18);
+}
+.mpp-tail {
+  position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px;
+  background: var(--card); transform: translateX(-50%) rotate(45deg);
+  border-radius: 2px;
+}
+/* Popup rows */
+.mpp-pop { display: flex; flex-direction: column; gap: var(--space-1); }
+.mpp-row {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%;
+  min-height: var(--tap); padding: var(--space-1) 0;
+  border: 0; background: none; cursor: pointer; text-align: left;
+  font-family: 'DM Sans', sans-serif; font-size: 14px; color: var(--text);
+}
+.mpp-row-av {
+  width: 32px; height: 32px; flex-shrink: 0;
+  border-radius: var(--r-pill); overflow: hidden;
+  display: flex; align-items: center; justify-content: center; background: var(--bg2);
+}
+.mpp-row-av img { width: 100%; height: 100%; object-fit: cover; }
+.mpp-row-txt { line-height: 1.35; }
+.mpp-row-txt b { font-weight: 700; color: var(--ink); }
+.mpp-ago { color: var(--muted); white-space: nowrap; }
+.mpp-venue {
+  margin-top: var(--space-1); min-height: 36px; padding: 0 var(--space-4);
+  border: 1.5px solid var(--ink-18); border-radius: var(--r-pill); background: transparent;
+  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) { .mpp { transition: none; } }

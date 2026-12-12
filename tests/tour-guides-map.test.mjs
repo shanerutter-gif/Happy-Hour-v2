@@ -42,9 +42,11 @@ check('map: no clusterclick bottom-sheet handler on venue layer',
   !app.includes("on('clusterclick'"));
 check('map: openClusterSheet fully removed',
   !app.includes('openClusterSheet') && !app.includes('clusterSheet'));
-// Check-in overlay layer keeps its own clustering behavior (untouched).
-check('map: check-in layer still clusters',
-  app.includes('state._checkinMarkerLayer = L.markerClusterGroup({'));
+// Check-in overlay layer: since item 11 (2026-12-12) it is one avatar marker
+// per venue for the people you follow (no clustering needed); guarded in
+// tests/map-people.test.mjs.
+check('map: check-in layer groups people per venue',
+  app.includes('layer.addLayer(_mapPersonMarker(venue, byVenue[vid]));') && app.includes('state._checkinMarkerLayer = layer;'));
 // Pin label fixes from the earlier sweep are intact.
 check('map: pin labels escaped',
   app.includes('<span class="map-flag-deal">${esc(label)}</span>') && app.includes('aria-label="${esc(v.name)}"'));
