@@ -102,6 +102,20 @@ const TITLE_META_OVERRIDES = {
   'miss-ada': {
     title: 'Miss Ada Fort Greene: Mediterranean Restaurant at 184 DeKalb Ave, Brooklyn | Spotd',
     meta: 'Miss Ada in Fort Greene, Brooklyn — Mediterranean dining at 184 DeKalb Ave. Dinner Tue–Sun, weekend brunch Sat–Sun 11am–2:30pm, closed Mon. Hours, reviews & check-ins on Spotd.'
+  },
+  // Added 2026-12-13 (queue item 3, next: highest-impression zero-click
+  // venue page not already in test — 406 imp / 0 clicks Dec 5–11).
+  // Facts verified 2026-12-13 against the venue's own site
+  // (acebounce.com): 230 N Clark St, Chicago, IL 60601, The Loop;
+  // ping pong / shuffleboard / beer pong bar; happy hour weekdays
+  // (Tue–Fri) from open to 7pm, $10 martinis; hours Tue–Thu 4pm–10pm,
+  // Fri 3pm–12am, Sat 12pm–12am, closed Sun–Mon — all match the DB
+  // record exactly, so no DB correction was needed. Kill rule: <5
+  // clicks by day 14 (2026-12-27) at >=400 impressions in that window
+  // gets reverted.
+  'acebounce': {
+    title: 'AceBounce Chicago Happy Hour — $10 Martinis, Ping Pong in The Loop | Spotd',
+    meta: 'AceBounce happy hour in The Loop, Chicago: Tue-Fri from open to 7pm — $10 martinis at the ping pong bar at 230 N Clark St. Shuffleboard & beer pong too. Hours, deals & check-ins on Spotd.'
   }
 };
 
