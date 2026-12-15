@@ -170,7 +170,7 @@
   // ── state ──────────────────────────────────────────
   const state = {
     preset: '7d', customFrom: '', customTo: '', surface: 'site',
-    tdSel: 'source', hideBots: false,
+    tdSel: 'sources', team: 'exclude', hideBots: false,
     includeBots: false, // Panel F — human-only is the default for growth KPIs
   };
   // Per-panel health: { status: 'fresh'|'stale'|'suspect'|'loading', at: iso, note }
@@ -375,8 +375,13 @@
   async function loadBreakdown() {
     const { from, to } = rangeBounds();
     try {
-      const params = { p_dim: state.tdSel, p_from: from, p_to: to, p_limit: 15, p_surface: state.surface };
-      const rows = await rpc('ae_traffic_breakdown', params);
+      // 'sources' = session-level landing source with (direct) split and the
+      // AI / team buckets (ae_traffic_sources, Item 14 step 4).
+      const isSrc = state.tdSel === 'sources';
+      const params = isSrc
+        ? { p_from: from, p_to: to, p_surface: state.surface, p_team: state.team, p_limit: 40 }
+        : { p_dim: state.tdSel, p_from: from, p_to: to, p_limit: 15, p_surface: state.surface };
+      const rows = await rpc(isSrc ? 'ae_traffic_sources' : 'ae_traffic_breakdown', params);
       data.breakdown = Array.isArray(rows) ? rows : [];
       data.parity.push({ panel: 'C (breakdown)', rpc: 'ae_traffic_breakdown', params });
       mark('break', data.breakdown.length ? 'fresh' : 'stale', data.breakdown.length ? `${data.breakdown.length} rows` : 'no rows in range');
@@ -642,7 +647,8 @@
               ${kpiCard('Signed-in', fmtNum(k.signed_in_users), deltaHTML(k.signed_in_users, kp.signed_in_users))}
               ${kpiCard('Signups', signups == null ? '—' : fmtNum(signups), signups == null ? 'count unavailable' : deltaHTML(signups, kp.signups) + '<div>new accounts · all surfaces</div>')}
               ${kpiCard('Conversion', conv, 'signups / visitors')}
-            </div>`}
+            </div>
+            ${k.team_sessions == null ? '' : `<div style="padding:0 16px 12px;font-size:12px;color:var(--muted)">🧪 ${fmtNum(k.team_sessions)} team / QA session${+k.team_sessions === 1 ? '' : 's'} (${fmtNum(k.team_pageviews)} pageviews) excluded from these numbers.</div>`}`}
       </div>
 
       <!-- Panel F — Bots vs humans -->
@@ -730,7 +736,10 @@
             <div style="display:flex;gap:8px;align-items:center">
               ${chip('break')}
               <select id="ana-dim-select" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;font-weight:600;cursor:pointer">
-                ${[['source', 'Top sources'], ['referrer', 'Referrers'], ['device', 'Device'], ['country', 'Country'], ['platform', 'Platform']].map(([id, lbl]) => `<option value="${id}"${id === state.tdSel ? ' selected' : ''}>${lbl}</option>`).join('')}
+                ${[['sources', 'Sources (by session)'], ['source', 'Top sources (per pageview)'], ['referrer', 'Referrers'], ['device', 'Device'], ['country', 'Country'], ['platform', 'Platform']].map(([id, lbl]) => `<option value="${id}"${id === state.tdSel ? ' selected' : ''}>${lbl}</option>`).join('')}
+              </select>
+              <select id="ana-team-select" title="Team / QA sessions: known QA accounts, test aliases, emulator and test-harness browsers" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;${state.tdSel === 'sources' ? '' : 'display:none'}">
+                ${[['exclude', 'Team/QA excluded'], ['label', 'Team/QA labelled'], ['only', 'Team/QA only']].map(([v, l]) => `<option value="${v}"${state.team === v ? ' selected' : ''}>${l}</option>`).join('')}
               </select>
             </div>
           </div>
@@ -787,7 +796,43 @@
       body.innerHTML = `<div style="padding:18px;text-align:center;color:var(--coral)">Couldn't load: ${esc(health.break.note)}</div>`;
       return;
     }
+    if (state.tdSel === 'sources') { body.innerHTML = sourcesHTML(data.breakdown || []); return; }
     body.innerHTML = barList(data.breakdown || [], 'value', 'pageviews', 'sessions', true);
+  }
+
+  // Session-level sources grouped by bucket, so "(direct)" reads as its parts
+  // (typed/bookmark, in-app browser, same-site, app open, AI agent, suspected
+  // automated). Same renderer as admin-activity.js (each IIFE has its own).
+  const SOURCE_BUCKETS = [
+    ['Search', '🔎'], ['AI assistant', '🤖'], ['Social', '📱'], ['Campaign', '📣'],
+    ['Referral', '🔗'], ['Direct', '⌨️'], ['Team / QA', '🧪'],
+  ];
+  function sourcesHTML(rows) {
+    if (!rows.length) return '<div style="padding:18px;text-align:center;color:var(--muted)">No sessions in this range yet.</div>';
+    const total = rows.reduce((a, r) => a + (+r.sessions || 0), 0);
+    const max = rows.reduce((m, r) => Math.max(m, +r.sessions || 0), 0);
+    const groups = SOURCE_BUCKETS
+      .map(([name, icon]) => ({ name, icon, rows: rows.filter(r => r.bucket === name) }))
+      .concat([{ name: 'Other', icon: '•', rows: rows.filter(r => !SOURCE_BUCKETS.some(([n]) => n === r.bucket)) }])
+      .filter(g => g.rows.length);
+    return groups.map(g => {
+      const gs = g.rows.reduce((a, r) => a + (+r.sessions || 0), 0);
+      return `<div style="padding:8px 0 4px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:2px">
+          <span>${g.icon} ${esc(g.name)}</span><span style="font-family:'DM Mono',monospace">${fmtNum(gs)} · ${total ? Math.round((gs / total) * 100) : 0}%</span>
+        </div>
+        ${g.rows.map(r => {
+          const w = max > 0 ? Math.round((+r.sessions / max) * 100) : 0;
+          return `<div style="padding:5px 0 5px 10px">
+            <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px;gap:10px">
+              <span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.source)}</span>
+              <span style="font-family:'DM Mono',monospace"><strong>${fmtNum(r.sessions)}</strong> <span style="color:var(--muted)">sessions · ${fmtNum(r.pageviews)} pv</span></span>
+            </div>
+            <div style="background:var(--bg2);border-radius:5px;height:6px;overflow:hidden"><div style="background:linear-gradient(90deg,#3B82F6,#60A5FA);height:100%;width:${w}%;border-radius:5px"></div></div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    }).join('');
   }
 
   function wireControls() {
@@ -829,6 +874,12 @@
     });
     document.getElementById('ana-dim-select')?.addEventListener('change', e => {
       state.tdSel = e.target.value;
+      const ts = document.getElementById('ana-team-select');
+      if (ts) ts.style.display = state.tdSel === 'sources' ? '' : 'none';
+      loadBreakdown().then(renderBreakdown);
+    });
+    document.getElementById('ana-team-select')?.addEventListener('change', e => {
+      state.team = e.target.value;
       loadBreakdown().then(renderBreakdown);
     });
     document.getElementById('ana-goto-attr')?.addEventListener('click', e => {

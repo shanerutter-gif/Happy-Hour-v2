@@ -179,7 +179,8 @@
 
   // Site-traffic breakdown dimensions (passed to ae_traffic_breakdown).
   const TRAFFIC_DIMS = [
-    { id: 'source',   label: 'Top sources' },
+    { id: 'sources',  label: 'Sources (by session)' },
+    { id: 'source',   label: 'Top sources (per pageview)' },
     { id: 'referrer', label: 'Referrers' },
     { id: 'device',   label: 'Device' },
     { id: 'country',  label: 'Country' },
@@ -191,7 +192,7 @@
     view: 'users',                 // 'users' | 'traffic' | 'venues'
     vSurface: 'all', vCity: '', vQ: '', selVenue: null,
     preset: '7d', customFrom: '', customTo: '', bucket: 'day',
-    bdSel: 'venue', tdSel: 'source', surface: 'site', selUser: null,
+    bdSel: 'venue', tdSel: 'sources', team: 'exclude', surface: 'site', selUser: null,
     selSession: null, jFilter: 'all',
   };
   const data = {
@@ -434,7 +435,11 @@
   async function loadTrafficBreakdown() {
     const { from, to } = rangeBounds();
     try {
-      const rows = await rpc('ae_traffic_breakdown', { p_dim: state.tdSel, p_from: from, p_to: to, p_limit: 15, p_surface: state.surface });
+      // 'sources' = session-level landing source with (direct) split and the
+      // AI / team buckets (ae_traffic_sources, Item 14 step 4).
+      const rows = state.tdSel === 'sources'
+        ? await rpc('ae_traffic_sources', { p_from: from, p_to: to, p_surface: state.surface, p_team: state.team, p_limit: 40 })
+        : await rpc('ae_traffic_breakdown', { p_dim: state.tdSel, p_from: from, p_to: to, p_limit: 15, p_surface: state.surface });
       data.tBreakdown = Array.isArray(rows) ? rows : [];
     } catch (e) { data.tBreakdown = []; }
     renderTrafficBreakdown();
@@ -833,8 +838,14 @@
         loadTraffic();
       });
     });
+    document.getElementById('ae-team-select')?.addEventListener('change', e => {
+      state.team = e.target.value;
+      loadTrafficBreakdown();
+    });
     document.getElementById('ae-td-select')?.addEventListener('change', e => {
       state.tdSel = e.target.value;
+      const ts = document.getElementById('ae-team-select');
+      if (ts) ts.style.display = state.tdSel === 'sources' ? '' : 'none';
       loadTrafficBreakdown();
     });
   }
@@ -875,6 +886,7 @@
         ${kpiCard('Signups', signups == null ? '—' : fmtNum(signups), signups == null ? 'count unavailable' : 'new accounts · all surfaces')}
         ${kpiCard('Conversion', conv, 'signups / visitors')}
       </div>
+      ${teamNoteHTML(k)}
 
       <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;margin-bottom:18px;overflow:hidden">
         <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
@@ -909,9 +921,12 @@
         <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden">
           <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <span style="font-family:'Cabinet Grotesk',sans-serif;font-size:16px;font-weight:700">Breakdown</span>
-            <select id="ae-td-select" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;font-weight:600;cursor:pointer">
-              ${TRAFFIC_DIMS.map(d => `<option value="${d.id}"${d.id === state.tdSel ? ' selected' : ''}>${esc(d.label)}</option>`).join('')}
-            </select>
+            <span style="display:flex;gap:6px;flex-wrap:wrap">
+              <select id="ae-td-select" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;font-weight:600;cursor:pointer">
+                ${TRAFFIC_DIMS.map(d => `<option value="${d.id}"${d.id === state.tdSel ? ' selected' : ''}>${esc(d.label)}</option>`).join('')}
+              </select>
+              ${teamSelectHTML('ae-team-select')}
+            </span>
           </div>
           <div id="ae-tbreakdown-body" style="padding:8px 16px 14px"></div>
         </div>
@@ -1060,9 +1075,58 @@
     });
   }
 
+  // ── Session-level sources (Item 14, step 4) ──
+  // ae_traffic_sources returns {bucket, source, sessions, pageviews, visitors}
+  // per landing source. Buckets render as groups so "(direct)" reads as its
+  // parts: typed/bookmark, in-app browser, same-site, app open, AI agent,
+  // suspected automated.
+  const SOURCE_BUCKETS = [
+    ['Search', '🔎'], ['AI assistant', '🤖'], ['Social', '📱'], ['Campaign', '📣'],
+    ['Referral', '🔗'], ['Direct', '⌨️'], ['Team / QA', '🧪'],
+  ];
+  function teamSelectHTML(id) {
+    const opts = [['exclude', 'Team/QA excluded'], ['label', 'Team/QA labelled'], ['only', 'Team/QA only']];
+    return `<select id="${id}" title="Team / QA sessions: known QA accounts, test aliases, emulator and test-harness browsers" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;${state.tdSel === 'sources' ? '' : 'display:none'}">
+      ${opts.map(([v, l]) => `<option value="${v}"${state.team === v ? ' selected' : ''}>${l}</option>`).join('')}
+    </select>`;
+  }
+  function sourcesHTML(rows) {
+    if (!rows.length) return `<div style="padding:18px;text-align:center;color:var(--muted)">No sessions in this range yet.</div>`;
+    const total = rows.reduce((a, r) => a + (+r.sessions || 0), 0);
+    const max = rows.reduce((m, r) => Math.max(m, +r.sessions || 0), 0);
+    const groups = SOURCE_BUCKETS
+      .map(([name, icon]) => ({ name, icon, rows: rows.filter(r => r.bucket === name) }))
+      .concat([{ name: 'Other', icon: '•', rows: rows.filter(r => !SOURCE_BUCKETS.some(([n]) => n === r.bucket)) }])
+      .filter(g => g.rows.length);
+    return groups.map(g => {
+      const gs = g.rows.reduce((a, r) => a + (+r.sessions || 0), 0);
+      return `<div style="padding:8px 0 4px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:2px">
+          <span>${g.icon} ${esc(g.name)}</span><span style="font-family:'DM Mono',monospace">${fmtNum(gs)} · ${total ? Math.round((gs / total) * 100) : 0}%</span>
+        </div>
+        ${g.rows.map(r => {
+          const w = max > 0 ? Math.round((+r.sessions / max) * 100) : 0;
+          return `<div style="padding:5px 0 5px 10px">
+            <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px;gap:10px">
+              <span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.source)}</span>
+              <span style="font-family:'DM Mono',monospace"><strong>${fmtNum(r.sessions)}</strong> <span style="color:var(--muted)">sessions · ${fmtNum(r.pageviews)} pv</span></span>
+            </div>
+            <div style="background:var(--bg2);border-radius:5px;height:6px;overflow:hidden"><div style="background:linear-gradient(90deg,#3B82F6,#60A5FA);height:100%;width:${w}%;border-radius:5px"></div></div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    }).join('');
+  }
+  function teamNoteHTML(k) {
+    if (k.team_sessions == null) return '';
+    const n = +k.team_sessions || 0;
+    return `<div style="font-size:12px;color:var(--muted);margin:-8px 0 16px">🧪 ${fmtNum(n)} team / QA session${n === 1 ? '' : 's'} (${fmtNum(k.team_pageviews)} pageviews) excluded from these numbers.</div>`;
+  }
+
   function renderTrafficBreakdown() {
     const body = document.getElementById('ae-tbreakdown-body');
     if (!body) return;
+    if (state.tdSel === 'sources') { body.innerHTML = sourcesHTML(data.tBreakdown || []); return; }
     const rows = data.tBreakdown || [];
     const max = rows.reduce((m, r) => Math.max(m, +r.pageviews || 0), 0);
     body.innerHTML = rows.length === 0
