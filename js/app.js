@@ -4450,9 +4450,17 @@ function haversine(lat1, lng1, lat2, lng2) {
 // IMG_FALLBACK: if the optimizer can't serve one (unsupported source, plan
 // limit, local dev) the <img> falls back to the raw URL before giving up.
 const IMG_OPT_ENABLED = /(^|\.)spotd\.biz$/.test(location.hostname);
+// MUST equal `images.sizes` in vercel.json: the optimizer 400s
+// (INVALID_IMAGE_OPTIMIZE_REQUEST) any other w. Callers pass the size they
+// want; it's rounded UP to the next allowed size here, never sent raw.
+const IMG_SIZES = [240, 320, 640, 960, 1080, 1280];
+function imgSize(w) {
+  w = Number(w) || 320;
+  return IMG_SIZES.find(s => s >= w) || IMG_SIZES[IMG_SIZES.length - 1];
+}
 function optImg(url, w) {
   if (!url || !IMG_OPT_ENABLED || !/^https?:\/\//i.test(url)) return url;
-  return `/_vercel/image?url=${encodeURIComponent(url)}&w=${w}&q=72`;
+  return `/_vercel/image?url=${encodeURIComponent(url)}&w=${imgSize(w)}&q=72`;
 }
 const IMG_FALLBACK = "if(this.dataset.raw&&this.src!==this.dataset.raw){this.src=this.dataset.raw;return;}";
 
