@@ -133,6 +133,17 @@ export default async function handler(req) {
 
   // Drop internal/founder traffic — don't even store it.
   if (isInternalEmail(userEmail)) {
+    // Rows this internal user sent earlier WITHOUT an accepted token (stored
+    // unidentified, hint = their id) are internal too: remove them rather
+    // than leave them counted as guest traffic (Item 14, step 3).
+    if (userId) {
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/analytics_events?user_id=is.null&props->>_auth_uid=eq.${encodeURIComponent(userId)}`, {
+          method: 'DELETE',
+          headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, Prefer: 'return=minimal' },
+        });
+      } catch (e) { /* best-effort */ }
+    }
     return json({ ok: true, excluded: true, inserted: 0 });
   }
 
@@ -145,12 +156,25 @@ export default async function handler(req) {
   const country = req.headers.get('x-vercel-ip-country') || null;
   const now  = Date.now();
 
+  // "Signed in but unidentified" (Item 14, step 3). The client says whether it
+  // holds a session (body.auth) and which user it believes that is
+  // (body.auth_uid). Neither is ever trusted to SET user_id. When the batch
+  // isn't attributed, the rows are marked so the dashboard can tell
+  // "nobody signed in" from "signed in, token missing/rejected", and the
+  // claimed id is kept as a match hint for the backfill below.
+  let authMark = null, authHint = null;
+  if (!userId) {
+    if (token) authMark = 'token_rejected';
+    else if (body.auth === 'signed_in') authMark = 'no_token';
+    if (authMark && typeof body.auth_uid === 'string' && UUID_RE.test(body.auth_uid)) authHint = body.auth_uid.toLowerCase();
+  }
+
   const rows = events.slice(0, MAX_EVENTS).map(e => ({
     user_id:    userId,
     session_id: sid,
     visitor_id: vid,
     event_name: String((e && (e.n || e.event_name)) || '').slice(0, 60),
-    props:      (e && e.p && typeof e.p === 'object') ? e.p : {},
+    props:      withAuthMark((e && e.p && typeof e.p === 'object') ? e.p : {}, authMark, authHint),
     path:       (e && typeof e.path === 'string') ? e.path.slice(0, 200) : null,
     platform:   plat,
     device:     dev,
@@ -202,11 +226,41 @@ export default async function handler(req) {
       } catch (e) { /* best-effort stitch */ }
     }
 
+    // Adopt this user's own unidentified rows: rows a signed-in client sent
+    // without an accepted token (expired at launch, SEO pages, page hidden
+    // mid-refresh) that named THIS user as the hint. The assignment is driven
+    // by the validated token above, never by the hint, so a row claiming
+    // someone else can only be adopted by that person. 30-day bound.
+    if (userId) {
+      try {
+        const since = new Date(now - 30 * 864e5).toISOString();
+        await fetch(`${SUPABASE_URL}/rest/v1/analytics_events?user_id=is.null&props->>_auth_uid=eq.${encodeURIComponent(userId)}&created_at=gte.${since}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: SERVICE_KEY,
+            Authorization: `Bearer ${SERVICE_KEY}`,
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify({ user_id: userId }),
+        });
+      } catch (e) { /* best-effort adopt */ }
+    }
+
     return json({ ok: true, inserted: rows.length });
   } catch (e) {
     console.error('[track-event] error', e && e.message);
     return json({ error: e && e.message }, 500);
   }
+}
+
+// Adds the unidentified-sign-in marker to one event's props (no-op when the
+// batch was attributed or the client claimed no session).
+function withAuthMark(p, mark, hint) {
+  if (!mark) return p;
+  const out = { ...p, _auth: mark };
+  if (hint) out._auth_uid = hint;
+  return out;
 }
 
 // Anonymous ping insert: no client ids, no auth, no stitching. Visitor identity

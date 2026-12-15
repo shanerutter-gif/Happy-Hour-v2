@@ -235,8 +235,8 @@ export default async function handler(req) {
   </div>
 </footer>
 
-<script defer src="/js/consent.js?v=20261107a"></script>
-<script defer src="/js/site-analytics.js?v=20261106a"></script>
+<script defer src="/js/consent.js?v=20261215a"></script>
+<script defer src="/js/site-analytics.js?v=20261215a"></script>
 <script defer src="/js/impressions.js?v=20261107a"></script>
 <script defer src="/js/organic-cta.js?v=20260729a"></script>
 </body>

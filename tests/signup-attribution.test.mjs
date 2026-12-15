@@ -40,7 +40,9 @@ function fnText(name, src) {
 const cap = fnText('capturePendingUtm', db);
 check('capturePendingUtm exists', cap.length > 0);
 check('capture is first-touch (never overwrites an existing stash)',
-  cap.includes('if (sessionStorage.getItem(PENDING_UTM_KEY)) return;'));
+  // Item 14 step 3: the per-tab stash is still write-once; the function no
+  // longer returns early because it also maintains the 30-day first touch.
+  cap.includes('if (!sessionStorage.getItem(PENDING_UTM_KEY)) sessionStorage.setItem(PENDING_UTM_KEY'));
 check('capture stashes the landing page path',
   cap.includes('utm.landing_page') && cap.includes('window.location.pathname'));
 check('capture no longer bails when there is no UTM and no referrer',

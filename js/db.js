@@ -141,11 +141,57 @@ function _aeConsentState() {
   catch (e) { return 'unknown'; }
 }
 
-function _aeFlush() {
+// ── Identification (Item 14, step 3) ──
+// A signed-in user's events must carry a token the server accepts. Two gaps
+// stored them as guest: (1) at launch initAuth restores the stored token even
+// when it has EXPIRED and refreshes in the background, and (2) after the app
+// sat in the background the refresh timer may not have fired. So a normal
+// flush waits (up to AE_AUTH_WAIT_MS) while we know there is a session but
+// hold no usable token. Forced flushes (page hidden / torn down) send now;
+// the batch then carries auth:'signed_in' + the stored user id as a hint, the
+// server stores it unidentified-but-flagged, and the next accepted batch from
+// the same user backfills it (api/track-event.js).
+const AE_AUTH_WAIT_MS = 15000;
+let _aeAuthWaitStart = 0;
+function _aeStoredSession() {
+  try {
+    const s = JSON.parse(localStorage.getItem(_storageKey) || 'null');
+    return (s && s.user && (s.access_token || s.refresh_token)) ? s : null;
+  } catch (e) { return null; }
+}
+function _aeTokenExp(t) {
+  try {
+    const b = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return +(JSON.parse(atob(b)).exp) || 0;
+  } catch (e) { return 0; }
+}
+function _aeTokenUsable() {
+  let t = null;
+  try { t = _accessToken; } catch (e) { return false; }
+  return !!t && _aeTokenExp(t) > Date.now() / 1000 + 10;
+}
+function _aeSignedInUserId() {
+  try { if (currentUser && currentUser.id) return currentUser.id; } catch (e) {}
+  const s = _aeStoredSession();
+  return (s && s.user && s.user.id) || null;
+}
+
+function _aeFlush(force) {
+  force = force === true;
   if (_aeTimer) { clearTimeout(_aeTimer); _aeTimer = null; }
   if (!_aeBuffer.length) return;
   // Internal browsers (?internal=1, see js/consent.js) send nothing.
   if (window.__spotdInternal) { _aeBuffer = []; return; }
+  const _signedInUid = _aeSignedInUserId();
+  const _tokenOk = _aeTokenUsable();
+  if (!force && _signedInUid && !_tokenOk) {
+    if (!_aeAuthWaitStart) _aeAuthWaitStart = Date.now();
+    if (Date.now() - _aeAuthWaitStart < AE_AUTH_WAIT_MS) {
+      _aeTimer = setTimeout(_aeFlush, 1500);
+      return;
+    }
+  }
+  _aeAuthWaitStart = 0;
   // Consent gate: hold (capped) while undecided, drop if declined, send if granted.
   // SIGNED-IN EXCEPTION (Oct 2026 fix): for an authenticated user the batch is
   // first-party account telemetry — the same class as last_seen, check-ins and
@@ -158,7 +204,7 @@ function _aeFlush() {
   // everyone; anonymous batches keep the original gate unchanged.
   const _cs = _aeConsentState();
   if (_cs === 'denied') { _aeBuffer = []; return; }
-  if (_cs === 'pending' && !_accessToken) { if (_aeBuffer.length > 60) _aeBuffer = _aeBuffer.slice(-60); return; }
+  if (_cs === 'pending' && !_tokenOk && !_signedInUid) { if (_aeBuffer.length > 60) _aeBuffer = _aeBuffer.slice(-60); return; }
   // If consent.js already counted this page load anonymously (visitor accepted
   // the banner mid-session), drop the held page_view so it isn't double-counted.
   if (window.__spotdAnonPinged) {
@@ -183,11 +229,16 @@ function _aeFlush() {
       platform:   _trackPlatform(),
       device:     _aeDevice(),
       surface:    'app',   // the app shell (web PWA + iOS); SEO pages send 'site'
+      // Signed-in claim + the stored user id as a MATCH hint only: the server
+      // never assigns a user from it, it only lets that user's next accepted
+      // batch adopt these rows (Item 14, step 3).
+      auth:       _signedInUid ? 'signed_in' : 'guest',
+      auth_uid:   _signedInUid || undefined,
       events:     batch,
     });
   } catch (e) { return; }
   const headers = { 'Content-Type': 'application/json' };
-  if (_accessToken) headers['Authorization'] = 'Bearer ' + _accessToken;
+  if (_tokenOk) headers['Authorization'] = 'Bearer ' + _accessToken;
   try {
     // keepalive lets the request outlive a page navigation / app backgrounding
     // (so we don't lose the last actions), and still carries the auth header
@@ -230,8 +281,9 @@ function analyticsIdentify() {
 
 // Flush the buffer when the app is hidden or being torn down so trailing
 // actions (e.g. tapping a blog link that navigates away) aren't lost.
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _aeFlush(); });
-window.addEventListener('pagehide', _aeFlush);
+// These are forced: the page may not come back, so never wait for auth here.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _aeFlush(true); });
+window.addEventListener('pagehide', () => _aeFlush(true));
 // Flush held events (or drop them) the moment the visitor makes a consent choice.
 document.addEventListener('spotd:consent', () => {
   const cs = _aeConsentState();
@@ -3081,17 +3133,45 @@ function getPendingAttribution() {
 const PENDING_UTM_KEY = 'spotd_pending_utm';
 const UTM_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
 
+// First touch across sessions (Item 14, step 3). Sign-in is deferred since
+// Phase 6, so most signups happen in a LATER session than the visit that
+// carried the UTMs, and the session-only stash was gone by then. The first
+// touch is also kept in localStorage for 30 days (written here and by
+// js/site-analytics.js on the SEO pages, same key and shape); the
+// attribution row uses it first and fills gaps from the session stash.
+const FIRST_TOUCH_KEY = 'spotd_first_touch';
+const FIRST_TOUCH_TTL_MS = 30 * 864e5;
+
+function _readFirstTouch() {
+  try {
+    const ft = JSON.parse(localStorage.getItem(FIRST_TOUCH_KEY) || 'null');
+    if (!ft || typeof ft !== 'object') return null;
+    if (!ft.at || Date.now() - ft.at > FIRST_TOUCH_TTL_MS) return null;
+    return ft;
+  } catch (e) { return null; }
+}
+
+function _ftHasSignal(o) {
+  return !!(o && (o.referrer || UTM_PARAMS.some(k => o[k])));
+}
+
 function _readPendingUtm() {
+  let sess = {};
   try {
     const raw = sessionStorage.getItem(PENDING_UTM_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch (e) { return {}; }
+    sess = raw ? JSON.parse(raw) : {};
+  } catch (e) { sess = {}; }
+  const ft = _readFirstTouch();
+  if (!ft) return sess;
+  const out = { ...sess };
+  for (const k of [...UTM_PARAMS, 'referrer', 'landing_page']) {
+    if (ft[k]) out[k] = ft[k];   // the earliest touch wins
+  }
+  return out;
 }
 
 function capturePendingUtm() {
   try {
-    // First-touch wins within the tab session: never overwrite.
-    if (sessionStorage.getItem(PENDING_UTM_KEY)) return;
     const q = new URLSearchParams(window.location.search || '');
     const utm = {};
     for (const k of UTM_PARAMS) {
@@ -3111,7 +3191,17 @@ function capturePendingUtm() {
     // attribution row carrying real signal — referrer + landing page —
     // instead of only the UTM-tagged minority.
     utm.landing_page = (window.location.pathname || '/').slice(0, 500);
-    sessionStorage.setItem(PENDING_UTM_KEY, JSON.stringify(utm));
+    // First-touch wins within the tab session: never overwrite.
+    if (!sessionStorage.getItem(PENDING_UTM_KEY)) sessionStorage.setItem(PENDING_UTM_KEY, JSON.stringify(utm));
+    // Cross-session first touch: write once, keep for 30 days. A touch with
+    // no signal (plain direct open) may be replaced by a later touch that has
+    // UTMs or an external referrer; a touch with signal is never replaced.
+    try {
+      const prev = _readFirstTouch();
+      if (!prev || (!_ftHasSignal(prev) && _ftHasSignal(utm))) {
+        localStorage.setItem(FIRST_TOUCH_KEY, JSON.stringify({ ...utm, at: Date.now() }));
+      }
+    } catch (e) {}
   } catch (e) { /* best-effort */ }
 }
 
@@ -3175,6 +3265,7 @@ async function applyPendingAttribution(newUserId) {
       sessionStorage.removeItem(PENDING_ATTRIBUTION_KEY);
       localStorage.removeItem(PENDING_ATTRIBUTION_KEY);
       sessionStorage.removeItem(PENDING_UTM_KEY);
+      localStorage.removeItem(FIRST_TOUCH_KEY);
     } catch(e) {}
   }
   return source;

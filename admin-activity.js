@@ -574,6 +574,18 @@
       </div>`;
   }
 
+  // "Active users" counts identified (signed-in AND attributed) users only.
+  // The sub-line separates the two ways it can read low: people signed in
+  // whose events weren't attributed yet, and plain guests (Item 14, step 3).
+  // Older RPCs without the new fields keep the old "signed-in" label.
+  function activeUsersSub(k) {
+    if (k.signed_in_unidentified_users == null) return 'signed-in';
+    const un = +k.signed_in_unidentified_users || 0;
+    const unS = +k.signed_in_unidentified_sessions || 0;
+    const gs = +k.guest_sessions || 0;
+    return `identified · ${fmtNum(un)} signed in, not identified (${fmtNum(unS)} session${unS === 1 ? '' : 's'}) · ${fmtNum(gs)} guest session${gs === 1 ? '' : 's'}`;
+  }
+
   function render() {
     const wrap = document.getElementById('activity-content');
     if (!wrap) return;
@@ -595,7 +607,7 @@
       <!-- KPI cards -->
       <div class="kpi-row" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px">
         ${kpiCard('Total events', fmtNum(totalEvents))}
-        ${kpiCard('Active users', fmtNum(uniqUsers), 'signed-in')}
+        ${kpiCard('Active users', fmtNum(uniqUsers), activeUsersSub(k))}
         ${kpiCard('Sessions', fmtNum(k.sessions))}
         ${kpiCard('Events / user', perUser)}
         ${kpiCard('Event types', fmtNum(k.event_types))}
