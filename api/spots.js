@@ -116,6 +116,24 @@ const TITLE_META_OVERRIDES = {
   'acebounce': {
     title: 'AceBounce Chicago Happy Hour — $10 Martinis, Ping Pong in The Loop | Spotd',
     meta: 'AceBounce happy hour in The Loop, Chicago: Tue-Fri from open to 7pm — $10 martinis at the ping pong bar at 230 N Clark St. Shuffleboard & beer pong too. Hours, deals & check-ins on Spotd.'
+  },
+  // Added 2026-12-15 (queue item 3, next: highest-impression zero-click
+  // LIVE venue page not already in test — 1,187 imp / 0 clicks Dec 7–13;
+  // /spots/shamrock was higher at 1,229 imp but returns 404 / is absent
+  // from the venue sitemap, so it is a dead-page problem, not a snippet
+  // problem — flagged separately, no override). Facts verified
+  // 2026-12-15: 3114 NW 17th Ave, Miami, FL 33142, Allapattah; fresh
+  // fish market + fry counter — fresh-fried whole snapper, ceviche made
+  // to order, conch salad, stone crab in season; hours Mon–Sat 8am–6pm,
+  // Sun 8am–3pm — corroborated by the venue's own site
+  // (plazaseafoodmarket.com) and multiple current listings, and matches
+  // the DB record exactly, so no DB correction was needed. The venue
+  // publishes no happy hour — NO happy-hour claim (BondST pattern).
+  // Kill rule: <5 clicks by day 14 (2026-12-29) at >=400 impressions in
+  // that window gets reverted.
+  'plaza-seafood-market': {
+    title: 'Plaza Seafood Market Miami: Fresh Fish & Fried Snapper at 3114 NW 17th Ave | Spotd',
+    meta: 'Plaza Seafood Market in Allapattah, Miami — fresh fish market & fry counter at 3114 NW 17th Ave. Fried whole snapper, ceviche & conch made to order. Open Mon–Sat 8am–6pm, Sun 8am–3pm. Hours, reviews & check-ins on Spotd.'
   }
 };
 
