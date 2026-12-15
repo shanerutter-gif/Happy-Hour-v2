@@ -143,6 +143,7 @@ export default async function handler(req, res, deps = {}) {
         width: ASSET_SIZE.width, height: ASSET_SIZE.height,
         bytes: shots[i].image.length,
         failed_images: shots[i].failed_images,
+        ...(shots[i].fit ? { fit: shots[i].fit } : {}),
         preview_jpeg_base64: shots[i].preview.toString('base64'),
       });
     }
