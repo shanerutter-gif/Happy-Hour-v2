@@ -1032,7 +1032,9 @@
     .asset-tpl-event {
       position:absolute; inset:0;
       display:flex; flex-direction:column;
-      justify-content:flex-end; padding:72px;
+      /* bottom 152px = 52 + 64 logo + 36 gap: the text block always ends
+         above the bottom-right wordmark's safe zone */
+      justify-content:flex-end; padding:72px 72px 152px;
     }
     .asset-event-bg {
       position:absolute; inset:0;
@@ -1097,9 +1099,13 @@
     .asset-event-big-facts {
       position:relative; z-index:1;
       font-size:54px; font-weight:700; color:#FFFFFF;
-      line-height:1.15; max-height:2.3em; overflow:hidden;
-      display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+      line-height:1.15;
       letter-spacing:-0.5px;
+    }
+    /* Last resort only (set by _agFitEventText when even the smallest size
+       can't fit): clip with an ellipsis, and the fit result reports it. */
+    .asset-canvas .ag-fit-clip {
+      overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; flex-shrink:0;
     }
 
     /* ── STAT / DID YOU KNOW ── */
@@ -2424,6 +2430,7 @@ Ritual Tavern</textarea>
           <div class="asset-gen-field" id="ag-field-event-detail" style="display:none">
             <label>Details</label>
             <input type="text" id="ag-event-detail" value="$3 Tacos · $5 Margs · Live DJ">
+            <div id="ag-fit-note" style="display:none;margin-top:6px;font-size:12px;font-weight:600;color:#C2410C"></div>
           </div>
           <div class="asset-gen-field" id="ag-field-event-img" style="display:none">
             <label>Background image</label>
@@ -5415,6 +5422,67 @@ in San Diego</textarea>
     reader.readAsDataURL(file);
   }
 
+  // ── Event details fit (Event Promo + Big Type) ──
+  // Details must always be fully readable and end above the wordmark (the
+  // templates' 152px bottom padding). Never truncate silently: first let the
+  // block grow upward within the scrim / shrink the type, and only if even
+  // the smallest size can't fit clip with an ellipsis. The result is kept on
+  // window.__agFit (the server renderer returns it as a warning) and shown
+  // under the preview.
+  var AG_FIT_TOP = 72; // the stack's top (date pill) may not rise above this
+  function _agFitEventText(type, basePx) {
+    var big = type === 'event-big';
+    var tpl = document.getElementById(big ? 'ag-tpl-event-big' : 'ag-tpl-event');
+    var el = document.getElementById(big ? 'ag-render-eventbig-facts' : 'ag-render-event-detail');
+    var first = document.getElementById(big ? 'ag-render-eventbig-kicker' : 'ag-render-event-date');
+    var note = document.getElementById('ag-fit-note');
+    el.classList.remove('ag-fit-clip');
+    el.style.webkitLineClamp = '';
+    el.style.fontSize = basePx + 'px';
+    var res = { template: type, requested_px: basePx, details_px: basePx, lines: 0, shrunk: false, clipped: false };
+    if (!tpl.offsetHeight) { window.__agFit = res; return res; } // not laid out (tab hidden)
+    function lines() {
+      var lh = parseFloat(getComputedStyle(el).lineHeight) || basePx * 1.2;
+      return el.textContent.trim() ? Math.round(el.offsetHeight / lh) : 0;
+    }
+    function fits(maxLines) { return first.offsetTop >= AG_FIT_TOP && (!maxLines || lines() <= maxLines); }
+    // Big Type: 2 lines at the chosen size; else up to 3 lines down to 40px;
+    // else any line count down to 30px. Event Promo: wrap freely, shrink only
+    // if the stack would rise past the top.
+    var plan = big ? [[basePx, 2], [40, 3], [30, 0]] : [[22, 0]];
+    var px = basePx, ok = fits(big ? 2 : 0);
+    for (var k = 0; !ok && k < plan.length; k++) {
+      var floor = plan[k][0], maxL = plan[k][1];
+      // the any-line-count stage starts below the 3-line stage's floor
+      var start = (big && k === 2) ? plan[1][0] : basePx;
+      for (px = start; px >= floor; px -= 2) {
+        el.style.fontSize = px + 'px';
+        if (fits(maxL)) { ok = true; break; }
+      }
+      if (!ok) px = floor;
+    }
+    if (!ok) {
+      el.style.fontSize = px + 'px';
+      var lh = parseFloat(getComputedStyle(el).lineHeight) || px * 1.2;
+      var spare = first.offsetTop - AG_FIT_TOP; // negative: overflow
+      var keep = Math.max(1, lines() - Math.ceil(-spare / lh));
+      el.classList.add('ag-fit-clip');
+      el.style.webkitLineClamp = String(keep);
+      res.clipped = true;
+    }
+    res.details_px = px;
+    res.shrunk = px < basePx;
+    res.lines = lines();
+    window.__agFit = res;
+    if (note) {
+      note.textContent = res.clipped
+        ? 'Details are too long to fit even at ' + px + 'px; the end is cut off. Shorten them.'
+        : res.shrunk ? 'Details shrunk from ' + basePx + 'px to ' + px + 'px to fit.' : '';
+      note.style.display = note.textContent ? '' : 'none';
+    }
+    return res;
+  }
+
   const AG_ALL_TEMPLATES = ['standard','this-or-that','top5','quote','event','event-big','stat','carousel'];
   const AG_TPL_IDS = { 'standard':'ag-tpl-standard', 'this-or-that':'ag-tpl-tot', 'top5':'ag-tpl-top5', 'quote':'ag-tpl-quote', 'event':'ag-tpl-event', 'event-big':'ag-tpl-event-big', 'stat':'ag-tpl-stat', 'carousel':'ag-tpl-carousel' };
   const AG_DEFAULT_TAGS = { 'standard':'THIS WEEKEND', 'this-or-that':'THIS OR THAT', 'top5':'TOP 5', 'quote':'SPOTD TIP', 'event':'EVENT', 'event-big':'EVENT', 'stat':'DID YOU KNOW', 'carousel':'SWIPE FOR' };
@@ -5467,6 +5535,9 @@ in San Diego</textarea>
     const agFontColor = document.getElementById('ag-font-color');
 
     window.updateAssetPreview = function updateAssetPreview() {
+      window.__agFit = null;
+      var _fitNote = document.getElementById('ag-fit-note');
+      if (_fitNote) _fitNote.style.display = 'none';
       const type = document.getElementById('ag-type').value;
       agCanvas.className = 'asset-canvas asset-theme-' + agBg.value;
       var fc = agFontColor.value;
@@ -5530,6 +5601,7 @@ in San Diego</textarea>
         var eventBg = document.getElementById('ag-render-event-bg');
         if (_agImgData['event']) { eventBg.style.backgroundImage = 'url(' + _agImgData['event'] + ')'; }
         else { eventBg.style.backgroundImage = 'none'; }
+        _agFitEventText('event', 30);
       } else if (type === 'event-big') {
         document.getElementById('ag-render-eventbig-kicker').textContent = document.getElementById('ag-event-date').value;
         document.getElementById('ag-render-eventbig-title').textContent = document.getElementById('ag-event-title').value;
@@ -5542,6 +5614,7 @@ in San Diego</textarea>
         var eventBigBg = document.getElementById('ag-render-eventbig-bg');
         if (_agImgData['event']) { eventBigBg.style.backgroundImage = 'url(' + _agImgData['event'] + ')'; }
         else { eventBigBg.style.backgroundImage = 'none'; }
+        _agFitEventText('event-big', factsPx);
       } else if (type === 'stat') {
         document.getElementById('ag-render-tag-stat').textContent = agTag.value;
         document.getElementById('ag-render-tag-stat').style.color = fc;

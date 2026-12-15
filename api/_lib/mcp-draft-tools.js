@@ -192,10 +192,18 @@ const asset_render = {
     });
     const format = args.format === 'jpeg' ? 'jpeg' : 'png';
     const out = await ctx.render({ slides: args.slides, format });
-    const images = (out.images || []).map((im, i) => ({
-      slide: i + 1, url: im.url, width: im.width, height: im.height, format: im.format, bytes: im.bytes,
-      ...(im.failed_images && im.failed_images.length ? { warning: `These images didn't load, so the slide shows the plain background: ${im.failed_images.join(', ')}` } : {}),
-    }));
+    const images = (out.images || []).map((im, i) => {
+      const warnings = [];
+      if (im.failed_images && im.failed_images.length) warnings.push(`These images didn't load, so the slide shows the plain background: ${im.failed_images.join(', ')}`);
+      const fit = im.fit;
+      if (fit && fit.clipped) warnings.push(`The details were too long to fit even at ${fit.details_px}px, so their end is cut off with "…". Shorten the details and render again.`);
+      else if (fit && fit.shrunk) warnings.push(`The details were shrunk from ${fit.requested_px}px to ${fit.details_px}px (${fit.lines} lines) so all of it fits.`);
+      return {
+        slide: i + 1, url: im.url, width: im.width, height: im.height, format: im.format, bytes: im.bytes,
+        ...(fit ? { details_fit: { px: fit.details_px, lines: fit.lines, shrunk: fit.shrunk, clipped: fit.clipped } } : {}),
+        ...(warnings.length ? { warning: warnings.join(' ') } : {}),
+      };
+    });
     const previews = args.include_previews === false ? [] : (out.images || []).map(im => im.preview_jpeg_base64).filter(Boolean);
     return {
       __summary: { images, stored_in: 'spotd-content/social/', note: 'Stored only. Nothing was posted.' },

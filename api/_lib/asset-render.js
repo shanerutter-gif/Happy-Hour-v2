@@ -71,10 +71,12 @@ async function settle(args) {
     }
     updateAssetPreview(); // eslint-disable-line no-undef
   }
+  // Lay out again with the real fonts so the event-details fit measures true.
+  updateAssetPreview(); // eslint-disable-line no-undef
   const imgs = [...document.querySelectorAll('#ag-canvas img')].filter(i => i.offsetParent !== null && i.getAttribute('src'));
   await Promise.all(imgs.map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }))));
   await document.fonts.ready;
-  return { failed };
+  return { failed, fit: window.__agFit || null };
 }
 
 export async function renderSlides({ doc, slides, format = 'png', previewScale = 0.3, launch }) {
@@ -90,7 +92,7 @@ export async function renderSlides({ doc, slides, format = 'png', previewScale =
     for (const s of slides) {
       const urls = await page.evaluate(applySlide, s);
       const dark = (s.theme === 'charcoal' || s.theme === 'coral') && s.template !== 'event-big';
-      const { failed } = await page.evaluate(settle, { urls, wantWhiteLogo: dark, timeoutMs: 5000 });
+      const { failed, fit } = await page.evaluate(settle, { urls, wantWhiteLogo: dark, timeoutMs: 5000 });
       const el = await page.$('#ag-canvas');
       const box = await el.boundingBox();
       if (!box || Math.round(box.width) !== ASSET_SIZE.width || Math.round(box.height) !== ASSET_SIZE.height) {
@@ -98,7 +100,7 @@ export async function renderSlides({ doc, slides, format = 'png', previewScale =
       }
       const image = await el.screenshot(format === 'jpeg' ? { type: 'jpeg', quality: 92 } : { type: 'png' });
       const preview = await page.screenshot({ type: 'jpeg', quality: 70, clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: previewScale } });
-      out.push({ image: Buffer.from(image), preview: Buffer.from(preview), failed_images: failed });
+      out.push({ image: Buffer.from(image), preview: Buffer.from(preview), failed_images: failed, fit });
     }
     return out;
   } finally {

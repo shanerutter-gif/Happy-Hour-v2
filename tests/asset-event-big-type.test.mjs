@@ -37,10 +37,20 @@ check('facts CSS font-size within 46–56px', factsPx >= 46 && factsPx <= 56);
 check('facts CSS default is 54px', factsPx === 54);
 check('facts is bold/semibold', /font-weight:(600|700|800)/.test(facts));
 check('facts is white', /color:#FFFFFF/i.test(facts));
-check('facts clamped to 2 lines', /-webkit-line-clamp:2/.test(facts));
-const lh = parseFloat((facts.match(/line-height:([\d.]+)/) || [])[1]);
-const maxEm = parseFloat((facts.match(/max-height:([\d.]+)em/) || [])[1]);
-check('facts max-height allows 2 lines but not 3', maxEm >= lh * 2 && maxEm < lh * 3);
+// Item 12: no silent CSS clamp — _agFitEventText shrinks/expands first and
+// reports (window.__agFit → render response warning) if it ever clips.
+check('facts not silently clamped by CSS', !/line-clamp|max-height/.test(facts));
+check('fit runs for event-big', /_agFitEventText\('event-big', factsPx\);/.test(html));
+check('fit runs for event', /_agFitEventText\('event', 30\);/.test(html));
+check('fit result exposed for the renderer', /window\.__agFit = res;/.test(html));
+check('fit tries 2 lines, then 3 lines ≥40px, then shrink, clip last',
+  /var plan = big \? \[\[basePx, 2\], \[40, 3\], \[30, 0\]\]/.test(html) && /res\.clipped = true;/.test(html));
+check('fit note shown to the admin', /id="ag-fit-note"/.test(html));
+check('clip fallback cannot be flex-squeezed away', /\.ag-fit-clip \{[^}]*flex-shrink:0/.test(html));
+const tools = readFileSync(new URL('../api/_lib/mcp-draft-tools.js', import.meta.url), 'utf8');
+const rend = readFileSync(new URL('../api/_lib/asset-render.js', import.meta.url), 'utf8');
+check('renderer returns the fit result', /fit: window\.__agFit/.test(rend) && /failed_images: failed, fit/.test(rend));
+check('asset_render warns on shrink and clip', /fit\.clipped/.test(tools) && /fit\.shrunk/.test(tools));
 
 // Size control: Large / XL, default XL, every option in range
 const sel = (html.match(/<select id="ag-facts-size">([\s\S]*?)<\/select>/) || [])[1] || '';
@@ -80,7 +90,8 @@ check('big type keeps the coral wordmark', /type !== 'event-big' && \(theme === 
 
 // Original Event Promo untouched
 check('original event detail still 30px', px(rule('.asset-event-detail'), 'font-size') === 30);
-check('original event padding still 72px', /padding:72px;/.test(rule('.asset-tpl-event')));
+const evPad = rule('.asset-tpl-event').match(/padding:(\d+)px (\d+)px (\d+)px/);
+check('event details end >= 24px above the wordmark', evPad && +evPad[3] - (logoBottom + logoH) >= 24);
 
 console.log(`asset-event-big-type: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
