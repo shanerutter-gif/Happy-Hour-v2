@@ -52,6 +52,63 @@
       return v;
     } catch (e) { return null; }
   }
+  function existingVisitorId() {
+    try { return localStorage.getItem(VID_KEY); } catch (e) { return null; }
+  }
+
+  // ── Signed-in identification (Item 14, step 3) ──
+  // The app keeps its session in localStorage under this key (js/db.js
+  // _storageKey; same origin, so the SEO pages can read it). These pages
+  // never loaded the session, so a signed-in user browsing them was always
+  // stored as a guest. Send the access token while it's valid; when it has
+  // expired these pages can't refresh it (no auth library here), so the
+  // batch carries the signed-in claim + user id as a MATCH hint and the
+  // user's next accepted batch adopts the rows (api/track-event.js).
+  var AUTH_KEY = 'sb-opcskuzbdfrlnyhraysk-auth-token';
+  function storedSession() {
+    try {
+      var s = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
+      return (s && s.user && s.user.id) ? s : null;
+    } catch (e) { return null; }
+  }
+  function tokenUsable(s) {
+    return !!(s && s.access_token && (+s.expires_at || 0) > Date.now() / 1000 + 10);
+  }
+
+  // ── First-touch UTMs (Item 14, step 3) ──
+  // Same keys and shape as js/db.js (capturePendingUtm): a per-tab stash and a
+  // 30-day cross-session first touch, so a visitor who lands on an SEO page
+  // from a campaign and signs up days later in the app keeps the UTMs.
+  var PENDING_UTM_KEY = 'spotd_pending_utm';
+  var FIRST_TOUCH_KEY = 'spotd_first_touch';
+  var FT_TTL_MS = 30 * 864e5;
+  var UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
+  function hasSignal(o) {
+    if (!o) return false;
+    if (o.referrer) return true;
+    for (var i = 0; i < UTM_KEYS.length; i++) if (o[UTM_KEYS[i]]) return true;
+    return false;
+  }
+  function stashFirstTouch() {
+    try {
+      var q = new URLSearchParams(location.search), t = {};
+      UTM_KEYS.forEach(function (k) { var v = (q.get(k) || '').trim().slice(0, 200); if (v) t[k] = v; });
+      try {
+        var r = document.referrer || '';
+        if (r && new URL(r).origin !== location.origin) t.referrer = r.slice(0, 500);
+      } catch (e) {}
+      t.landing_page = (location.pathname || '/').slice(0, 500);
+      if (!sessionStorage.getItem(PENDING_UTM_KEY)) sessionStorage.setItem(PENDING_UTM_KEY, JSON.stringify(t));
+      var prev = null;
+      try { prev = JSON.parse(localStorage.getItem(FIRST_TOUCH_KEY) || 'null'); } catch (e) {}
+      if (prev && (!prev.at || Date.now() - prev.at > FT_TTL_MS)) prev = null;
+      if (!prev || (!hasSignal(prev) && hasSignal(t))) {
+        t.at = Date.now();
+        localStorage.setItem(FIRST_TOUCH_KEY, JSON.stringify(t));
+      }
+    } catch (e) {}
+  }
+  stashFirstTouch();
   function sessionId() {
     try {
       var s = sessionStorage.getItem(SID_KEY);
@@ -87,8 +144,12 @@
     // Consent gate: never send until granted. Hold (capped) while undecided so
     // the landing page_view isn't lost if the visitor accepts; drop if declined.
     var cs = consentState();
+    var sess = storedSession();
+    var tokOk = tokenUsable(sess);
     if (cs === 'denied') { buffer = []; return; }
-    if (cs === 'pending') { if (buffer.length > 60) buffer = buffer.slice(-60); return; }
+    // Signed-in exception, same as the app (js/db.js): an account holder's
+    // batch is first-party telemetry and isn't held behind the banner.
+    if (cs === 'pending' && !sess) { if (buffer.length > 60) buffer = buffer.slice(-60); return; }
     // If consent.js already counted this page anonymously (visitor accepted the
     // banner mid-page), drop the held landing page_view so it isn't double-counted.
     if (window.__spotdAnonPinged) {
@@ -105,15 +166,20 @@
     try {
       payload = JSON.stringify({
         session_id: sessionId(),
-        visitor_id: visitorId(),
+        // The persistent id is only CREATED once consent is granted.
+        visitor_id: (cs === 'granted' || cs === 'unknown') ? visitorId() : existingVisitorId(),
         platform: 'web',
         device: DEV,
         surface: 'site',   // the public website pages; the app shell sends 'app'
+        auth: sess ? 'signed_in' : 'guest',
+        auth_uid: sess ? sess.user.id : undefined,
         events: batch,
       });
     } catch (e) { return; }
+    var headers = { 'Content-Type': 'application/json' };
+    if (tokOk) headers.Authorization = 'Bearer ' + sess.access_token;
     try {
-      fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(function () {});
+      fetch(ENDPOINT, { method: 'POST', headers: headers, body: payload, keepalive: true }).catch(function () {});
     } catch (e) {}
   }
 

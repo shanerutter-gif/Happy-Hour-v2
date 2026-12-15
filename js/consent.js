@@ -114,9 +114,19 @@
   // clicks are only sent when the tracker definitively won't send its copies —
   // consent denied, tracker script blocked, or the page ends still-pending.
   var clickBuf = [];
+  // The app's stored session (same key as js/db.js _storageKey). A signed-in
+  // visitor's tracker sends while consent is pending, so it owns the view
+  // and the clicks; the anonymous path stands down (Item 14, step 3).
+  function hasStoredSession() {
+    try {
+      var s = JSON.parse(localStorage.getItem('sb-opcskuzbdfrlnyhraysk-auth-token') || 'null');
+      return !!(s && s.user && s.user.id);
+    } catch (e) { return false; }
+  }
   function flushClicks(atExit) {
     if (!clickBuf.length) return;
     var st = window.__spotdConsent;
+    if (st === 'pending' && window.__spotdPV && hasStoredSession()) { clickBuf = []; return; }
     if (st === 'granted') {
       if (window.__spotdPV) { clickBuf = []; return; } // alive tracker owns the clicks
       // tracker blocked → fall through and send anonymously
@@ -541,7 +551,13 @@
   // itself is delayed: second pageview, ~30s of engaged reading, or right
   // after signup — never on first paint.
   window.__spotdConsent = 'pending';
-  sendPing();
+  // A signed-in visitor's tracker sends the identified view even while
+  // pending (first-party account telemetry, js/db.js + js/site-analytics.js),
+  // so an anonymous ping would double-count it and its dedupe flag would make
+  // the tracker DROP the identified view. Treat that like the granted path:
+  // ping only if the tracker never ran (Item 14, step 3).
+  if (hasStoredSession()) armBlockedTrackerFallback();
+  else sendPing();
 
   if (!snoozed()) {
     if (document.body) scheduleBanner();

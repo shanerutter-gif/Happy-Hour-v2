@@ -40,7 +40,9 @@ const flush = fnBody('_aeFlush', db);
 check('_aeFlush exists', flush.length > 0);
 check("explicit 'denied' still drops all batches", flush.includes("_cs === 'denied'") && flush.includes('_aeBuffer = []'));
 check("pending hold is anonymous-only (signed-in batches send)",
-  /_cs === 'pending' && !_accessToken/.test(flush));
+  // Item 14 step 3: "signed in" = a usable token OR a known session (whose
+  // token is still refreshing); only a true guest batch is held.
+  /_cs === 'pending' && !_tokenOk && !_signedInUid/.test(flush));
 check('flush attaches the Authorization header when a token exists',
   flush.includes("headers['Authorization'] = 'Bearer ' + _accessToken"));
 
