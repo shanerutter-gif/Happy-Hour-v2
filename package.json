@@ -2,5 +2,9 @@
   "private": true,
   "scripts": {
     "test": "for f in tests/*.test.mjs; do node \"$f\" || exit 1; done"
+  },
+  "dependencies": {
+    "@sparticuz/chromium": "158.0.1",
+    "puppeteer-core": "26.1.0"
   }
 }
