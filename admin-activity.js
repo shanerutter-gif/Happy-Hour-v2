@@ -87,6 +87,25 @@
     return data;
   }
 
+  // Exact count of rows matching a PostgREST table query (HEAD-style: one row,
+  // count in content-range). One refresh retry on JWT expiry, like rpc().
+  async function countRows(path) {
+    const send = () => fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      headers: { ...hdrs(), 'Prefer': 'count=exact', 'Range-Unit': 'items', 'Range': '0-0' },
+    });
+    let r = await send();
+    if ((r.status === 401 || r.status === 403) && await tryRefreshSession()) r = await send();
+    if (!r.ok && r.status !== 206) throw new Error(`HTTP ${r.status}`);
+    const n = +((r.headers.get('content-range') || '').split('/')[1] || NaN);
+    if (!Number.isFinite(n)) throw new Error('count unavailable');
+    return n;
+  }
+  // New accounts created in [from, to): the same source as the Analytics →
+  // Traffic signup panel (Item 14, step 2).
+  function countSignups(from, to) {
+    return countRows(`profiles?select=id&created_at=gte.${encodeURIComponent(from)}&created_at=lt.${encodeURIComponent(to)}`);
+  }
+
   // ── utils ──────────────────────────────────────────
   function esc(s) {
     return String(s == null ? '' : s)
@@ -394,12 +413,16 @@
     state.bucket = bucket;
     setLoading();
     try {
-      const [k, ts, tp] = await Promise.all([
+      const [k, ts, tp, su] = await Promise.all([
         rpc('ae_traffic_kpis',       { p_from: from, p_to: to, p_surface: state.surface }),
         rpc('ae_traffic_timeseries', { p_from: from, p_to: to, p_bucket: bucket, p_surface: state.surface }),
         rpc('ae_traffic_breakdown',  { p_dim: 'page', p_from: from, p_to: to, p_limit: 20, p_surface: state.surface }),
+        countSignups(from, to).catch(() => null),
       ]);
       data.tKpis    = (k && typeof k === 'object') ? k : {};
+      // Signups = new accounts, not visitors with a signup event on this
+      // surface (that read 0 on "Website": signups happen in the app shell).
+      data.tKpis.signups = su;
       data.tSeries  = Array.isArray(ts) ? ts : [];
       data.topPages = Array.isArray(tp) ? tp : [];
       renderTraffic();
@@ -811,8 +834,8 @@
     const k = data.tKpis || {};
     const pageviews = +k.pageviews || 0;
     const visitors  = +k.visitors || 0;
-    const signups   = +k.signups || 0;
-    const conv = visitors ? ((signups / visitors) * 100).toFixed(1) + '%' : '0%';
+    const signups   = k.signups == null ? null : (+k.signups || 0); // null = count failed
+    const conv = signups == null ? '—' : visitors ? ((signups / visitors) * 100).toFixed(1) + '%' : '0%';
     const maxPv = data.topPages.reduce((m, r) => Math.max(m, +r.pageviews || 0), 0);
     // Reuse chartSVG by mapping pageviews→events, visitors→users.
     const chartRows = data.tSeries.map(r => ({ bucket: r.bucket, events: r.pageviews, users: r.visitors }));
@@ -837,7 +860,7 @@
         ${kpiCard('Sessions', fmtNum(k.sessions))}
         ${kpiCard('Visitors', fmtNum(visitors), 'unique')}
         ${kpiCard('Signed-in', fmtNum(k.signed_in_users))}
-        ${kpiCard('Signups', fmtNum(signups))}
+        ${kpiCard('Signups', signups == null ? '—' : fmtNum(signups), signups == null ? 'count unavailable' : 'new accounts · all surfaces')}
         ${kpiCard('Conversion', conv, 'signups / visitors')}
       </div>
 

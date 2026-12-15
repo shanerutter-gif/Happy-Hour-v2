@@ -288,15 +288,36 @@
     const pFrom = new Date(new Date(from) - span).toISOString();
     try {
       const params = { p_from: from, p_to: to, p_surface: state.surface };
-      const [k, kp] = await Promise.all([
+      const [k, kp, su, sup] = await Promise.all([
         rpc('ae_traffic_kpis', params),
         rpc('ae_traffic_kpis', { p_from: pFrom, p_to: pTo, p_surface: state.surface }),
+        countSignups(from, to).catch(() => null),
+        countSignups(pFrom, pTo).catch(() => null),
       ]);
       data.kpis = (k && typeof k === 'object') ? k : {};
       data.kpisPrev = (kp && typeof kp === 'object') ? kp : {};
+      // Signups = new accounts (profiles.created_at in the window), the same
+      // source as Panel D. ae_traffic_kpis.signups counts visitors who fired a
+      // signup EVENT on the selected surface, which reads 0 on "Website"
+      // because signups happen in the app shell (Item 14, step 2).
+      data.kpis.signups = su;
+      data.kpisPrev.signups = sup;
       data.parity.push({ panel: 'A (KPIs)', rpc: 'ae_traffic_kpis', params });
       mark('kpis', 'fresh', '');
     } catch (e) { mark('kpis', 'suspect', e.message); }
+  }
+
+  // Exact count of new accounts (profiles) created in [from, to). Same rows as
+  // Panel D's signup line, counted server-side so it isn't capped.
+  async function countSignups(from, to) {
+    const r = await pg(
+      `profiles?select=id&created_at=gte.${encodeURIComponent(from)}&created_at=lt.${encodeURIComponent(to)}`,
+      { 'Prefer': 'count=exact', 'Range-Unit': 'items', 'Range': '0-0' }
+    );
+    const cr = r.headers.get('content-range') || '';
+    const n = +(cr.split('/')[1] || NaN);
+    if (!Number.isFinite(n)) throw new Error('signup count unavailable');
+    return n;
   }
 
   // Panel F — bot-vs-human split via the ae_bot_* RPCs (gate-mirrored rules).
@@ -554,7 +575,7 @@
     const kp = data.kpisPrev || {};
     const pageviews = +k.pageviews || 0;
     const visitors = +k.visitors || 0;
-    const signups = +k.signups || 0;
+    const signups = k.signups == null ? null : (+k.signups || 0); // null = count failed
 
     // Panel F drives Panel A: human-only is the default for growth KPIs.
     // Falls back to raw ae_traffic_kpis numbers if the bot RPCs failed.
@@ -563,7 +584,7 @@
     const dispPv       = humanOnly ? (+bk.human_pageviews || 0) : pageviews;
     const dispSessions = humanOnly ? (+bk.human_sessions || 0) : (+k.sessions || 0);
     const dispVisitors = humanOnly ? (+bk.human_visitors || 0) : visitors;
-    const conv = dispVisitors ? ((signups / dispVisitors) * 100).toFixed(1) + '%' : '0%';
+    const conv = signups == null ? '—' : dispVisitors ? ((signups / dispVisitors) * 100).toFixed(1) + '%' : '0%';
     const botsToggle = `<button class="ana-bots-toggle" style="padding:6px 12px;border-radius:999px;border:1px solid var(--border);font-weight:700;font-size:12px;cursor:pointer;background:${state.includeBots ? 'var(--card)' : 'var(--coral)'};color:${state.includeBots ? 'var(--text)' : '#fff'}">${state.includeBots ? '🤖 Bots included' : '🧑 Human-only'}</button>`;
     const geoRows = (data.botByGeo || []).map(r => ({
       ...r,
@@ -619,7 +640,7 @@
               ${kpiCard('Sessions', fmtNum(dispSessions), humanOnly ? '<span style="color:var(--muted)">human-only</span>' : deltaHTML(k.sessions, kp.sessions))}
               ${kpiCard('Visitors', fmtNum(dispVisitors), humanOnly ? '<span style="color:var(--muted)">human-only</span>' : deltaHTML(visitors, kp.visitors))}
               ${kpiCard('Signed-in', fmtNum(k.signed_in_users), deltaHTML(k.signed_in_users, kp.signed_in_users))}
-              ${kpiCard('Signups', fmtNum(signups), deltaHTML(signups, kp.signups))}
+              ${kpiCard('Signups', signups == null ? '—' : fmtNum(signups), signups == null ? 'count unavailable' : deltaHTML(signups, kp.signups) + '<div>new accounts · all surfaces</div>')}
               ${kpiCard('Conversion', conv, 'signups / visitors')}
             </div>`}
       </div>
