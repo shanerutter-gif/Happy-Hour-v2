@@ -92,9 +92,10 @@ check('batch answers requests only', Array.isArray(batch.body) && batch.body.len
 const list = await post({ jsonrpc: '2.0', id: 4, method: 'tools/list' });
 const names = list.body.result.tools.map(t => t.name).sort();
 const PLAN = ['board_list', 'email_metrics', 'metrics_overview', 'push_history', 'referral_stats', 'review_queue', 'site_traffic', 'social_metrics', 'venue_lookup', 'venue_performance', 'visitor_journeys'];
-check('exactly the 11 planned read tools', JSON.stringify(names) === JSON.stringify(PLAN));
-check('every tool is marked read-only with a schema', list.body.result.tools.every(t => t.annotations.readOnlyHint === true && t.annotations.destructiveHint === false && t.inputSchema.type === 'object'));
-check('no send/draft/publish tool exposed', !names.some(n => /send|publish|draft|post_|decide|add/.test(n)));
+check('all 11 planned read tools are there', PLAN.every(n => names.includes(n)));
+check('read tools are marked read-only', list.body.result.tools.filter(t => PLAN.includes(t.name)).every(t => t.annotations.readOnlyHint === true));
+check('no tool is destructive, every tool has a schema', list.body.result.tools.every(t => t.annotations.destructiveHint === false && t.inputSchema.type === 'object'));
+check('no send/publish/post tool exposed', !names.some(n => /send|publish|post_|decide|trigger/.test(n)));
 check('unknown tool → -32602', (await call('push_send')).body.error.code === -32602);
 
 // ── Dates (Pacific, inclusive end) ──

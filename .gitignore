@@ -10,3 +10,4 @@ skills-lock.json
 .claude/settings.local.json
 .claude/projects/
 .claude/todos/
+node_modules/

@@ -1,4 +1,5 @@
-// api/mcp.js — the Spotd admin MCP server (phase 1: read-only tools).
+// api/mcp.js — the Spotd admin MCP server: read tools (phase 1) plus the
+// Asset Generator / Email Builder draft tools.
 //
 // A remote MCP server Shane connects from his own Claude Code, so Claude can
 // answer questions from Spotd's live numbers ("how did the Austin pages do
@@ -10,13 +11,18 @@
 //
 // Auth: `Authorization: Bearer <MCP_ADMIN_KEY>`, compared in constant time
 // (SHA-256 of both sides, so length doesn't leak). Single user, no OAuth.
-// The key is read-only by design: phase 1 has no tool that writes, sends or
-// posts. Send tools will need a separate MCP_SEND_KEY (phase 3).
+// The key can read and make drafts (stored slide images, uploaded slide
+// backgrounds, Email Builder templates). No tool here sends email or pushes or
+// posts anywhere. Send tools will need a separate MCP_SEND_KEY (phase 3).
 //
 // Audit: every tools/call writes a row to public.mcp_audit_log (tool, args,
-// ok/error, size, duration). If the table isn't there yet the read still
-// answers and the failure is logged to the console. Send tools must NOT
-// keep that fail-open behaviour.
+// ok/error, size, duration; long values such as base64 images are cut to a
+// size note). If the table isn't there yet the call still answers and the
+// failure is logged to the console. Send tools must NOT keep that fail-open
+// behaviour.
+//
+// Slide and email-preview rendering runs in api/render-asset.js (Node,
+// headless Chromium), which this calls on the same deployment with the same key.
 //
 // Env: MCP_ADMIN_KEY (≥ 32 chars), SUPABASE_URL + SUPABASE_SERVICE_KEY
 // (or the NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY pair).
@@ -27,18 +33,25 @@ export const config = { runtime: 'edge' };
 
 import { makeDb, supabaseEnv, ToolError } from './_lib/mcp-db.js';
 import { READ_TOOLS } from './_lib/mcp-read-tools.js';
+import { DRAFT_TOOLS } from './_lib/mcp-draft-tools.js';
+import { keyMatches, MIN_KEY_LENGTH } from './_lib/mcp-auth.js';
 
-export const SERVER_INFO = { name: 'spotd-admin', title: 'Spotd admin', version: '0.1.0' };
+export { keyMatches };
+
+export const SERVER_INFO = { name: 'spotd-admin', title: 'Spotd admin', version: '0.2.0' };
+export const ALL_TOOLS = [...READ_TOOLS, ...DRAFT_TOOLS];
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const MIN_KEY_LENGTH = 32;
-const MAX_BODY_BYTES = 64 * 1024;
+// Vercel caps an Edge request body at 4.5 MB; base64 image uploads need room.
+const MAX_BODY_BYTES = 4400 * 1024;
 const MAX_RESULT_CHARS = 200 * 1024;
 
 const INSTRUCTIONS =
-  'Read-only access to Spotd admin data: app metrics, website traffic and AI referrals, visitor journeys, ' +
+  'Spotd admin data and drafts. Read: app metrics, website traffic and AI referrals, visitor journeys, ' +
   'venue impressions, Instagram/TikTok and email numbers, referrals, the review queue, venues, the Project Board ' +
-  'and push history. Dates are Pacific time. Nothing here can change data, send email or push, or post. ' +
-  'Every call is recorded in the audit log.';
+  'and push history (dates are Pacific time). Drafts: render Asset Generator slides to finished images ' +
+  '(asset_templates, asset_image_upload for backgrounds, asset_render) and save Email Builder templates ' +
+  '(email_template_list, email_template_get, email_draft). Nothing here sends email or pushes or posts to social ' +
+  'media. Every call is recorded in the audit log.';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -53,20 +66,6 @@ function json(body, status = 200, extra = {}) {
   });
 }
 
-async function sha256(text) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return new Uint8Array(buf);
-}
-
-// Constant-time compare of the presented key against the configured one.
-export async function keyMatches(presented, expected) {
-  if (typeof presented !== 'string' || typeof expected !== 'string' || !expected) return false;
-  const [a, b] = await Promise.all([sha256(presented), sha256(expected)]);
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
-}
-
 function bearer(req) {
   const h = req.headers.get('authorization') || '';
   const m = /^Bearer\s+(.+)$/i.exec(h.trim());
@@ -76,7 +75,7 @@ function bearer(req) {
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const rpcResult = (id, result) => ({ jsonrpc: '2.0', id, result });
 
-export function toolList(tools = READ_TOOLS) {
+export function toolList(tools = ALL_TOOLS) {
   return tools.map(t => ({
     name: t.name,
     title: t.title,
@@ -84,6 +83,20 @@ export function toolList(tools = READ_TOOLS) {
     inputSchema: t.inputSchema,
     annotations: { title: t.title, ...t.annotations },
   }));
+}
+
+// Arguments as logged: long strings (base64 images) become a size note.
+export function argsForAudit(args) {
+  const cut = v => {
+    if (typeof v === 'string') return v.length > 1000 ? `[${v.length} chars]` : v;
+    if (Array.isArray(v)) return v.slice(0, 20).map(cut);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).slice(0, 40).map(([k, x]) => [k, cut(x)]));
+    return v;
+  };
+  try {
+    const out = cut(args);
+    return JSON.stringify(out).length > 8000 ? { truncated: true } : out;
+  } catch { return null; }
 }
 
 async function audit(db, row) {
@@ -105,26 +118,26 @@ async function callTool(params, ctx) {
   let result, ok = true, error = null, text;
   try {
     if (!ctx.db) throw new ToolError('Server is missing its Supabase settings');
-    const data = await tool.run(args, ctx.db);
-    text = JSON.stringify(data, null, 1);
+    const data = await tool.run(args, ctx.db, ctx);
+    // A tool can add content blocks (preview images) next to its JSON summary.
+    const extra = data && Array.isArray(data.__content) ? data.__content : [];
+    text = JSON.stringify(data && data.__content ? data.__summary : data, null, 1);
     if (text.length > MAX_RESULT_CHARS) {
       text = text.slice(0, MAX_RESULT_CHARS) + '\n…(cut: ask for a narrower range or a lower limit)';
     }
-    result = { content: [{ type: 'text', text }] };
+    result = { content: [{ type: 'text', text }, ...extra] };
   } catch (e) {
     ok = false;
-    error = e instanceof ToolError ? e.message : 'Unexpected error while reading data';
+    error = e instanceof ToolError ? e.message : 'Unexpected error';
     if (!(e instanceof ToolError)) console.error(`[mcp] ${name} failed:`, e);
     result = { content: [{ type: 'text', text: error }], isError: true };
   }
 
-  let argsForLog = args;
-  try { if (JSON.stringify(args).length > 4000) argsForLog = { truncated: true }; } catch { argsForLog = null; }
   await audit(ctx.db, {
     actor: 'shane',
-    scope: 'read',
+    scope: tool.scope || 'read',
     tool: name,
-    args: argsForLog,
+    args: argsForAudit(args),
     ok,
     error: error ? error.slice(0, 500) : null,
     result_bytes: text ? text.length : 0,
@@ -171,6 +184,26 @@ export async function handleMessage(msg, ctx) {
   }
 }
 
+// Calls api/render-asset.js on this same deployment with the same key.
+function renderer(origin, key) {
+  return async body => {
+    let r;
+    try {
+      r = await fetch(`${origin}/api/render-asset`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new ToolError('The renderer could not be reached');
+    }
+    let out = null;
+    try { out = await r.json(); } catch {}
+    if (!r.ok) throw new ToolError((out && out.error) || `Renderer failed (HTTP ${r.status})`);
+    return out;
+  };
+}
+
 export default async function handler(req) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: CORS });
 
@@ -200,8 +233,9 @@ export default async function handler(req) {
   const env = supabaseEnv();
   const ctx = {
     db: env ? makeDb(env) : null,
-    tools: READ_TOOLS,
+    tools: ALL_TOOLS,
     userAgent: req.headers.get('user-agent') || '',
+    render: renderer(new URL(req.url).origin, expected),
   };
 
   if (Array.isArray(body)) {

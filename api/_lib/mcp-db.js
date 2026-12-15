@@ -86,5 +86,27 @@ export function makeDb(env, fetchImpl = (...a) => fetch(...a)) {
     if (!r.ok) throw await upstreamError(r, `Insert into ${table}`);
   }
 
-  return { select, count, rpc, insert, assertAdminAccess };
+  // INSERT/PATCH returning the written rows.
+  async function write(method, path, body, what = 'Write') {
+    const r = await fetchImpl(`${env.url}/rest/v1/${path}`, {
+      method,
+      headers: { ...base, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw await upstreamError(r, what);
+    return r.json();
+  }
+
+  // Storage upload (never overwrites) → public URL.
+  async function uploadObject(bucket, path, bytes, contentType) {
+    const r = await fetchImpl(`${env.url}/storage/v1/object/${bucket}/${path}`, {
+      method: 'POST',
+      headers: { ...base, 'Content-Type': contentType, 'x-upsert': 'false', 'cache-control': '3600' },
+      body: bytes,
+    });
+    if (!r.ok) throw await upstreamError(r, 'Upload');
+    return `${env.url}/storage/v1/object/public/${bucket}/${path}`;
+  }
+
+  return { select, count, rpc, insert, write, uploadObject, assertAdminAccess, url: env.url, fetch: fetchImpl };
 }
