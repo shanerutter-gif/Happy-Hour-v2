@@ -6995,6 +6995,7 @@ async function renderProfile(user, seq) {
       <button type="button" class="rp-nudge-link" onclick="rpFocusReferred()">Someone sent you? Add their code here</button>
       <button type="button" class="rp-nudge-x" onclick="rpDismissNudge()" aria-label="Dismiss">&times;</button>
     </div>
+    ${_savingsCardHTML()}
     ${_referralCardHTML()}
 
     <!-- Friends leaderboard (last 30d) -->
@@ -7100,6 +7101,7 @@ async function renderProfile(user, seq) {
 
   // Hydrate the invite tile after the profile HTML is in the DOM
   renderReferralTile().catch(() => {});
+  renderSavingsTile().catch(() => {});
   const _pfRoot = document.getElementById('profileContent');
   requestAnimationFrame(() => _pfFitBadges(_pfRoot));
   _pfHydrateThumbs(_pfRoot);
@@ -7180,6 +7182,102 @@ function spotdOriginalBadge(profile) {
   if (!profile || !profile.spotd_original_at || profile.is_official) return '';
   return ' <span class="official-badge spotd-original-badge" title="Spotd Original" aria-label="Spotd Original" role="img">' +
     _rpCheckSVG(16) + '</span>';
+}
+
+// ══════════════════════════════════════════════════════════
+// SAVINGS COUNTER (Item 16, layer 2)
+// A check-in made DURING a venue's happy hour, at a venue whose own deal
+// text states a per-drink saving, earns an estimated credit: that saving ×
+// SAVINGS_DRINKS (2). /api/savings-credit decides everything server-side
+// (the check-in, the happy-hour window at the check-in time, the listed
+// saving) and stores it in savings_credits, so the total follows the user
+// across devices. The profile card reads my_savings(); every figure on it is
+// labelled as an estimate, and a failed read shows no number.
+// ══════════════════════════════════════════════════════════
+let _svState = null;
+async function creditCheckinSavings(venueId, date) {
+  try {
+    const v = (state.venues || []).find(x => String(x.id) === String(venueId));
+    if (v && window.SpotdSavings && !window.SpotdSavings.venueSaving(v)) return; // nothing to credit
+    const sess = typeof getSession === 'function' ? getSession() : null;
+    const tok = sess && sess.access_token;
+    if (!tok) return;
+    const r = await fetch('/api/savings-credit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ venue_id: venueId, date }),
+    });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j && j.credited) {
+      _svState = null;
+      showToast(`~${window.SpotdSavings.fmtSave(j.amount)} saved at happy hour (estimated)`);
+      track('savings_credited', { venue_id: venueId, amount: j.amount });
+    }
+  } catch (e) { /* best effort: the check-in itself already saved */ }
+}
+function _savingsCardHTML() {
+  return `
+    <section class="sv" id="svTile" aria-labelledby="svTitle" hidden>
+      <div class="sv-head">
+        <h3 class="sv-title" id="svTitle">Happy hour savings</h3>
+        <button type="button" class="sv-share" id="svShareBtn" onclick="shareSavings()" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          Share
+        </button>
+      </div>
+      <div class="sv-body" id="svBody"></div>
+      <p class="sv-note">Estimated. Each check-in during a spot's happy hour counts that spot's listed per-drink saving × 2 drinks. Spots that don't list one don't count.</p>
+    </section>`;
+}
+async function renderSavingsTile() {
+  const tile = document.getElementById('svTile');
+  if (!tile) return;
+  if (!currentUser || typeof _referralClient !== 'function') { tile.hidden = true; return; }
+  tile.hidden = false;
+  const body = document.getElementById('svBody');
+  body.innerHTML = '<div class="sv-loading">Adding up your savings…</div>';
+  let st = null;
+  try {
+    const { data, error } = await _referralClient().rpc('my_savings');
+    if (!error && data) st = data;
+  } catch (e) {}
+  _svState = st;
+  const share = document.getElementById('svShareBtn');
+  if (!st) {
+    body.innerHTML = '<div class="sv-error">Couldn\'t load your savings right now.</div>';
+    if (share) share.hidden = true;
+    return;
+  }
+  const fmt = n => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
+  const yr = Number(st.year_total) || 0, all = Number(st.all_total) || 0, visits = Number(st.all_visits) || 0;
+  if (!visits) {
+    body.innerHTML = `<div class="sv-empty">Check in at a spot during its happy hour and we'll count what you saved.</div>`;
+    if (share) share.hidden = true;
+    return;
+  }
+  body.innerHTML = `
+    <div class="sv-big">~${fmt(yr)}</div>
+    <div class="sv-line">You've saved ~${fmt(yr)} with Spotd this year</div>
+    ${all !== yr ? `<div class="sv-sub">~${fmt(all)} all time · ${visits} happy-hour check-in${visits === 1 ? '' : 's'}</div>` : `<div class="sv-sub">${visits} happy-hour check-in${visits === 1 ? '' : 's'}</div>`}`;
+  if (share) share.hidden = !(yr > 0);
+}
+async function shareSavings() {
+  const st = _svState;
+  if (!st) return;
+  const amt = '$' + Math.round(Number(st.year_total) || 0).toLocaleString('en-US');
+  const text = `I've saved about ${amt} on drinks this year by going out at happy hour with Spotd. Find tonight's happy hours: https://www.spotd.biz/?utm_source=app&utm_medium=share&utm_campaign=savings`;
+  let method = null;
+  const capShare = _isCapacitorNative() && window.Capacitor?.Plugins?.Share;
+  try {
+    if (capShare && typeof capShare.share === 'function') { await capShare.share({ title: 'My Spotd savings', text }); method = 'native_share'; }
+    else if (navigator.share) { await navigator.share({ title: 'My Spotd savings', text }); method = 'web_share'; }
+  } catch (e) { return; }
+  if (!method) {
+    try { await navigator.clipboard.writeText(text); showToast('Copied: paste it anywhere'); method = 'clipboard'; }
+    catch (e) { showToast(`About ${amt} saved this year`); return; }
+  }
+  track('savings_shared', { method, amount: Math.round(Number(st.year_total) || 0) });
 }
 
 function _referralCardHTML() {
@@ -10820,6 +10918,7 @@ function _ckWrite(venueId, btn, today) {
       checkStreakAfterCheckIn();
       _trackFirstCheckin(venueId);
       _ckSetState(venueId, 'saved');
+      creditCheckinSavings(venueId, today);
       return true;
     }
     _rollbackCheckIn(venueId, btn);

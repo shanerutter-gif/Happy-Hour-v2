@@ -47,6 +47,7 @@
     { "src": "/api/stripe-checkout",       "dest": "/api/stripe-checkout.js" },
     { "src": "/api/venue-stats",           "dest": "/api/venue-stats.js" },
     { "src": "/api/drink-math-live",       "dest": "/api/drink-math-live.js" },
+    { "src": "/api/savings-credit",        "dest": "/api/savings-credit.js" },
     { "src": "/api/mcp",                   "dest": "/api/mcp.js" },
     { "src": "/api/render-asset",          "dest": "/api/render-asset.js" },
     { "src": "/api/stripe-billing-portal", "dest": "/api/stripe-billing-portal.js" },
