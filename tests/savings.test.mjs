@@ -52,7 +52,7 @@ check('savings sort ranks only venues with a flag, largest first', /state\.sort 
 check('savings sort renders a flat list (not the Tonight home)', /state\.sort !== 'savings'/.test(fn('_isTonightHomeView')));
 check('honest empty state for the savings sort', /No happy-hour savings left tonight/.test(app));
 check('window format', (() => { const src = fn('_fmtWindow'); const f = new Function(src + '}\n;return _fmtWindow;')(); return f(960, 1080) === '4–6 PM' && f(660, 840) === '11 AM–2 PM' && f(990, 1080) === '4:30–6 PM'; })());
-check('chip styled, no blur / animation on the repeated chip', /\.st-chip--save\{/.test(css) && !/backdrop-filter|animation/.test(css.slice(css.lastIndexOf('/*', css.indexOf('SAVINGS FLAG (Item 16)'))).replace(/\/\*[\s\S]*?\*\//g, '')));
+check('chip styled, no blur / animation on the repeated chip', /\.st-chip--save\{/.test(css) && !/backdrop-filter|animation/.test((() => { const a = css.lastIndexOf('/*', css.indexOf('SAVINGS FLAG (Item 16)')); const b = css.indexOf('PRICE CHECK — GAME ENTRY', a); return css.slice(a, b > a ? css.lastIndexOf('/*', b) : undefined); })().replace(/\/\*[\s\S]*?\*\//g, '')));
 
 console.log(`savings: ${passed} passed, ${failed} failed`);
 if (failed) { console.error(failures.map(f => '  ✗ ' + f).join('\n')); process.exit(1); }

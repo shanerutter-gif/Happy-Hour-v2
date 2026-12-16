@@ -38,6 +38,19 @@ export function buildFaq(data, city) {
   return out;
 }
 
+// The app's full-screen game screen (js/app.js openPriceCheck) fetches the
+// same pool as JSON (?format=json) and mounts the game in place, so it never
+// navigates the WKWebView's main frame to a separate page.
+export function gamePayload(data, requested) {
+  const eds = editions(data);
+  const live = requested && eds.some(e => e.slug === requested) ? requested : null;
+  const pool = data.pairs.filter(p => !live || p.city === live);
+  return {
+    edition: { city: live, name: live ? cityName(live) : null, fallback: !!(requested && !live) },
+    pool: pool.map(p => ({ v: p.venue, s: p.slug, h: p.hood, c: p.city, k: p.category, i: p.item, p: p.hh, r: p.regular })),
+  };
+}
+
 export function renderPage(data, { requested, share }) {
   const eds = editions(data);
   const live = requested && eds.some(e => e.slug === requested) ? requested : null;
@@ -94,7 +107,7 @@ ${fallback ? '<meta name="robots" content="noindex, follow">' : ''}
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cabinet+Grotesk:wght@700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/blog.css"><link rel="stylesheet" href="/css/price-check.css?v=20261216a">
+<link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/blog.css"><link rel="stylesheet" href="/css/price-check.css?v=20261216c">
 ${ld.map(o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`).join('\n')}
 </head>
 <body class="pc-body">
@@ -102,15 +115,18 @@ ${ld.map(o => `<script type="application/ld+json">${JSON.stringify(o).replace(/<
 <div class="blog-nav-links"><a href="/drink-math" class="blog-nav-link">Drink Math</a><a href="/spots" class="blog-nav-link">All Spots</a><a href="/" class="blog-nav-cta">Open Spotd</a></div>
 <a href="/" class="blog-nav-back pc-back" id="pcBack">← Back to Spotd</a></nav>
 <main class="pc-main">
-  <header class="pc-hero">
-    <p class="pc-eyebrow">The happy hour game${live ? ` · ${esc(name)} edition` : ''}</p>
-    <h1 class="pc-title">Happy Hour Price Check${live ? `: <em>${esc(name)}</em>` : ''}</h1>
-    <p class="pc-lede">A real drink at a real bar, its regular price, three prices to pick from. Find the happy-hour price ten times. Miss one and it's <b>Full Price!</b></p>
-    ${fallback ? `<p class="pc-note">${esc(cityName(requested) || 'This city')} doesn't have ${MIN_EDITION_PAIRS} verified prices yet, so you're playing the <b>national edition</b>.</p>` : ''}
-  </header>
-  <section class="pc-game" id="pcGame" aria-live="polite" data-city="${live || ''}">
-    <noscript><p>The game needs JavaScript. The venues in it are listed below.</p></noscript>
+  <section class="pc-stage" aria-label="Happy Hour Price Check game">
+    <header class="pc-stage-head">
+      <p class="pc-eyebrow">The happy hour game${live ? ` · ${esc(name)} edition` : ''}</p>
+      <h1 class="pc-title">Happy Hour Price Check${live ? `: <em>${esc(name)}</em>` : ''}</h1>
+      ${fallback ? `<p class="pc-note">${esc(cityName(requested) || 'This city')} doesn't have ${MIN_EDITION_PAIRS} verified prices yet, so you're playing the <b>national edition</b>.</p>` : ''}
+    </header>
+    <div class="pc-game" id="pcGame" aria-live="polite" data-city="${live || ''}">
+      <noscript><p>The game needs JavaScript. The venues in it are listed below.</p></noscript>
+    </div>
+    <a class="pc-more" href="#pcHow">How it works <span aria-hidden="true">↓</span></a>
   </section>
+  <p class="pc-lede">A real drink at a real bar, its regular price, three prices to pick from. Find the happy-hour price ten times. Miss one and it's <b>Full Price!</b></p>
   <section class="pc-explain" aria-labelledby="pcHow">
     <h2 id="pcHow">How it works</h2>
     <p>Every round is a verified pair from Spotd's data: one item at one venue, with the regular and happy-hour prices taken from the venue's own website. This edition has ${pool.length} of them at ${venues.length} venues. The two wrong answers in each round are made up for the game; they are not real prices.</p>
@@ -128,7 +144,7 @@ ${ld.map(o => `<script type="application/ld+json">${JSON.stringify(o).replace(/<
 <div class="blog-footer-links"><a href="/">Home</a><a href="/spots">All Spots</a><a href="/drink-math">Drink Math</a>${CITIES.map(c => `<a href="/happy-hour/${c.slug}">${esc(c.name)}</a>`).join('')}<a href="/about.html">About</a><a href="/terms.html">Terms</a></div></div></footer>
 <script type="application/json" id="pcData">${poolJson.replace(/</g, '\\u003c')}</script>
 <script>window.__pcEdition=${JSON.stringify({ city: live, name, fallback: !!fallback })};${inapp}</script>
-<script src="/js/price-check.js?v=20261216a"></script>
+<script src="/js/price-check.js?v=20261216c"></script>
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
 </body>
@@ -143,6 +159,9 @@ export default async function handler(req, { fetchImpl = fetch } = {}) {
   let data;
   try { data = await loadSavingsData({ url: SUPABASE_URL, key: KEY, fetchImpl }); }
   catch (e) { console.error('[price-check]', e); return new Response('Price Check is temporarily unavailable. Please try again shortly.', { status: 503, headers: { 'Content-Type': 'text/plain', 'Retry-After': '60' } }); }
+  if (url.searchParams.get('format') === 'json') {
+    return new Response(JSON.stringify(gamePayload(data, requested)), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=86400', 'Access-Control-Allow-Origin': '*' } });
+  }
   const s = parseInt(url.searchParams.get('s'), 10), saved = parseInt(url.searchParams.get('saved'), 10);
   const share = Number.isFinite(s) && s >= 0 && s <= 10 && Number.isFinite(saved) && saved >= 0 && saved <= 999 ? { s, saved } : null;
   return new Response(renderPage(data, { requested, share }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' } });
