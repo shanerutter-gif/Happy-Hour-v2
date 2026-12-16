@@ -1,6 +1,7 @@
 // api/freshness-check.js — Item 18 venue-data freshness: change detection.
 //
-// Every 15 min (Vercel cron) it takes the venues whose next check is due
+// Run by Jeff via scripts/venue-data/run.mjs (owner rule Dec 15: no scheduled
+// crawling, no Claude-session crawling). It takes the venues whose next check is due
 // (venue_sources.next_check_at), re-fetches their tracked pages (conditional
 // GET + SHA-256 of the visible text), and only when a page CHANGED runs the
 // site's platform parser (api/_lib/vdata). Then:
@@ -9,7 +10,7 @@
 //               → verification_queue (the daily lane works it, fix-the-data rule)
 // It never edits venue deals itself.
 //
-// ?mode=daily (cron 10:15 UTC): re-queue venues whose verified facts decayed
+// ?mode=daily (the only Vercel cron, 10:15 UTC; fetches no venue sites): re-queue venues whose verified facts decayed
 // below the confidence bar, re-rank the queue by demand, snapshot verified-
 // fresh %, and on Mondays re-fit the per-segment stale rates.
 //
@@ -23,7 +24,7 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABAS
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const CRON_SECRET = process.env.CRON_SECRET;
 
-const BATCH = 40;            // venues per run; ~15 finish inside the deadline on first checks (≈1,400/day at every 15 min)
+const BATCH = 40;            // default venues per HTTP call (the runner passes its own)
 const PARALLEL = 16;
 const BUDGET_MS = 12000;     // stop starting new venues after this
 const DEADLINE_MS = 19000;   // abandon unfinished checks (edge must answer within 25s); they stay due
@@ -37,7 +38,7 @@ async function rest(path, init = {}) {
 }
 const rpc = (fn, body = {}) => rest(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(body) });
 
-export async function runChecks({ now = Date.now(), batch = BATCH, fetchImpl = fetch, budgetMs = BUDGET_MS, deadlineMs = DEADLINE_MS } = {}) {
+export async function runChecks({ now = Date.now(), batch = BATCH, fetchImpl = fetch, budgetMs = BUDGET_MS, deadlineMs = DEADLINE_MS, parallel = PARALLEL, maxPages = 3, write = true, onResult = null } = {}) {
   const iso = new Date(now).toISOString();
   const segs = Object.fromEntries((await rest('freshness_segments?select=segment,check_hours')).map(s => [s.segment, s.check_hours]));
   const due = await rest(`venue_sources?select=*,venue:venues(id,url,deals,days,active)&next_check_at=lte.${encodeURIComponent(iso)}&order=next_check_at.asc&limit=${batch}`);
@@ -52,13 +53,13 @@ export async function runChecks({ now = Date.now(), batch = BATCH, fetchImpl = f
       let timer;
       const late = new Promise(res => { timer = setTimeout(() => res('late'), Math.max(0, left)); });
       try {
-        const r = await Promise.race([checkVenue(src.venue, src, { fetchImpl, maxPages: 3 }), late]);
-        if (r !== 'late') results.push({ src, r });     // late → not written, still due next run
+        const r = await Promise.race([checkVenue(src.venue, src, { fetchImpl, maxPages }), late]);
+        if (r !== 'late') { results.push({ src, r }); if (onResult) onResult(src, r); }     // late → not written, still due next run
       } catch (e) { results.push({ src, err: String(e.message || e).slice(0, 120) }); }
       finally { clearTimeout(timer); }
     }
   }
-  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  await Promise.all(Array.from({ length: parallel }, worker));
 
   const upserts = [], events = [], verifs = [], queue = [], verifiedIds = [];
   for (const { src, r, skip, err } of results) {
@@ -88,6 +89,7 @@ export async function runChecks({ now = Date.now(), batch = BATCH, fetchImpl = f
         p_evidence: { verdict: r.verdict, site_deal_lines: ex ? ex.deal_lines : [], windows: ex ? ex.windows.slice(0, 6) : [], offers: ex ? ex.offers.slice(0, 8) : [], pairs: ex ? ex.pairs.slice(0, 12) : [], sources: ex ? ex.sources : [], pdfs: s.pdfs || [], platform: s.platform, error: s.last_error || null } });
     }
   }
+  if (!write) return { due: due.length, checked: results.length, dry_run: true, verdicts: events.reduce((a, e) => { if (e.verdict) a[e.verdict] = (a[e.verdict] || 0) + 1; return a; }, {}), queued: queue.length, verified: verifs.length };
   if (upserts.length) await rest('venue_sources?on_conflict=venue_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(upserts) });
   if (events.length) await rest('venue_check_events', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(events) });
   if (verifs.length) await rest('venue_field_verifications', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(verifs) });

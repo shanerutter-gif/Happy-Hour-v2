@@ -140,8 +140,8 @@ check('migration: tables, queue claim with skip locked, report, admin-read RLS',
 
 // ── cron ─────────────────────────────────────────────────────────────────────
 const VC = JSON.parse(readFileSync('vercel.json', 'utf8'));
-check('vercel: route + every-15-min cron + daily maintenance', VC.routes.some(r => r.src === '/api/freshness-check' && r.dest === '/api/freshness-check.js') &&
-  VC.crons.some(c => c.path === '/api/freshness-check' && c.schedule === '*/15 * * * *') && VC.crons.some(c => c.path === '/api/freshness-check?mode=daily'));
+check('vercel: route + daily maintenance only — no scheduled crawl (Jeff operates the scraper)', VC.routes.some(r => r.src === '/api/freshness-check' && r.dest === '/api/freshness-check.js') &&
+  !VC.crons.some(c => c.path === '/api/freshness-check') && VC.crons.some(c => c.path === '/api/freshness-check?mode=daily'));
 const SRC = readFileSync('api/freshness-check.js', 'utf8');
 check('cron: edge runtime, CRON_SECRET or ?key auth, never PATCHes deals', /runtime: 'edge'/.test(SRC) && /CRON_SECRET/.test(SRC) && /searchParams\.get\('key'\)/.test(SRC) && !/deals:/.test(SRC.replace(/venues\(id,url,deals,days,active\)/, '')));
 
@@ -187,6 +187,23 @@ sources.splice(1, 1);
 calls.length = 0;
 const res2 = await runChecks({ now: NOW + 3 * 864e5 });
 check('cron: unchanged pages → no re-parse, no queue, no verification', res2.checked === 1 && res2.changed === 0 && res2.verified === 0 && res2.queued === 0 && !calls.some(c => c.url.includes('venue_field_verifications')));
+
+// JSON-LD menus (Toast Websites, Square Online, Popmenu…) on any platform
+const LD = '<script type="application/ld+json">{"@type":"Restaurant","hasMenu":{"@type":"Menu","name":"Happy Hour","hasMenuSection":[{"@type":"MenuSection","name":"Mon-Fri 3-6pm","hasMenuItem":[{"@type":"MenuItem","name":"Margarita","offers":{"@type":"Offer","price":"8.00"}}]}]}}</script>';
+check('toast + square parsers read JSON-LD menus; other platforms read them too', ['toast', 'square', 'wordpress', 'other'].every(p => { const b = parsePage(LD, p).blocks; return b.some(x => x.menu === 'Happy Hour' && x.items[0].name === 'Margarita' && x.items[0].prices[0] === 8); }) &&
+  extractVenue([{ url: 'x', parsed: parsePage(LD, 'toast') }]).deal_lines[0] === 'Happy hour Mon–Fri 3pm–6pm');
+check('build order follows the fingerprint report (Toast, Square, WordPress, SpotHopper, Wix first)', DEDICATED.slice(0, 5).join() === 'toast,square,wordpress,spothopper,wix');
+
+// Operator tooling (Jeff runs it; no Claude-session crawling)
+const { validateFile } = await import('../scripts/venue-data/ingest.mjs');
+check('ingest: accepts a clean crew file', validateFile({ pairs: [{ venue: 'x', category: 'cocktail', hh_price: 8, regular_price: 12, source_url: 'https://bar.test/hh' }], corrections: [{ venue: 'x', deals: ['Happy hour Mon–Fri 3pm–6pm'] }] }).length === 0);
+check('ingest: rejects listing-site prices, hh ≥ regular, and two time ranges on one line', (() => {
+  const e = validateFile({ pairs: [{ category: 'beer', hh_price: 6, regular_price: 5, source_url: 'https://www.yelp.com/biz/x' }], additions: [{ deals: ['Happy hour Mon-Fri 3-6pm, Sat 2-4pm'] }] });
+  return e.some(x => /below regular/.test(x)) && e.some(x => /own site/.test(x)) && e.some(x => /two time ranges/.test(x));
+})());
+check('runner + README exist and use the same pipeline', /runChecks/.test(readFileSync('scripts/venue-data/run.mjs', 'utf8')) && /operated by Jeff/.test(readFileSync('scripts/venue-data/README.md', 'utf8')));
+const ING = readFileSync('sql/venue-data-ingest-20261216.sql', 'utf8');
+check('ingest SQL: per-venue profile rebuild keeps pct_menu as estimate; averages from verified venues with ≥5 per city', /\(kind = 'pct_menu'\) est/.test(ING) && /per_drink_est/.test(ING) && /ca\.n >= 5/.test(ING) && /on conflict \(city_slug, category\)/.test(ING));
 
 check('docs: lane playbook describes claim → fix → record', (() => { const d = readFileSync('docs/verification-lane.md', 'utf8'); return /claim_verification_items/.test(d) && /complete_verification_item/.test(d) && /verification_lane_runs/.test(d) && /fix the data/i.test(d); })());
 

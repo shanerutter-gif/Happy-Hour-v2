@@ -1,24 +1,28 @@
 # Venue verification lane (Item 18)
 
-The daily lane that keeps happy-hour data true. It no longer walks a flat
-rotation of venues: it works the **verification queue**, which the freshness
-system fills.
+The lane that keeps happy-hour data true. It no longer walks a flat rotation
+of venues: it works the **verification queue**, which the freshness system
+fills. **Jeff operates the scraper and the lane** (owner rule, Dec 15): no
+Claude session crawls venue sites, and nothing fetches on a schedule. The
+scheduled Claude lane task created on Dec 16 is paused.
 
 ## Where the queue comes from
 
 | Source | Reason | What it means |
 |---|---|---|
-| `/api/freshness-check` (every 15 min) | `mismatch` | The venue's site states a different window or days than the app shows. Evidence includes `verdict: db_format` when our data is right but packed into one deal line the app misreads. |
+| `scripts/venue-data/run.mjs` (Jeff runs it; same code as `/api/freshness-check`) | `mismatch` | The venue's site states a different window or days than the app shows. Evidence includes `verdict: db_format` when our data is right but packed into one deal line the app misreads. |
 | | `missing_in_db` | The site has a happy hour we don't show. |
 | | `none_on_site` | The site says there is no happy hour. |
 | | `needs_ai` | The site changed (or is new), but no platform parser could read a window from it. |
 | | `pdf_menu` | Same as `needs_ai`, but the menu is a PDF (listed in `evidence.pdfs`). |
 | | `site_down` | Three failed fetches in a row. |
-| `refresh_verification_queue()` (daily) | `stale` / `low_confidence` | The venue's verified facts decayed below the confidence bar (0.6), or were never verified. |
+| `refresh_verification_queue()` (daily, via `/api/freshness-check?mode=daily`, no fetching) | `stale` / `low_confidence` | The venue's verified facts decayed below the confidence bar (0.6), or were never verified. |
 
 Priority comes first from demand: 30-day listing impressions, sheet/page
 views and check-ins (`venue_demand_30d()`). Staleness and the queue reason
 come second. The highest priority is first in line.
+
+Crew data files go in through `scripts/venue-data/ingest.mjs` (see `scripts/venue-data/README.md`).
 
 ## Running the lane
 
