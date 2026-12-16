@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Drink Math: How Much Are You Overpaying for Drinks? — Spotd</title>
+<script> /* Consent-gated Google Analytics: gtag.js loads only after the visitor explicitly accepts analytics (see js/consent.js). Until then gtag() is a harmless stub. */ window.dataLayer = window.dataLayer || []; function gtag(){ window.dataLayer.push(arguments); } function spotdLoadGA(){ if (window.__spotdGABooted) return; try { if (localStorage.getItem('spotd_disable_ga') || localStorage.getItem('spotd_internal')) return; } catch (e) {} window.__spotdGABooted = true; var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-5271Q2407Q'; document.head.appendChild(s); gtag('js', new Date()); gtag('config', 'G-5271Q2407Q'); } try { if (localStorage.getItem('spotd_consent') === 'granted') spotdLoadGA(); } catch (e) {} document.addEventListener('spotd:consent', function(){ if (window.__spotdConsent === 'granted') spotdLoadGA(); }); </script>
+<meta name="description" content="Pick your city, your usual drink and how often you go out. See how much you overpay a year at full price versus happy hour, and how many happy hours are on near you right now.">
+<link rel="canonical" href="https://www.spotd.biz/drink-math">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.spotd.biz/drink-math">
+<meta property="og:title" content="Drink math: what full price costs you a year">
+<meta property="og:description" content="Your city, your usual order, your nights out. See what you overpay a year at full price, and what's on at happy hour near you right now.">
+<meta property="og:image" content="https://www.spotd.biz/icon-512.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Drink math: what full price costs you a year">
+<meta name="twitter:description" content="See what you overpay a year by not going out at happy hour.">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cabinet+Grotesk:wght@400;500;700;800;900&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Cabinet+Grotesk:wght@400;500;700;800;900&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/blog.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Spotd Drink Math",
+  "url": "https://www.spotd.biz/drink-math",
+  "applicationCategory": "LifestyleApplication",
+  "operatingSystem": "Any",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "description": "A calculator that shows how much you overpay a year for drinks at full price versus happy hour, by city.",
+  "publisher": { "@type": "Organization", "name": "Spotd", "url": "https://www.spotd.biz" }
+}
+</script>
+<style>
+  .dm { --dm-ink: #1A1208; --dm-grad: linear-gradient(135deg, var(--coral), var(--amber, #E8943A)); }
+  .dm-main { max-width: 760px; margin: 0 auto; padding: 0 20px; }
+
+  /* ── Live strip ───────────────────────────── */
+  .dm-live { background: var(--dm-ink); color: #F5EFE6; font-size: 13.5px; }
+  .dm-live-inner { max-width: 760px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 22px; }
+  .dm-live-dot { width: 8px; height: 8px; border-radius: 50%; background: #34C759; flex: none; position: relative; }
+  .dm-live-dot::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid #34C759; opacity: 0; animation: dmPing 2s var(--ease-out, ease-out) infinite; }
+  .dm-live--idle .dm-live-dot { background: rgba(245,239,230,0.45); }
+  .dm-live--idle .dm-live-dot::after { animation: none; }
+  @keyframes dmPing { 0% { transform: scale(.6); opacity: .8; } 100% { transform: scale(1.8); opacity: 0; } }
+  .dm-live b { color: #fff; font-weight: 700; }
+  .dm-live-sep { opacity: .35; }
+  .dm-live-src { opacity: .6; font-size: 12px; }
+
+  /* ── Hero ─────────────────────────────────── */
+  .dm-hero { text-align: center; padding: 48px 0 28px; }
+  .dm-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: var(--coral); margin-bottom: 12px; }
+  .dm-title { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: clamp(34px, 7vw, 56px); line-height: 1.02; letter-spacing: -1.5px; color: var(--text); margin: 0 0 14px; white-space: normal; overflow: visible; text-overflow: clip; }
+  .dm-title em { font-style: normal; color: var(--coral); }
+  .dm-lede { font-size: 17px; line-height: 1.6; color: var(--muted); max-width: 540px; margin: 0 auto; }
+
+  /* ── Calculator ───────────────────────────── */
+  .dm-card { background: var(--card); border: 1px solid var(--border2); border-radius: var(--r-lg, 20px); padding: 22px; box-shadow: var(--clay-sm, 0 2px 10px rgba(42,31,20,0.06)); }
+  .dm-step + .dm-step { margin-top: 24px; }
+  .dm-label { font-family: 'DM Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; gap: 10px; }
+  .dm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .dm-chip { border: 1px solid var(--border2); background: var(--bg2); color: var(--text); border-radius: var(--r-pill, 999px); padding: 9px 15px; font: 600 14px 'DM Sans', sans-serif; cursor: pointer; transition: transform var(--motion-fast, 150ms) var(--ease-out, ease-out); }
+  .dm-chip:active { transform: scale(.97); }
+  .dm-chip[aria-pressed="true"] { background: var(--dm-grad); color: #fff; border-color: transparent; }
+  .dm-orders { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .dm-order { border: 1.5px solid var(--border2); background: var(--bg2); border-radius: var(--r-md, 14px); padding: 14px 10px; text-align: center; cursor: pointer; color: var(--text); font-family: 'DM Sans', sans-serif; transition: transform var(--motion-fast, 150ms) var(--ease-out, ease-out); }
+  .dm-order:active { transform: scale(.97); }
+  .dm-order[aria-pressed="true"] { border-color: var(--coral); background: var(--card); box-shadow: 0 0 0 3px rgba(255,107,74,0.14); }
+  .dm-order-ic { font-size: 26px; line-height: 1; }
+  .dm-order-name { font-weight: 700; font-size: 14.5px; margin: 8px 0 6px; }
+  .dm-order-px { font-size: 13px; color: var(--muted); }
+  .dm-order-px s { opacity: .8; }
+  .dm-order-px b { color: var(--coral); font-weight: 700; }
+  .dm-note { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  .dm-steppers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .dm-stepper { display: flex; align-items: center; justify-content: space-between; background: var(--bg2); border-radius: var(--r-md, 14px); padding: 8px; }
+  .dm-stepper button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border2); background: var(--card); color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; }
+  .dm-stepper button:active { transform: scale(.94); }
+  .dm-stepper output { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 30px; color: var(--text); min-width: 2ch; text-align: center; }
+
+  /* ── Result ───────────────────────────────── */
+  .dm-result { margin-top: 18px; text-align: center; padding: 30px 22px 24px; }
+  .dm-result-k { font-size: 15px; color: var(--muted); }
+  .dm-big { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: clamp(64px, 17vw, 112px); line-height: 1; letter-spacing: -3px; margin: 10px 0 8px; background: var(--dm-grad); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; }
+  .dm-result-sub { font-size: 16px; color: var(--text); max-width: 460px; margin: 0 auto; line-height: 1.5; }
+  .dm-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 22px; text-align: left; }
+  .dm-stat { background: var(--bg2); border-radius: var(--r-md, 14px); padding: 14px; }
+  .dm-stat-v { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 26px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .dm-stat-k { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .dm-stat--wide { grid-column: 1 / -1; background: var(--dm-ink); }
+  .dm-stat--wide .dm-stat-v { color: #fff; font-size: 34px; }
+  .dm-stat--wide .dm-stat-k { color: rgba(245,239,230,0.7); }
+  .dm-share { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 20px; }
+  .dm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 22px; border-radius: var(--r-pill, 999px); font: 700 15px 'DM Sans', sans-serif; cursor: pointer; text-decoration: none; border: 0; transition: transform var(--motion-fast, 150ms) var(--ease-out, ease-out); }
+  .dm-btn:active { transform: scale(.98); }
+  .dm-btn--ghost { background: var(--card); color: var(--text); border: 1.5px solid var(--border2); }
+  .dm-btn--primary { background: var(--dm-grad); color: #fff; box-shadow: var(--elev-primary, 0 6px 16px -6px rgba(255,107,74,0.45)); }
+  .dm-reveal { opacity: 0; transform: translateY(14px); transition: opacity var(--motion-slow, 320ms) var(--ease-out, ease-out), transform var(--motion-slow, 320ms) var(--ease-out, ease-out); }
+  .dm-reveal.is-in { opacity: 1; transform: none; }
+
+  /* ── App promotion (the point of the page) ── */
+  .dm-app { margin: 40px 0 0; background: var(--dm-ink); color: #F5EFE6; position: relative; overflow: hidden; }
+  .dm-app::before { content: ''; position: absolute; inset: -40% -20% auto auto; width: 80%; height: 120%; background: radial-gradient(closest-side, rgba(255,107,74,0.35), transparent); pointer-events: none; }
+  .dm-app-inner { position: relative; max-width: 960px; margin: 0 auto; padding: 64px 24px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 40px; align-items: center; }
+  .dm-app-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: var(--coral); margin-bottom: 14px; }
+  .dm-app-title { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: clamp(36px, 6.4vw, 60px); line-height: 1.02; letter-spacing: -1.6px; margin: 0 0 20px; color: #fff; }
+  .dm-app-title em { font-style: normal; background: var(--dm-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .dm-app-list { list-style: none; padding: 0; margin: 0 0 28px; display: grid; gap: 12px; }
+  .dm-app-list li { display: flex; gap: 12px; font-size: 17px; line-height: 1.45; color: rgba(245,239,230,0.9); }
+  .dm-app-list li::before { content: '✓'; flex: none; width: 24px; height: 24px; margin-top: 0; border-radius: 50%; background: var(--dm-grad); color: #fff; font-size: 13px; font-weight: 800; display: grid; place-items: center; }
+  .dm-app-ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .dm-appstore { display: inline-flex; align-items: center; gap: 10px; background: #fff; color: #000; text-decoration: none; border-radius: 14px; padding: 10px 20px 10px 16px; min-height: 56px; transition: transform var(--motion-fast, 150ms) var(--ease-out, ease-out); }
+  .dm-appstore:active { transform: scale(.98); }
+  .dm-appstore svg { width: 26px; height: 26px; flex: none; }
+  .dm-appstore small { display: block; font-size: 11px; line-height: 1.1; }
+  .dm-appstore span { display: block; font: 700 20px/1.1 -apple-system, 'DM Sans', sans-serif; letter-spacing: -.3px; }
+  .dm-weblink { color: #fff; font-weight: 700; font-size: 15px; text-decoration: none; border-bottom: 2px solid var(--coral); padding: 4px 0; }
+  .dm-phone { justify-self: center; width: 100%; max-width: 300px; aspect-ratio: 9 / 18.5; border-radius: 40px; background: #F7F1EA; border: 10px solid #000; box-shadow: 0 30px 60px -20px rgba(0,0,0,0.6); padding: 18px 14px; color: #2A1F14; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+  .dm-phone-top { display: flex; align-items: center; justify-content: space-between; font-weight: 800; font-family: 'Cabinet Grotesk', sans-serif; font-size: 17px; }
+  .dm-phone-live { display: inline-flex; align-items: center; gap: 6px; background: rgba(52,199,89,0.14); color: #1F8A3E; border-radius: 999px; padding: 5px 10px; font: 700 12px 'DM Sans', sans-serif; }
+  .dm-phone-live i { width: 7px; height: 7px; border-radius: 50%; background: #34C759; }
+  .dm-phone-big { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 44px; line-height: 1; margin-top: 6px; }
+  .dm-phone-k { font-size: 13px; color: rgba(42,31,20,0.62); }
+  .dm-phone-row { background: #fff; border-radius: 14px; padding: 12px; box-shadow: 0 1px 2px rgba(42,31,20,0.06); }
+  .dm-phone-row b { display: block; font-size: 14px; }
+  .dm-phone-row span { font-size: 12px; color: rgba(42,31,20,0.62); }
+  .dm-phone-row--live b::before { content: 'Live now · '; color: #1F8A3E; }
+  .dm-phone-row--soon b::before { content: 'Ending soon · '; color: var(--coral); }
+  .dm-app-note { font-size: 13px; color: rgba(245,239,230,0.6); margin-top: 16px; }
+
+  .dm-app--close { margin-top: 0; }
+  .dm-app--close .dm-app-inner { grid-template-columns: 1fr; text-align: center; padding: 72px 24px 80px; }
+  .dm-app--close .dm-app-ctas { justify-content: center; }
+  .dm-close-big { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: clamp(44px, 9vw, 84px); line-height: 1; letter-spacing: -2px; color: #fff; margin: 0 0 16px; }
+  .dm-close-big em { font-style: normal; background: var(--dm-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .dm-close-sub { font-size: 18px; color: rgba(245,239,230,0.85); max-width: 520px; margin: 0 auto 28px; line-height: 1.5; }
+
+  /* ── Method ───────────────────────────────── */
+  .dm-method { padding: 48px 0; }
+  .dm-method h2 { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 800; font-size: 24px; color: var(--text); margin: 0 0 12px; }
+  .dm-method p, .dm-method li { font-size: 15px; line-height: 1.65; color: var(--text); opacity: .85; }
+  .dm-table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 14px 0; }
+  .dm-table th, .dm-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border2); }
+  .dm-table th { font-family: 'DM Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+
+  .dm-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; background: var(--dm-ink); color: #fff; padding: 12px 18px; border-radius: 999px; font: 600 14px 'DM Sans', sans-serif; pointer-events: none; transition: opacity var(--motion, 220ms) var(--ease-out, ease-out), transform var(--motion, 220ms) var(--ease-out, ease-out); z-index: 50; }
+  .dm-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 760px) {
+    .dm-app-inner { grid-template-columns: 1fr; padding: 52px 22px; gap: 32px; }
+    .dm-phone { max-width: 260px; }
+  }
+  @media (max-width: 560px) { .dm-live-sep { display: none; } .dm-live-inner { gap: 4px 12px; } }
+  @media (max-width: 480px) {
+    .dm-orders { gap: 8px; }
+    .dm-order { padding: 12px 6px; }
+    .dm-steppers { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dm-reveal { opacity: 1; transform: none; transition: none; }
+    .dm-live-dot::after { animation: none; }
+  }
+</style>
+</head>
+<body class="dm">
+
+<div class="dm-live dm-live--idle" id="dmLive" aria-live="polite">
+  <div class="dm-live-inner" id="dmLiveInner"><span class="dm-live-dot"></span><span>Loading what's on right now…</span></div>
+</div>
+
+<nav class="blog-nav">
+  <a href="/" class="nav-brand">
+    <img src="/spotd_logo_v5.png" alt="Spotd" class="nav-logo-img"
+      onerror="this.style.display='none';this.nextElementSibling.style.display='inline'">
+    <span style="display:none">Spotd</span>
+  </a>
+  <div class="blog-nav-links">
+    <a href="/" class="blog-nav-link">App</a>
+    <a href="/blog.html" class="blog-nav-link">Blog</a>
+    <a href="/about.html" class="blog-nav-link">About</a>
+  </div>
+  <a href="javascript:history.back()" class="blog-nav-back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Back</a>
+</nav>
+<script>if(window.navigator.standalone||window.matchMedia('(display-mode:standalone)').matches||/[?&]inapp=1/.test(location.search))document.documentElement.classList.add('standalone');</script>
+
+<main>
+  <div class="dm-main">
+    <header class="dm-hero">
+      <div class="dm-eyebrow">Drink math</div>
+      <h1 class="dm-title">What does full price <em>cost you</em> a year?</h1>
+      <p class="dm-lede">Pick your city, your usual order and how often you go out. We'll show what you pay at full price versus happy hour.</p>
+    </header>
+
+    <section class="dm-card" aria-label="Your night out">
+      <div class="dm-step">
+        <div class="dm-label"><span>Your city</span></div>
+        <div class="dm-chips" id="dmCities" role="group" aria-label="City"></div>
+      </div>
+      <div class="dm-step">
+        <div class="dm-label"><span>Your usual order</span></div>
+        <div class="dm-orders" id="dmOrders" role="group" aria-label="Usual order"></div>
+        <div class="dm-note" id="dmPriceNote"></div>
+      </div>
+      <div class="dm-step">
+        <div class="dm-steppers">
+          <div>
+            <div class="dm-label"><span>Drinks per night out</span></div>
+            <div class="dm-stepper">
+              <button type="button" data-step="drinks" data-d="-1" aria-label="Fewer drinks">−</button>
+              <output id="dmDrinks" aria-live="polite">3</output>
+              <button type="button" data-step="drinks" data-d="1" aria-label="More drinks">+</button>
+            </div>
+          </div>
+          <div>
+            <div class="dm-label"><span>Nights out per month</span></div>
+            <div class="dm-stepper">
+              <button type="button" data-step="nights" data-d="-1" aria-label="Fewer nights">−</button>
+              <output id="dmNights" aria-live="polite">4</output>
+              <button type="button" data-step="nights" data-d="1" aria-label="More nights">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dm-card dm-result dm-reveal" id="dmResult" aria-live="polite">
+      <div class="dm-result-k" id="dmResultK">You overpay every year at full price</div>
+      <div class="dm-big" id="dmBig">$0</div>
+      <p class="dm-result-sub" id="dmResultSub"></p>
+      <div class="dm-stats">
+        <div class="dm-stat"><div class="dm-stat-v" id="dmMonth">$0</div><div class="dm-stat-k">saved per month</div></div>
+        <div class="dm-stat"><div class="dm-stat-v" id="dmNight">$0</div><div class="dm-stat-k">saved per night out</div></div>
+        <div class="dm-stat"><div class="dm-stat-v" id="dmFreeNights">0</div><div class="dm-stat-k">free nights out a year</div></div>
+        <div class="dm-stat"><div class="dm-stat-v" id="dmFreeDrinks">0</div><div class="dm-stat-k">free drinks a year</div></div>
+        <div class="dm-stat dm-stat--wide"><div class="dm-stat-v" id="dmTen">$0</div><div class="dm-stat-k">over 10 years</div></div>
+      </div>
+      <div class="dm-share">
+        <button type="button" class="dm-btn dm-btn--ghost" id="dmCopy" data-track="drink-math-copy">Copy my result</button>
+        <button type="button" class="dm-btn dm-btn--ghost" id="dmCard" data-track="drink-math-share-card">Download share card</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- APP PROMOTION 1: the point of the page -->
+  <section class="dm-app" id="dmApp" aria-labelledby="dmAppTitle">
+    <div class="dm-app-inner">
+      <div>
+        <div class="dm-app-eyebrow">The Spotd app</div>
+        <h2 class="dm-app-title" id="dmAppTitle">You don't need to go out less. You need to go out <em>at 4.</em></h2>
+        <ul class="dm-app-list">
+          <li>Every happy hour on near you tonight, on one map.</li>
+          <li>Real times and real prices from each venue, with a live countdown to last call.</li>
+          <li>Check in, see where your friends are, and save the spots you love.</li>
+        </ul>
+        <div class="dm-app-ctas">
+          <a class="dm-appstore" href="https://apps.apple.com/us/app/spotd/id6760452388" data-track="drink-math-appstore-mid" aria-label="Download Spotd on the App Store">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.78-3.34-1.8-1.42-.15-2.78.84-3.5.84-.72 0-1.83-.82-3.01-.8-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.2.77 1.11 1.68 2.35 2.88 2.31 1.16-.05 1.6-.75 3-.75s1.79.75 3.01.72c1.25-.02 2.04-1.13 2.8-2.24.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.45-3.71zM14.1 5.86c.64-.78 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.1 1.77-.97 2.82 1.03.08 2.07-.52 2.71-1.28z"/></svg>
+            <div><small>Download on the</small><span>App Store</span></div>
+          </a>
+          <a class="dm-weblink" href="/" data-utm="app-promo-web" data-track="drink-math-web-mid">Or use it on the web →</a>
+        </div>
+        <p class="dm-app-note">Free. iPhone app or any browser.</p>
+      </div>
+      <div class="dm-phone" aria-hidden="true">
+        <div class="dm-phone-top"><span id="dmPhoneCity">San Diego</span><span class="dm-phone-live"><i></i>Tonight</span></div>
+        <div>
+          <div class="dm-phone-big" id="dmPhoneOn">—</div>
+          <div class="dm-phone-k" id="dmPhoneOnK">happy hours on right now</div>
+        </div>
+        <div class="dm-phone-row dm-phone-row--live"><b id="dmPhoneR1">Happy hour</b><span id="dmPhoneR1s">Real times from the venue</span></div>
+        <div class="dm-phone-row dm-phone-row--soon"><b id="dmPhoneR2">Last call countdown</b><span id="dmPhoneR2s">So you catch it before it ends</span></div>
+        <div class="dm-phone-row"><b>Check in</b><span>See who's out tonight</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="dm-main">
+    <section class="dm-method" aria-labelledby="dmMethodH">
+      <h2 id="dmMethodH">How the math works</h2>
+      <p>Savings per night = drinks per night × (full price − happy hour price). Per month multiplies by your nights out; per year by 12; ten years by 120. A "free night out" is one of your usual nights priced at happy hour. A "free drink" is one drink at happy hour price.</p>
+      <p><strong>Prices are typical city prices, not prices from Spotd venue data.</strong> They're our estimates of an average full price and an average happy hour price for each drink in each city. Your bar will differ, so check the app for real prices tonight.</p>
+      <table class="dm-table" id="dmTable" aria-label="Typical prices by city"></table>
+      <p><strong>The live strip at the top is real data.</strong> It counts the Spotd venues in your city whose happy hour is on at this moment, and those ending within the hour, using the same rules as the app's "Happening now" filter (listed times, the venue's opening hours, your city's time zone). It refreshes every minute.</p>
+    </section>
+  </div>
+
+  <!-- APP PROMOTION 2: closing, with the visitor's own number -->
+  <section class="dm-app dm-app--close" aria-labelledby="dmCloseTitle">
+    <div class="dm-app-inner">
+      <div>
+        <h2 class="dm-close-big" id="dmCloseTitle">Your <em id="dmCloseAmt">$0</em> is sitting in the app.</h2>
+        <p class="dm-close-sub" id="dmCloseSub">Open Spotd at 4, see what's on near you, and keep it.</p>
+        <div class="dm-app-ctas">
+          <a class="dm-appstore" href="https://apps.apple.com/us/app/spotd/id6760452388" data-track="drink-math-appstore-close" aria-label="Download Spotd on the App Store">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.78-3.34-1.8-1.42-.15-2.78.84-3.5.84-.72 0-1.83-.82-3.01-.8-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.2.77 1.11 1.68 2.35 2.88 2.31 1.16-.05 1.6-.75 3-.75s1.79.75 3.01.72c1.25-.02 2.04-1.13 2.8-2.24.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.45-3.71zM14.1 5.86c.64-.78 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.1 1.77-.97 2.82 1.03.08 2.07-.52 2.71-1.28z"/></svg>
+            <div><small>Download on the</small><span>App Store</span></div>
+          </a>
+          <a class="dm-weblink" href="/" data-utm="app-close-web" data-track="drink-math-web-close">Or use it on the web →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="blog-footer">
+  <div class="blog-footer-inner">
+    <p class="blog-footer-brand">Spotd</p>
+    <p class="blog-footer-copy">&copy; 2026 Spotd. Prices on this page are typical city estimates. Always check times and prices with the venue.</p>
+    <div class="blog-footer-links">
+      <a href="/">Home</a>
+      <a href="/spots">All Spots</a>
+      <a href="/happy-hour/san-diego">San Diego</a>
+      <a href="/happy-hour/orange-county">Orange County</a>
+      <a href="/blog.html">Blog</a>
+      <a href="/about.html">About</a>
+      <a href="/privacy.html">Privacy</a>
+      <a href="/terms.html">Terms</a>
+    </div>
+  </div>
+</footer>
+
+<div class="dm-toast" id="dmToast" role="status"></div>
+
+<script src="/js/drink-math.js?v=20261216a"></script>
+<script defer src="/js/consent.js?v=20261215a"></script>
+<script defer src="/js/site-analytics.js?v=20261215a"></script>
+</body>
+</html>
