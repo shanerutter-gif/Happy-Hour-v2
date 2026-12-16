@@ -32,6 +32,10 @@ const est = S.venueBasket({ deals: ['Happy hour 3-6pm', '$5 drafts'] }, 2, AVG);
 check('no venue saving → city average, tier estimate', est.tier === 'estimate' && est.per_drink === 2.1 && est.amount === 6.3 && est.item === null);
 check('no venue saving and no average → null', S.venueBasket({ deals: ['$5 drafts'] }, 2, {}) === null);
 check('every basket is flagged an estimate', [verified, listed, est].every(b => b.estimate === true));
+const pct = S.venueBasket({ deals: ['Happy hour 3-6pm'], savings_profile: { per_est: { cocktail: 4.5, food: 3 }, per_drink_est: 4.5 } }, 2, AVG);
+check('percentage offer on the venue menu → estimate (basis venue), never verified', pct.tier === 'estimate' && pct.basis === 'venue' && pct.per_drink === 4.5 && pct.food === 3 && pct.food_tier === 'estimate');
+check('city average estimate has basis city', est.basis === 'city');
+check('listed deal text still beats a percentage estimate', S.venueBasket({ deals: ['$2 off drafts'], savings_profile: { per_drink_est: 4.5 } }, 2, AVG).tier === 'listed');
 check('a bad profile never claims verified', S.venueBasket({ deals: [], savings_profile: { per_drink: 0 } }, 2, AVG).tier === 'estimate');
 
 /* ── App labels ─────────────────────────────────────────────────── */

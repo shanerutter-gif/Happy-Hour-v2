@@ -3765,7 +3765,7 @@ function savingsFlag(v) {
   if (!win) return null;
   const b = window.SpotdSavings.venueBasket(v, hhNow().day, _savingsAvg);
   if (!b) return null;
-  return { tier: b.tier, amount: b.per_drink, basket: b.amount, food: b.food, food_tier: b.food_tier, drinks: b.drinks,
+  return { tier: b.tier, basis: b.basis, amount: b.per_drink, basket: b.amount, food: b.food, food_tier: b.food_tier, drinks: b.drinks,
            item: b.item, line: b.line, source_url: b.source_url, start: win.start, end: win.end, live: win.live };
 }
 function savingsFlagText(f) {
@@ -3775,6 +3775,7 @@ function savingsFlagText(f) {
 function _savingsTierNote(f) {
   if (f.tier === 'verified') return "From the venue's own menu prices";
   if (f.tier === 'listed') return `From the venue's listed deal: ${f.line}`;
+  if (f.basis === 'venue') return "Estimate: the venue's percentage-off happy hour applied to its own menu prices";
   return `Estimate: the average happy-hour saving per drink in ${(state.city && state.city.name) || 'this city'}. This spot hasn't published its prices.`;
 }
 function savingsChipHTML(v) {

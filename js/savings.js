@@ -164,30 +164,44 @@
   //   v    venue row (deals, savings_profile)
   //   day  0=Sun..6=Sat in the venue's city, or null
   //   avg  avgMap() for the venue's city, or null
-  // Returns null when there's nothing to say (no venue saving and no average),
-  // else { tier, per_drink, drinks, food, food_tier, amount, item, line,
-  //        source_url, estimate:true }. Every amount is an estimate (the basket
-  // is an assumption); tier only says where the per-drink number came from.
+  // savings_profile: { per, per_drink }       exact pairs from the venue's own
+  //                                           site (both amounts listed, or "$2 off")
+  //                  { per_est, per_drink_est } percentage offers ("50% off
+  //                                           cocktails") applied to the venue's
+  //                                           own published regular menu
+  // Returns null when there's nothing to say, else { tier, basis, per_drink,
+  // drinks, food, food_tier, amount, item, line, source_url, estimate:true }.
+  //   tier  'verified' | 'listed' | 'estimate'
+  //   basis 'venue' (verified/listed/percentage-on-venue-menu) | 'city'
+  // Every amount is an estimate (the basket is an assumption); tier says where
+  // the per-drink number came from and is never upgraded.
+  function num0(x) { var n = Number(x); return isFinite(n) && n > 0 ? n : 0; }
   function venueBasket(v, day, avg) {
     if (!v) return null;
     avg = avg || {};
     var prof = v.savings_profile && typeof v.savings_profile === 'object' ? v.savings_profile : null;
     var per = prof && prof.per ? prof.per : {};
-    var tier = null, perDrink = null, item = null, line = null, src = null;
-    if (prof && isFinite(Number(prof.per_drink)) && Number(prof.per_drink) > 0) {
-      tier = 'verified'; perDrink = Number(prof.per_drink); src = prof.source_url || null;
+    var perEst = prof && prof.per_est ? prof.per_est : {};
+    var tier = null, basis = 'venue', perDrink = null, item = null, line = null, src = null;
+    if (prof && num0(prof.per_drink)) {
+      tier = 'verified'; perDrink = num0(prof.per_drink); src = prof.source_url || null;
       item = ['cocktail', 'beer', 'wine'].filter(function (c) { return per[c] > 0; }).join(', ') || null;
     } else {
       var ls = venueSaving(v, day);
       if (ls) { tier = 'listed'; perDrink = ls.amount; item = ls.item; line = ls.line; }
-      else if (avg.drink > 0) { tier = 'estimate'; perDrink = avg.drink; }
+      else if (prof && num0(prof.per_drink_est)) {
+        tier = 'estimate'; perDrink = num0(prof.per_drink_est); src = prof.source_url || null;
+        item = ['cocktail', 'beer', 'wine'].filter(function (c) { return perEst[c] > 0; }).join(', ') || null;
+      }
+      else if (avg.drink > 0) { tier = 'estimate'; basis = 'city'; perDrink = avg.drink; }
     }
     if (!tier) return null;
     var food = 0, foodTier = null;
-    if (per.food > 0) { food = Number(per.food); foodTier = 'verified'; }
+    if (num0(per.food)) { food = num0(per.food); foodTier = 'verified'; }
+    else if (num0(perEst.food)) { food = num0(perEst.food); foodTier = 'estimate'; }
     else if (prof && prof.food_discount && avg.food > 0) { food = avg.food; foodTier = 'estimate'; }
     var amount = round2(perDrink * BASKET_DRINKS + food * BASKET_FOOD);
-    return { tier: tier, per_drink: round2(perDrink), drinks: BASKET_DRINKS, food: round2(food), food_tier: foodTier,
+    return { tier: tier, basis: basis, per_drink: round2(perDrink), drinks: BASKET_DRINKS, food: round2(food), food_tier: foodTier,
              amount: amount, item: item, line: line, source_url: src, estimate: true };
   }
 

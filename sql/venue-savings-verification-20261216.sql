@@ -11,8 +11,12 @@
 --                        (the labelled-estimate fallback). 'drink' = per-drink
 --                        average across cocktail/beer/wine.
 -- venues.savings_profile denormalised per-venue summary the app reads:
---   {v:1, per:{cocktail,beer,wine,food}, per_drink, food_discount, pairs,
---    source_url, checked_at}
+--   {v:1, per:{cocktail,beer,wine,food}, per_drink,          exact pairs
+--    per_est:{...}, per_drink_est,                            percentage offers
+--                                                             applied to the
+--                                                             venue's own menu
+--                                                             prices (estimate)
+--    food_discount, pairs, source_url, checked_at}
 -- All three tables: public read (it's the venues' own published prices and an
 -- aggregate), no client writes (service role only).
 
@@ -39,7 +43,7 @@ create index if not exists venue_price_pairs_city on public.venue_price_pairs (c
 create table if not exists public.venue_price_checks (
   venue_id      uuid primary key references public.venues(id) on delete cascade,
   city_slug     text not null,
-  status        text not null check (status in ('verified','hh_no_prices','no_hh_found','no_own_site','unreachable')),
+  status        text not null check (status in ('verified','menu_estimate','hh_no_prices','no_hh_found','no_own_site','unreachable')),
   pairs         int not null default 0,
   hh_text       text,
   hh_source_url text,
