@@ -291,6 +291,7 @@ All edge runtime unless noted. Routes wired in `vercel.json`'s `routes` array.
 - `/api/weekly-digest` weekly Thu `0 15 * * 4` UTC
 - `/api/push-runner` every 15 min `*/15 * * * *` (Push Center scheduler + automations)
 - `/api/analytics-rollup` daily `30 9 * * *` UTC — rolls recent `analytics_events` into `analytics_daily` + prunes raw rows older than 180 days (`ae_rollup_and_prune`)
+- `/api/freshness-check` every 30 min `*/30 * * * *` — Item 18 venue-data change detection (≤48 due venues/run, edge, 19s hard deadline) + `/api/freshness-check?mode=daily` `15 10 * * *` — decay re-queue, demand re-rank, freshness snapshot, Monday segment re-fit. Auth `CRON_SECRET` or `?key=`.
 
 ---
 
@@ -401,6 +402,20 @@ Project ref: `opcskuzbdfrlnyhraysk` (hardcoded in `js/db.js`, `admin/board.html`
 - `push_campaigns` (`sql/push_center.sql`, applied via MCP 2026-06-12) — title, body, url, audience (jsonb `{type:'all'|'user_ids'|'city_slug'|'platform',...}`), status (`draft`/`scheduled`/`sent`/`canceled`), send_at, recurrence (5-field UTC cron expr or null), sent_at, result (jsonb `{sent,total,errors}`). RLS enabled, NO policies = service-role only.
 - `push_automations` (same file) — name, enabled, trigger_type (`inactive_days`/`first_favorite`/`going_tonight_threshold`/`new_venue_in_city`), trigger_config (jsonb e.g. `{days:7}`/`{threshold:2}`), template_title/template_body (`{{venue_name}}`/`{{city}}`/`{{count}}` placeholders), url, cooldown_hours (default 72). RLS, no policies.
 - `push_automation_log` (same file) — automation_id (FK cascade), user_id, sent_at. Enforces per-user cooldowns + powers per-automation stats. RLS, no policies.
+- **Venue-data freshness (Item 18, `sql/venue-freshness-20261216.sql`, APPLIED):**
+  - `venue_sources`: one row per venue. Holds the platform, the tracked pages with their content hashes, the segment (`chain`/`independent`) and `next_check_at`.
+  - `venue_check_events`: one row per check. Baseline rows have segment NULL, so the refit ignores them.
+  - `venue_field_verifications`: every verified fact, with field / value / source_url / verified_at / method (`parser` / `parser_text` / `ai` / `crew` / `venue_claimed`).
+  - `verification_queue`: one open item per venue, with reason / priority / evidence.
+  - `verification_lane_runs`: what each lane run confirmed, corrected, added and removed.
+  - `freshness_segments`: per-segment decay parameters. `freshness_snapshots`: the daily verified-fresh % series.
+  - View `venue_freshness`: the latest verification per field with its decayed confidence.
+  - RPCs (service-role only):
+    - `enqueue_verification`, `claim_verification_items(n, lane)` (skip locked; 6h reclaim), `complete_verification_item`
+    - `venue_demand_30d`, `refresh_verification_queue`, `reprioritize_verification_queue`
+    - `refit_freshness_segments`, `snapshot_freshness`
+  - Admin report: `freshness_report()`.
+  - All tables are admin-read RLS with no client writes.
 - `mcp_audit_log` (`sql/mcp-admin-20261215.sql`, **not yet applied as of 2026-12-15**) — one row per admin-MCP tool call: actor, scope (`read`/`draft`; `send` later), tool, args jsonb (strings over 1,000 chars stored as `[N chars]`), ok, error, result_bytes, duration_ms, user_agent. Written only by `/api/mcp` with the service key; RLS select = `is_giveaway_admin()`; no client writes.
 
 **Storage buckets**
@@ -662,6 +677,13 @@ Weekend-events posts (time-sensitive, short shelf life): font fix + Article sche
 
 - 2026-12-15 · **Item 14 follow-ups (not built).** (1) The admin MCP `site_traffic` tool still uses the per-pageview `ae_traffic_breakdown('source')`; switch it to `ae_traffic_sources` so AI-assistant referrals and the direct split reach the MCP too. (2) Re-tune the team/QA rule and the suspected-automated thresholds (≤2s, ≥3 countries/hour) once Jeff's step-1 diagnostic results are in. (3) `ae_recent_journeys` and the App Users RPCs don't exclude team sessions yet. (4) iOS Simulator sessions can't be detected by UA; a `?qa=1` launch flag that tags the session would cover them.
 
+- 2026-12-16 · **Item 18 follow-ups (not built).**
+  - (1) A browser-render pass for the ~190 `js_shell` sites and the ~265 sites that block the cron's fetch. The edge cron can't run a browser; these go to the AI lane today.
+  - (2) PDF menus (`venue_sources.pdfs`) need text extraction off the edge (no pdftotext there). They are queued `pdf_menu`.
+  - (3) An admin tab for `freshness_report()`: platform mix, hit rates, queue, weekly fresh %. Today it is SQL only.
+  - (4) Ingest the crew's sd-batch-1/2/3 files once they're reachable. They were never visible to the cloud session.
+  - (5) Drop the `_i17_pairs` / `_i17_meta` staging tables. This needs owner approval: DROP prompts.
+  - (6) Refine the refit so it only counts verdict flips on pages that changed since the last match.
 - 2026-12-16 · **Drink math follow-ups (not built).** (1) Compute the per-city happy-hour prices from real `deals[]` price lines rather than typical estimates (they'd then lose the "estimate" label). (2) A real OG share image per result (an edge-rendered PNG) instead of the generic icon. (3) Link `/drink-math` from the homepage footer, the blog and the SEO hub pages. (4) An App Store campaign token (`pt`/`ct`) so App Store Connect attributes installs from the page.
 
 Append-only. Any unimplemented idea surfaced in conversation goes here so
@@ -693,6 +715,33 @@ ships, move it to "Recent decisions" with the PR or commit.
 ## Recent decisions
 
 Append-only architectural / vendor decisions. One line per entry.
+
+- 2026-12-16 · **Item 18: proprietary venue-data freshness system (owner-approved Dec 15).**
+  - **Code:** `api/_lib/vdata/`:
+    - `platform.js`: hosting fingerprint. A Toast order link ≠ Toast-hosted.
+    - `parsers.js`: dedicated extractors.
+      - BentoBox: `.tabs-panel` / `.menu-section` / `.menu-item__*`.
+      - SpotHopper: `menu_<id>` grids + `/specials` `.onespecial` dated rows → weekday sets.
+      - Squarespace: menu block + text.
+      - WordPress: Elementor price list / `fdm-*` + text.
+      - Wix: `data-hook` item.*.
+      - Generic text for the rest.
+      - Plus `discoverPages`.
+    - `extract.js`: shared happy-hour reader built on the app's own `parseHHWindow`/`parseHHDays`. It reads clause-level windows, normalises "through", skips opening-hours clauses, never reads lines above the mention, never unions days across lines, and collects offers and same-item / explicit pairs. `compareWithDb` returns `match` / `mismatch` / `db_format` / `missing_in_db` / `none_on_site` / `unknown`.
+    - `freshness.js`: confidence and decay.
+    - `pipeline.js`: `checkVenue`, with conditional GET, a SHA-256 of the normalised text, and a parse only when a page changed.
+  - **Cron:** `api/freshness-check.js` (edge; see Crons). It writes `parser` / `parser_text` verifications plus `last_verified_at` on a match. It never edits deals; everything else goes to `verification_queue`.
+  - **Decay:** confidence = method base (venue_claimed .95 / crew .9 / parser .85 / ai .75 / parser_text .7) × 0.5^(age / half-life). Half-life = D·ln2 / −ln(1−stale_rate).
+    - Seeds come from the Dec 15 crew pass: ~20% stale at a median age of 105 days. Independent = 22% per 105d (≈293-day half-life), chain = 10% per 105d.
+    - The re-fit runs weekly from the cron's verdicts. Confidence bar 0.6.
+  - **Savings gate:** `js/savings.js` `profileConfidence()` mirrors it. A `savings_profile` below the bar (or undated) is not used, so the venue falls back to listed / city. Item 17 profiles got `method: 'parser'`.
+  - **Lane:** `docs/verification-lane.md`. The lane claims from the queue (demand-ranked), fixes the data directly per the owner rule (insert/update only via MCP), and logs `venue_field_verifications` + `verification_lane_runs`.
+  - **Baseline (offline run of the same code, Dec 16, all 3,991 venues):**
+    - Platform mix: Squarespace 18.5%, WordPress 14.3%, Wix 7.0%, BentoBox 5.9%, SpotHopper 5.3%, Webflow 2.9%, GoDaddy 2.5%, Next/React 2.5%, other/long tail 13%. Plus no site 6.8%, third-party URL only 4.0%, blocked 6.6%, unreachable 6.9%, JS shell 4.8%.
+    - Parser hit rate (a happy-hour window read, per platform venue): SpotHopper 62.7%, BentoBox 47.9%, WordPress 41.8%, GoDaddy 32.0%, Squarespace 31.3%, Wix 28.0%, Webflow 27.0%. All 3,020 reachable sites: 33.7%.
+    - Verdicts: 616 match, 244 mismatch, 28 `db_format`, 126 missing in DB, 5 none on site, 2,001 unreadable → AI queue.
+  - **Seeded in SQL, not via a bulk load:** sources (198 chain / 3,793 independent, first checks staggered by demand over 40h) and crew verifications from `last_verified_at`. Fresh = 82.8% on day 0, before the cron queues the contradictions.
+  - **Rule:** venue-site fetches use a browser UA (bot rules refuse unknown agents).
 
 - 2026-12-16 · **Item 17 SHIPPED: savings verification pass + visit-basket methodology.** Data loaded Dec 16: 437 verified pairs from venues' own sites, 168 verified venues (+15 menu-estimate), city drink averages SD 2.56 / OC 3.25 / LA 2.93 / NY 3.15 / CHI 4.00 / ATX 2.19 / MIA 3.85 (`savings_city_averages`, n ≥ 5 venues per city else `all_cities`). Staging tables `public._i17_pairs` / `public._i17_meta` (RLS on, no policies) were left in place because DROP needs owner approval — safe to drop. **Load gotcha: Supabase MCP calls containing `delete`/`truncate`/`drop` raise an approval prompt that times out unattended; insert-only/update statements go through.** Migration `sql/venue-savings-verification-20261216.sql` **APPLIED** (`venue_price_pairs` public-read, `venue_price_checks` admin-read, `savings_city_averages` public-read, `venues.savings_profile jsonb`, `savings_credits.tier/food`, `my_savings().drinks = 3`). **Methodology (one copy: `js/savings.js venueBasket(v, day, avg)`):** standard visit = 3 drinks + 1 appetizer (food only where the venue discounts it); per-drink saving tier `verified` (venues.savings_profile, from the venue's OWN site) → `listed` (deal text, the Item 16 parser) → `estimate` (city average from the verified set, labelled "Est." + dashed `.st-chip--est`, ranked after venue-specific savings in the Biggest-savings sort). **Never show an estimate as a venue price.** Credits (`api/savings-credit.js`) and the partner line (`api/venue-stats.js`, `tier` returned; portal copy says which source) use the same basket. Disclaimer ("Savings figures are estimates based on price data from the businesses themselves, and that data is refreshed periodically.") in `terms.html` (new "Savings Estimates" section + footer), the `index.html` footer (`.btf-footer-note`), `drink-math.html` and the portal's "what do these numbers count" list. App loads averages per city (`loadSavingsAverages`). Guard: `tests/savings-basket.test.mjs`. **Data rule from the owner (Dec 15): FIX THE DATA, DON'T ASK** — when a venue's own site contradicts our deal/HH data, update the DB directly (corrected windows/prices; add real HH we lack; remove a HH that can't be confirmed after one re-check) and log it in the report. Applied Dec 16: Grant Grill HH removed (not on its site), 14 HH windows corrected, ~40 venue HH windows added from venue sites; batch-2 notes: The Grass Skirt + Firehouse PB invented HH entries replaced with the real offers, Pizza Nova and Fleming's (SD/Miami) keep BOTH of the venue's own conflicting readings (window = the time every page agrees on, the other reading in a note line — never put a second time range in a note, the HH parser would read it). **Percentage offers ("50% off cocktails") applied to the venue's own regular menu prices are a venue-based ESTIMATE, not verified**: they go to `savings_profile.per_est / per_drink_est` → `venueBasket` tier `estimate`, `basis: 'venue'` (city-average estimates are `basis: 'city'`); "verified" = both amounts listed or a stated "$N off"; city averages are computed from verified venues only. `venue_price_checks.status` adds `menu_estimate`. Crawl tooling lives in the session scratchpad (`i17/scripts/crawl.py`, `render.js`, `extract.py`, `compare.mjs`, `load2.py`, `finalize.sql`); pairs are only taken from the venue's own host/menu host and never from pages naming another metro (chain pages) or third-party guides.
 

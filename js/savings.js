@@ -28,7 +28,11 @@
    The tier says where the drinks number came from and is never
    upgraded: an estimate is never shown as a venue's price.
 
-   Behavioural fixtures: tests/savings.test.mjs, tests/savings-basket.test.mjs.
+   ITEM 18 — a verified profile is only used while its decayed confidence is
+   above the bar (profileConfidence); stale profiles fall back a tier.
+
+   Behavioural fixtures: tests/savings.test.mjs, tests/savings-basket.test.mjs,
+   tests/venue-freshness.test.mjs.
    ═══════════════════════════════════════════════════════ */
 (function (root) {
   'use strict';
@@ -176,10 +180,30 @@
   // Every amount is an estimate (the basket is an assumption); tier says where
   // the per-drink number came from and is never upgraded.
   function num0(x) { var n = Number(x); return isFinite(n) && n > 0 ? n : 0; }
-  function venueBasket(v, day, avg) {
+
+  // ITEM 18 — freshness gate. A savings_profile is a set of verified facts that
+  // decay: confidence = METHOD_BASE[method] · 0.5^(age / half-life). Below
+  // CONFIDENCE_BAR the profile is not used (the venue drops to its listed deal
+  // text or the city estimate) and the freshness cron re-queues it.
+  // Mirrors api/_lib/vdata/freshness.js (parity-tested in tests/venue-freshness.test.mjs).
+  var METHOD_BASE = { venue_claimed: 0.95, crew: 0.9, parser: 0.85, ai: 0.75, parser_text: 0.7, listed: 0.6 };
+  var CONFIDENCE_BAR = 0.6;
+  var DEFAULT_HALF_LIFE_DAYS = 292.9;   // independent segment seed: 22% stale per 105 days
+  function profileConfidence(prof, now) {
+    if (!prof) return 0;
+    var at = Date.parse(prof.verified_at || prof.checked_at || '');
+    if (!isFinite(at)) return 0;
+    var base = METHOD_BASE[prof.method || 'crew'] || 0.5;
+    var hl = num0(prof.half_life_days) || DEFAULT_HALF_LIFE_DAYS;
+    var age = Math.max(0, ((now == null ? Date.now() : now) - at) / 86400000);
+    return Math.round(base * Math.pow(0.5, age / hl) * 1000) / 1000;
+  }
+
+  function venueBasket(v, day, avg, now) {
     if (!v) return null;
     avg = avg || {};
     var prof = v.savings_profile && typeof v.savings_profile === 'object' ? v.savings_profile : null;
+    if (prof && profileConfidence(prof, now) < CONFIDENCE_BAR) prof = null;   // stale → not used
     var per = prof && prof.per ? prof.per : {};
     var perEst = prof && prof.per_est ? prof.per_est : {};
     var tier = null, basis = 'venue', perDrink = null, item = null, line = null, src = null;
@@ -213,7 +237,8 @@
 
   var API = { SAVINGS_DRINKS: SAVINGS_DRINKS, BASKET_DRINKS: BASKET_DRINKS, BASKET_FOOD: BASKET_FOOD,
               lineSavings: lineSavings, lineDays: lineDays, venueSaving: venueSaving,
-              venueBasket: venueBasket, avgMap: avgMap, fmtSave: fmtSave };
+              venueBasket: venueBasket, avgMap: avgMap, fmtSave: fmtSave,
+              profileConfidence: profileConfidence, CONFIDENCE_BAR: CONFIDENCE_BAR };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.SpotdSavings = API;
 })(typeof window !== 'undefined' ? window : globalThis);
