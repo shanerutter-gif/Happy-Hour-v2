@@ -22,6 +22,7 @@
   ],
   "routes": [
     { "src": "/open",                      "dest": "/open.html" },
+    { "src": "/drink-math",                "dest": "/drink-math.html" },
     { "src": "/r/([^/]+)",                 "dest": "/api/creator-ref.js?handle=$1" },
     { "src": "/admin.html",                 "dest": "/api/admin-page.js" },
     { "src": "/list/(.+)",                  "dest": "/?list=$1", "status": 302 },
@@ -45,6 +46,7 @@
     { "src": "/api/weekly-digest",         "dest": "/api/weekly-digest.js" },
     { "src": "/api/stripe-checkout",       "dest": "/api/stripe-checkout.js" },
     { "src": "/api/venue-stats",           "dest": "/api/venue-stats.js" },
+    { "src": "/api/drink-math-live",       "dest": "/api/drink-math-live.js" },
     { "src": "/api/mcp",                   "dest": "/api/mcp.js" },
     { "src": "/api/render-asset",          "dest": "/api/render-asset.js" },
     { "src": "/api/stripe-billing-portal", "dest": "/api/stripe-billing-portal.js" },

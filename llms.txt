@@ -25,6 +25,10 @@ Each city page supports day filtering (e.g. /happy-hour/san-diego?day=tuesday) a
 
 - [Spotd blog](https://www.spotd.biz/blog.html): neighborhood happy hour guides, taco Tuesday roundups, and city-specific bar guides written by the Spotd editorial team
 
+## Tools
+
+- [Drink math](https://www.spotd.biz/drink-math): a calculator showing how much a person overpays a year for drinks at full price versus happy hour, by city (typical city prices), with a live count of happy hours on right now from Spotd's venue data
+
 ## For businesses
 
 - [Spotd for Business](https://www.spotd.biz/business-landing.html): venue owners can claim and manage their listing
