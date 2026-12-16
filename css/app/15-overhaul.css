@@ -2099,3 +2099,16 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
   font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer;
 }
 @media (prefers-reduced-motion: reduce) { .mpp { transition: none; } }
+
+/* ═══════════════════════════════════════════════════════
+   SAVINGS FLAG (Item 16) — "Save ~$2 a drink · 4–6 PM"
+   Coral-tinted chip beside the status chips (cards + venue
+   sheet). Static: no animation, no blur (repeated per card).
+   ═══════════════════════════════════════════════════════ */
+.st-chip--save{color:#b4391f;background:rgba(255,107,74,.11);border-color:rgba(255,107,74,.3)}
+.st-chip--save .icn{flex:none}
+[data-theme="dark"] .st-chip--save{color:#ffb19d;background:rgba(255,107,74,.16);border-color:rgba(255,107,74,.34)}
+.card-hero .st-chip--save{color:#ffd2c6;background:rgba(255,107,74,.24);border-color:rgba(255,107,74,.42)}
+.vs-save{margin:var(--space-2) 0 var(--space-3)}
+.vs-save .st-chip--save{font-size:13px;padding:7px 12px}
+.vs-save-src{font-size:12px;line-height:1.45;color:var(--muted);margin-top:6px}

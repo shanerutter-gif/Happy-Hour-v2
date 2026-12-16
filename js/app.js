@@ -3699,7 +3699,73 @@ function cardStatusChipsHTML(v) {
   }
   const ev = st.ev || (st.kind === 'live' ? tonightEvent(v) : null);
   if (ev) chips.push(`<span class="st-chip st-chip--tonight">Tonight · ${esc(ev.type)}${ev.start ? ' ' + ev.start : ''}</span>`);
+  const save = savingsChipHTML(v);
+  if (save) chips.push(save);
   return `<div class="st-chips">${chips.join('')}</div>`;
+}
+
+// ══════════════════════════════════════════════════════════
+// SAVINGS FLAG (Item 16, layer 1)
+// "Save ~$2 a drink · 4–6 PM" on cards + the venue sheet, during or before
+// today's happy hour. The per-drink saving comes ONLY from the venue's own
+// deal text (js/savings.js: "$2 off drafts", or both prices for one drink);
+// a venue with a single price or a % off gets no flag and no savings rank.
+// ══════════════════════════════════════════════════════════
+// Today's happy-hour window that is on now, else the next one today, using
+// the same trust guards as hhActive / hhNextStartToday. {start, end, live}.
+function _hhWindowToday(v) {
+  const { day, min } = hhNow();
+  const open = venueOpenWindow(v);
+  if (open === 'closed') return null;
+  const openLen = open ? open.end - open.start : 0;
+  const isLive = !!hhActive(v);
+  let live = null, next = null;
+  for (const w of parseHHWindows(v)) {
+    if (open && openLen >= 8 * 60 && (Math.min(w.end, open.end) - Math.max(w.start, open.start)) >= 0.9 * openLen) continue;
+    if (open && w.start < open.start) continue;
+    if (w.days.has(day)) {
+      const end = open ? Math.min(w.end, open.end) : w.end;
+      if (isLive && min >= w.start && min < Math.min(end, 1440)) { if (!live || end < live.end) live = { start: w.start, end, live: true }; }
+      else if (w.start > min && (!next || w.start < next.start)) next = { start: w.start, end, live: false };
+    }
+    if (isLive && w.end > 1440 && w.days.has((day + 6) % 7) && min < w.end - 1440 && !live) live = { start: w.start, end: w.end, live: true };
+  }
+  return live || next;
+}
+// "4–6 PM", "11 AM–2 PM", "4:30–6 PM"
+function _fmtWindow(start, end) {
+  const part = m => {
+    m = ((m % 1440) + 1440) % 1440;
+    const h = Math.floor(m / 60), mm = m % 60;
+    return { t: `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''}`, mer: h >= 12 ? 'PM' : 'AM' };
+  };
+  const a = part(start), b = part(end);
+  return a.mer === b.mer ? `${a.t}–${b.t} ${b.mer}` : `${a.t} ${a.mer}–${b.t} ${b.mer}`;
+}
+// { amount, item, line, start, end, live } or null.
+function savingsFlag(v) {
+  if (!v || !window.SpotdSavings) return null;
+  const win = _hhWindowToday(v);
+  if (!win) return null;
+  const s = window.SpotdSavings.venueSaving(v, hhNow().day);
+  if (!s) return null;
+  return { amount: s.amount, item: s.item, line: s.line, start: win.start, end: win.end, live: win.live };
+}
+function savingsFlagText(f) {
+  return `Save ~${window.SpotdSavings.fmtSave(f.amount)} a drink · ${_fmtWindow(f.start, f.end)}`;
+}
+function savingsChipHTML(v) {
+  const f = savingsFlag(v);
+  if (!f) return '';
+  return `<span class="st-chip st-chip--save" title="From this venue's listed deal: ${esc(f.line)}">${icn('tag', 12)}${esc(savingsFlagText(f))}</span>`;
+}
+// Venue sheet: the flag plus the deal line it came from, so the number is
+// traceable to the venue's own listing.
+function _vsSavingsHTML(v) {
+  const f = savingsFlag(v);
+  if (!f) return '';
+  return `<div class="vs-save"><span class="st-chip st-chip--save">${icn('tag', 12)}${esc(savingsFlagText(f))}</span>`
+    + `<div class="vs-save-src">From the venue's listed deal: “${esc(f.line.length > 120 ? f.line.slice(0, 117) + '…' : f.line)}”</div></div>`;
 }
 // Headline HTML: deal text (+ " · ends 6pm" while live). When the venue has
 // no deal, the name is the headline and the caller skips the name line.
@@ -4374,6 +4440,14 @@ function applyFilters() {
     state.filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   } else if (state.sort === 'name') {
     state.filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  } else if (state.sort === 'savings') {
+    // Biggest savings (Item 16): tonight's venues ranked by the per-drink
+    // saving their own deal text states. Venues without a computable saving
+    // (one price only, % off, no window today) have no rank and drop out.
+    const ranked = [];
+    for (const v of state.filtered) { const f = savingsFlag(v); if (f) ranked.push([v, f]); }
+    ranked.sort((a, b) => (b[1].amount - a[1].amount) || ((b[1].live ? 1 : 0) - (a[1].live ? 1 : 0)) || (a[1].start - b[1].start) || (a[0].name || '').localeCompare(b[0].name || ''));
+    state.filtered = ranked.map(x => x[0]);
   } else {
     // Featured: only show venues/events marked as featured
     state.filtered = state.filtered.filter(v => v.featured);
@@ -4404,6 +4478,8 @@ function applyFilters() {
     // there is a list to be sorted.
     if (state.happeningNow && state.filtered.length) {
       rc.insertAdjacentHTML('beforeend', '<span class="results-sort"> · ending soonest</span>');
+    } else if (!searchRanked && state.sort === 'savings' && state.filtered.length) {
+      rc.insertAdjacentHTML('beforeend', '<span class="results-sort"> · biggest savings tonight</span>');
     } else if (!searchRanked && state.sort === 'distance' && state.userLat != null) {
       // Nearest is the default sort but nothing said so (and cards reorder once
       // location resolves) — caption it.
@@ -5057,6 +5133,7 @@ let _homeRows = {};
 function _isTonightHomeView() {
   const f = state.filters;
   return !isTwoPane() && !state.happeningNow && !state.favFilterOn
+    && state.sort !== 'savings'
     && !f.day && !f.area && !f.type && !(f.amenities && f.amenities.length)
     && !(f.search && f.search.trim());
 }
@@ -5192,6 +5269,14 @@ function _renderCardsNow() {
         <div class="empty-state-sub">Nothing's mid–happy-hour at the moment. Browse all spots to plan ahead.</div>
         ${(() => { const n = _nextHHStartToday(); return n === null ? '' : `<div class="empty-state-sub">First deals start at ${_fmtHHClock(n)} today.</div>`; })()}
         <button class="request-venue-btn request-venue-btn--empty" onclick="toggleHappeningNow()">Show all spots</button>
+      </div>`;
+      _syncResultsLive(); return;
+    }
+    if (state.sort === 'savings') {
+      grid.innerHTML = `<div class="empty-state">
+        <div class="empty-state-title">No listed savings left tonight</div>
+        <div class="empty-state-sub">A spot shows up here when its own happy-hour deal says how much you save on a drink (like "$2 off drafts") and that happy hour is still on today.</div>
+        <button class="request-venue-btn request-venue-btn--empty" onclick="setSort('name', document.getElementById('sort-name'))">Show all spots</button>
       </div>`;
       _syncResultsLive(); return;
     }
@@ -10965,6 +11050,7 @@ function _vsNowBlockHTML(v, isMeIn, checkInCount) {
   const ev = tonightEvent(v);
   return `<section class="vs-now" aria-label="Right now at ${esc(v.name)}">
     ${_vsStatusHTML(v)}
+    ${_vsSavingsHTML(v)}
     ${ev ? `<div class="st-chips vs-ev"><span class="st-chip st-chip--tonight">Tonight · ${esc(ev.type)}${ev.start ? ' ' + ev.start : ''}</span></div>` : ''}
     ${today.length ? `<div class="vs-label">Today's deals</div><ul class="vs-deals">${today.slice(0, 5).map(d => `<li>${esc(d)}</li>`).join('')}</ul>${today.length > 5 ? `<div class="vs-more-note">+${today.length - 5} more below</div>` : ''}` : `<div class="vs-deals-empty">No deals listed for today.</div>`}
     ${v.promo_code ? `

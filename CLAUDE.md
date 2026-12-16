@@ -694,6 +694,14 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-16 · **Item 16 layer 1: savings flag on cards + venue sheet, plus a "Biggest savings" sort.**
+  - **One parser:** `js/savings.js` (classic script loaded before `js/app.js`, also `module.exports` for edge code). `SpotdSavings.venueSaving(v, day)` returns the LARGEST per-drink saving the venue's own `deals[]` text states, or null.
+  - **Data rule (hard):** a saving exists only when the line (a) states it, "$2 off drafts", or (b) gives both prices for one drink, "Margarita $10 (regular $15)" / "normally $14 drops to $9" / "$15 → $11". The item must be a drink. Single prices, % off, food, pitchers/liters/bottles, conditional deals (jersey, members, brunch…) and names like "Off the Clock" give nothing. Ranges read low ("$2-3 off" → $2). Lines naming specific days only count on those days. Nothing is ever estimated from typical prices.
+  - **Coverage (Dec 16):** explicit both-prices lines exist at only ~8 venues; "$N off <drink>" covers the rest. 293 of 3,991 active venues have a saving (SD 109). At 5:24 PM PT on Dec 15, 79 SD venues were flagged.
+  - **App:** `savingsFlag(v)` = saving × today's happy-hour window that is on now or still ahead today (`_hhWindowToday`, same trust guards as `hhActive`). Chip "Save ~$2 a drink · 4–6 PM" (`.st-chip--save`) rides `cardStatusChipsHTML`. The sheet (`_vsSavingsHTML`) adds the deal line it came from. Sort pill `#sort-savings` ranks only flagged venues (largest, then live first), flat list, honest empty state.
+  - `SAVINGS_DRINKS = 2` is the shared drinks assumption for layers 2–3.
+  - Guard: `tests/savings.test.mjs`. Cache: CSS/app/icons → `?v=20261216a`, `savings.js?v=20261216a`.
+
 - 2026-12-16 · **Item 15: Drink Savings Calculator live at `/drink-math`, with two large app-promotion sections.** Ported from the approved Muse prototype; the artifact wasn't reachable from the session, so it was rebuilt from the brief.
   - **Files:** static `drink-math.html` (route `/drink-math` in `vercel.json`, in `sitemap-pages.xml` + `llms.txt`), its script `js/drink-math.js`, the edge endpoint `GET /api/drink-math-live?city=<slug>`, and `api/_lib/hh-live.js`.
   - **Calculator:** city (7) / usual order (cocktail, draft beer, wine) / drinks per night / nights per month. Result: yearly overpay, per month, per night, free nights out, free drinks, 10 years. `DrinkMath.compute` is pure and exported.
