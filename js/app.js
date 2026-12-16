@@ -5079,7 +5079,7 @@ function campusEntryHTML() {
 // City editions need >= 30 verified pairs; the server serves the labelled
 // national edition otherwise.
 const PC_EDITIONS = ['san-diego', 'orange-county', 'los-angeles', 'chicago', 'austin'];
-const PC_ASSET_V = '20261216c';
+const PC_ASSET_V = '20261216d';
 function priceCheckEntryHTML() {
   return `<button type="button" class="pc-entry-card" onclick="openPriceCheck('home_card')" aria-label="Play Happy Hour Price Check, a game: guess the happy hour price">`
     + `<span class="pc-entry-badge">Game</span>`

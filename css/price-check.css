@@ -153,3 +153,6 @@
   .pc-bump, .pc-opt--right, .pc-opt--wrong, .pc-q-card--bad, .pc-end-badge, .pc-fb:not(:empty), .pc-float, .pc-confetti i { animation: none !important; }
   .pc-btn, .pc-opt, .pc-bar i, .pc-play, .pc-hud-streak { transition: none !important; }
 }
+
+/* On the page the stage header already says "The happy hour game"; keep it once (Item 21 follow-up). */
+.pc-stage .pc-intro-kicker { display: none; }
