@@ -735,7 +735,7 @@ Append-only architectural / vendor decisions. One line per entry.
     - In the app, venue names open the venue sheet and the closing CTA is "Find happy hours on now".
     - Reduced motion disables every animation. The concept is unchanged: 10 rounds, 3 options, decoys made in the browser.
   - **/price-check page:** the first screen is the full-viewport game stage (`.pc-stage`). The explainer, city content and FAQ follow below it, and the SEO structure, JSON-LD and URLs are unchanged.
-  - Guard: `tests/price-check-ingame.test.mjs` (19). Cache: CSS/app → `?v=20261216h`, price-check assets → `?v=20261216c`.
+  - Guard: `tests/price-check-ingame.test.mjs` (19). Cache: CSS/app → `?v=20261216i`, price-check assets → `?v=20261216d` (follow-up: the intro kicker is hidden on the page, where the stage header already says "The happy hour game").
 - 2026-12-16 · **Item 20: demo account + demo cohort, invisible to real users.**
   - **Data** (seeded by Jeff via SQL, owner order): `demo@spotd.biz` ("Alex Rivera") + 10 cohort accounts `@demo.spotd.biz`. Do not build seeding again.
   - **One mechanism:** `public.demo_users` (`sql/demo-cohort-20261216.sql`, APPLIED). RESTRICTIVE select policy `"Demo cohort scope"` on every social table (profiles, check_ins, checkin_photos, activity_feed, reviews, likes, comments, saves, favorites, lists, follows, post_tags, referrals, referral codes/shares/raffle, badges, savings_credits, notifications.actor_id). Demo rows are visible only when `_viewer_is_demo()`; admins signed in with their own JWT don't see them either, so admin signup counts exclude them. Helpers `_demo_ids()` / `_viewer_is_demo()` (SECURITY DEFINER).

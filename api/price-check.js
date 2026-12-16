@@ -107,7 +107,7 @@ ${fallback ? '<meta name="robots" content="noindex, follow">' : ''}
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cabinet+Grotesk:wght@700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/blog.css"><link rel="stylesheet" href="/css/price-check.css?v=20261216c">
+<link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/blog.css"><link rel="stylesheet" href="/css/price-check.css?v=20261216d">
 ${ld.map(o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`).join('\n')}
 </head>
 <body class="pc-body">
