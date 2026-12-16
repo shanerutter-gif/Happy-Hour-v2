@@ -9,16 +9,20 @@ export const config = { runtime: 'edge' };
 //   · it must have been made DURING the venue's happy hour, judged at the
 //     check-in's own timestamp in the venue's city (api/_lib/hh-live.js, the
 //     parity-tested copy of the app's hhActive);
-//   · the venue's own deal text must state a per-drink saving for that day
-//     (js/savings.js). No stated saving, no credit, never an estimate.
-// amount = per-drink saving × SAVINGS_DRINKS (2). Idempotent per check-in.
+//   · amount = the venue's standard-visit basket (Item 17, js/savings.js
+//     venueBasket): 3 drinks + 1 appetizer where the venue discounts food.
+//     Per-drink saving from its verified menu prices (venues.savings_profile),
+//     else its listed deal text for that weekday, else the city average from
+//     the verified set (savings_city_averages). The tier is stored with the
+//     credit; every credit is labelled an estimate in the app.
+// Idempotent per check-in.
 
 import schedule from '../js/schedule.js';
 import savings from '../js/savings.js';
 import { cityNow, hhActive } from './_lib/hh-live.js';
 
 const { normDaysAbbrev } = schedule;
-const { venueSaving, SAVINGS_DRINKS } = savings;
+const { venueBasket, avgMap } = savings;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -61,7 +65,7 @@ export default async function handler(req) {
     const at = new Date(ci.created_at);
     if (!(at.getTime() > Date.now() - MAX_AGE_MS)) return json({ credited: false, reason: 'too_old' });
 
-    const vres = await fetch(`${url}/rest/v1/venues?select=id,city_slug,deals,days,hours&id=eq.${venueId}&limit=1`, { headers: svc });
+    const vres = await fetch(`${url}/rest/v1/venues?select=id,city_slug,deals,days,hours,savings_profile&id=eq.${venueId}&limit=1`, { headers: svc });
     if (!vres.ok) throw new Error('venues ' + vres.status);
     const v = (await vres.json())[0];
     if (!v) return json({ credited: false, reason: 'no_venue' });
@@ -70,14 +74,17 @@ export default async function handler(req) {
     const now = cityNow(v.city_slug, at);
     if (!now) return json({ credited: false, reason: 'unknown_city' });
     if (!hhActive(v, now)) return json({ credited: false, reason: 'outside_happy_hour' });
-    const s = venueSaving(v, now.day);
-    if (!s) return json({ credited: false, reason: 'no_listed_saving' });
+    let avg = {};
+    const ares = await fetch(`${url}/rest/v1/savings_city_averages?select=city_slug,category,avg_saving&city_slug=eq.${encodeURIComponent(v.city_slug)}`, { headers: svc });
+    if (ares.ok) avg = avgMap(await ares.json(), v.city_slug);
+    const b = venueBasket(v, now.day, avg);
+    if (!b || !(b.amount > 0)) return json({ credited: false, reason: 'no_saving_data' });
 
     const row = {
       user_id: user.id, venue_id: venueId, check_in_id: ci.id, check_in_date: ci.date,
-      city_slug: v.city_slug, per_drink: s.amount, drinks: SAVINGS_DRINKS,
-      amount: Math.round(s.amount * SAVINGS_DRINKS * 100) / 100,
-      item: s.item, deal_line: String(s.line || '').slice(0, 300),
+      city_slug: v.city_slug, per_drink: b.per_drink, drinks: b.drinks, food: b.food,
+      amount: b.amount, tier: b.tier,
+      item: b.item, deal_line: b.line ? String(b.line).slice(0, 300) : (b.source_url ? String(b.source_url).slice(0, 300) : null),
     };
     const ires = await fetch(`${url}/rest/v1/savings_credits?on_conflict=check_in_id`, {
       method: 'POST',
@@ -85,7 +92,7 @@ export default async function handler(req) {
       body: JSON.stringify(row),
     });
     if (!ires.ok) throw new Error('insert ' + ires.status + ' ' + (await ires.text()).slice(0, 200));
-    return json({ credited: true, amount: row.amount, per_drink: row.per_drink, drinks: row.drinks, item: row.item });
+    return json({ credited: true, amount: row.amount, per_drink: row.per_drink, drinks: row.drinks, food: row.food, tier: row.tier, item: row.item });
   } catch (e) {
     console.error('savings-credit', e && e.message);
     return json({ error: 'unavailable' }, 503);

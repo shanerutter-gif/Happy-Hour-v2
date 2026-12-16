@@ -43,14 +43,14 @@ const html = readFileSync('index.html', 'utf8');
 const css = readFileSync('css/app/15-overhaul.css', 'utf8');
 const fn = n => { const i = app.indexOf('function ' + n + '('); return i < 0 ? '' : app.slice(i, app.indexOf('\n}\n', i)); };
 check('savings.js loads before app.js', html.indexOf('js/savings.js') > 0 && html.indexOf('js/savings.js') < html.indexOf('js/app.js'));
-check('flag needs a happy-hour window today AND a stated saving', /_hhWindowToday\(v\)/.test(fn('savingsFlag')) && /venueSaving\(v, hhNow\(\)\.day\)/.test(fn('savingsFlag')) && /if \(!s\) return null/.test(fn('savingsFlag')));
-check('flag text: "Save ~$X a drink · 4–6 PM"', /Save ~\$\{window\.SpotdSavings\.fmtSave\(f\.amount\)\} a drink · \$\{_fmtWindow/.test(fn('savingsFlagText')));
+check('flag needs a happy-hour window today AND basket data (Item 17)', /_hhWindowToday\(v\)/.test(fn('savingsFlag')) && /venueBasket\(v, hhNow\(\)\.day, _savingsAvg\)/.test(fn('savingsFlag')) && /if \(!b\) return null/.test(fn('savingsFlag')));
+check('flag text: "Save ~$X a drink · 4–6 PM"; estimates say "Est."', /Save ~\$\{amt\} a drink/.test(fn('savingsFlagText')) && /Est\. ~\$\{amt\} off a drink/.test(fn('savingsFlagText')) && /_fmtWindow/.test(fn('savingsFlagText')));
 check('flag rides the card status chips', /savingsChipHTML\(v\)/.test(fn('cardStatusChipsHTML')));
 check('venue sheet shows the flag + the deal line it came from', /_vsSavingsHTML\(v\)/.test(fn('_vsNowBlockHTML')) && /From the venue's listed deal/.test(fn('_vsSavingsHTML')));
 check('"Biggest savings" sort pill', /id="sort-savings" onclick="setSort\('savings',this\)">Biggest savings</.test(html));
-check('savings sort ranks only venues with a flag, largest first', /state\.sort === 'savings'/.test(app) && /const f = savingsFlag\(v\); if \(f\) ranked\.push/.test(app) && /b\[1\]\.amount - a\[1\]\.amount/.test(app));
+check('savings sort ranks only venues with a flag, largest first', /state\.sort === 'savings'/.test(app) && /const f = savingsFlag\(v\); if \(f\) ranked\.push/.test(app) && /b\[1\]\.basket - a\[1\]\.basket/.test(app) && /est\(a\[1\]\) - est\(b\[1\]\)/.test(app));
 check('savings sort renders a flat list (not the Tonight home)', /state\.sort !== 'savings'/.test(fn('_isTonightHomeView')));
-check('honest empty state for the savings sort', /No listed savings left tonight/.test(app));
+check('honest empty state for the savings sort', /No happy-hour savings left tonight/.test(app));
 check('window format', (() => { const src = fn('_fmtWindow'); const f = new Function(src + '}\n;return _fmtWindow;')(); return f(960, 1080) === '4–6 PM' && f(660, 840) === '11 AM–2 PM' && f(990, 1080) === '4:30–6 PM'; })());
 check('chip styled, no blur / animation on the repeated chip', /\.st-chip--save\{/.test(css) && !/backdrop-filter|animation/.test(css.slice(css.lastIndexOf('/*', css.indexOf('SAVINGS FLAG (Item 16)'))).replace(/\/\*[\s\S]*?\*\//g, '')));
 

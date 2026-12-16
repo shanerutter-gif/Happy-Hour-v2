@@ -17,14 +17,27 @@
    Ranges are read conservatively: "$2-3 off" → $2;
    "$8 (regular $14-20)" → $6.
 
-   Behavioural fixtures: tests/savings.test.mjs.
+   ITEM 17 — the visit basket (venueBasket). One standard visit =
+   BASKET_DRINKS (3) drinks + one appetizer, the appetizer only where
+   the venue discounts food. Per-drink saving comes from, in order:
+     verified  venues.savings_profile — pairs read off the venue's
+               OWN website/menu by the verification pass
+     listed    the venue's stored deal text (lineSavings above)
+     estimate  the city average from the verified set
+               (savings_city_averages), labelled "Est." everywhere
+   The tier says where the drinks number came from and is never
+   upgraded: an estimate is never shown as a venue's price.
+
+   Behavioural fixtures: tests/savings.test.mjs, tests/savings-basket.test.mjs.
    ═══════════════════════════════════════════════════════ */
 (function (root) {
   'use strict';
 
   // Conservative drinks assumption for estimated totals (profile counter,
   // partner line). Labelled as an estimate wherever it's used.
-  var SAVINGS_DRINKS = 2;
+  var SAVINGS_DRINKS = 2;      // Item 16 per-drink assumption (kept for old credits)
+  var BASKET_DRINKS = 3;       // Item 17 standard visit
+  var BASKET_FOOD = 1;
 
   var DRINK_RE = /\b(drinks?|beers?|drafts?|draughts?|pints?|brews?|ipas?|lagers?|ales?|domestics?|imports?|cans?|seltzers?|ciders?|wines?|vino|ros[eé]|bubbles|prosecco|champagne|sangrias?|cocktails?|wells?|well drinks?|margaritas?|margs?|martinis?|mojitos?|mules?|spritz(?:es)?|mimosas?|palomas?|old fashioneds?|negronis?|mai tais?|highballs?|spirits?|liquor|tequila|mezcal|vodka|whiske?y|bourbon|rum|gin|sake|soju|shots?|sips?)\b/i;
   // Lines that are a condition or a different event, not the happy hour.
@@ -136,13 +149,71 @@
     return best;
   }
 
+  // City averages rows → { cocktail, beer, wine, food, drink } (numbers).
+  function avgMap(rows, city) {
+    var m = {};
+    (rows || []).forEach(function (r) {
+      if (!r || (city && r.city_slug !== city)) return;
+      var n = Number(r.avg_saving);
+      if (isFinite(n) && n > 0) m[r.category] = n;
+    });
+    return m;
+  }
+
+  // The standard-visit saving for a venue on a weekday.
+  //   v    venue row (deals, savings_profile)
+  //   day  0=Sun..6=Sat in the venue's city, or null
+  //   avg  avgMap() for the venue's city, or null
+  // savings_profile: { per, per_drink }       exact pairs from the venue's own
+  //                                           site (both amounts listed, or "$2 off")
+  //                  { per_est, per_drink_est } percentage offers ("50% off
+  //                                           cocktails") applied to the venue's
+  //                                           own published regular menu
+  // Returns null when there's nothing to say, else { tier, basis, per_drink,
+  // drinks, food, food_tier, amount, item, line, source_url, estimate:true }.
+  //   tier  'verified' | 'listed' | 'estimate'
+  //   basis 'venue' (verified/listed/percentage-on-venue-menu) | 'city'
+  // Every amount is an estimate (the basket is an assumption); tier says where
+  // the per-drink number came from and is never upgraded.
+  function num0(x) { var n = Number(x); return isFinite(n) && n > 0 ? n : 0; }
+  function venueBasket(v, day, avg) {
+    if (!v) return null;
+    avg = avg || {};
+    var prof = v.savings_profile && typeof v.savings_profile === 'object' ? v.savings_profile : null;
+    var per = prof && prof.per ? prof.per : {};
+    var perEst = prof && prof.per_est ? prof.per_est : {};
+    var tier = null, basis = 'venue', perDrink = null, item = null, line = null, src = null;
+    if (prof && num0(prof.per_drink)) {
+      tier = 'verified'; perDrink = num0(prof.per_drink); src = prof.source_url || null;
+      item = ['cocktail', 'beer', 'wine'].filter(function (c) { return per[c] > 0; }).join(', ') || null;
+    } else {
+      var ls = venueSaving(v, day);
+      if (ls) { tier = 'listed'; perDrink = ls.amount; item = ls.item; line = ls.line; }
+      else if (prof && num0(prof.per_drink_est)) {
+        tier = 'estimate'; perDrink = num0(prof.per_drink_est); src = prof.source_url || null;
+        item = ['cocktail', 'beer', 'wine'].filter(function (c) { return perEst[c] > 0; }).join(', ') || null;
+      }
+      else if (avg.drink > 0) { tier = 'estimate'; basis = 'city'; perDrink = avg.drink; }
+    }
+    if (!tier) return null;
+    var food = 0, foodTier = null;
+    if (num0(per.food)) { food = num0(per.food); foodTier = 'verified'; }
+    else if (num0(perEst.food)) { food = num0(perEst.food); foodTier = 'estimate'; }
+    else if (prof && prof.food_discount && avg.food > 0) { food = avg.food; foodTier = 'estimate'; }
+    var amount = round2(perDrink * BASKET_DRINKS + food * BASKET_FOOD);
+    return { tier: tier, basis: basis, per_drink: round2(perDrink), drinks: BASKET_DRINKS, food: round2(food), food_tier: foodTier,
+             amount: amount, item: item, line: line, source_url: src, estimate: true };
+  }
+
   // "$2" / "$2.50"
   function fmtSave(n) {
     var r = round2(n);
     return '$' + (r % 1 ? r.toFixed(2) : String(r));
   }
 
-  var API = { SAVINGS_DRINKS: SAVINGS_DRINKS, lineSavings: lineSavings, lineDays: lineDays, venueSaving: venueSaving, fmtSave: fmtSave };
+  var API = { SAVINGS_DRINKS: SAVINGS_DRINKS, BASKET_DRINKS: BASKET_DRINKS, BASKET_FOOD: BASKET_FOOD,
+              lineSavings: lineSavings, lineDays: lineDays, venueSaving: venueSaving,
+              venueBasket: venueBasket, avgMap: avgMap, fmtSave: fmtSave };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.SpotdSavings = API;
 })(typeof window !== 'undefined' ? window : globalThis);

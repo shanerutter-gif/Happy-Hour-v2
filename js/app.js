@@ -2936,6 +2936,7 @@ async function enterCity(slug, name, stateCode) {
   // Normalize mixed day-name formats once (see normDaysAbbrev) — fixes card
   // hours, day filter, map pins, and the modal fallback for full-name rows.
   state.venues = venues.map(v => { v.days = normDaysAbbrev(v.days); return v; });
+  loadSavingsAverages(slug).then(() => { if (state.city && state.city.slug === slug && state.sort === 'savings') applyFilters(); });
   state.events = evts.map(e => { e.days = normDaysAbbrev(e.days); return e; });
 
   // Resolve each event's venue link ONCE, here at load, and index BY VENUE
@@ -3742,30 +3743,65 @@ function _fmtWindow(start, end) {
   const a = part(start), b = part(end);
   return a.mer === b.mer ? `${a.t}–${b.t} ${b.mer}` : `${a.t} ${a.mer}–${b.t} ${b.mer}`;
 }
-// { amount, item, line, start, end, live } or null.
+// City × category average savings from the verified set (Item 17), loaded
+// per city in enterCity. { cocktail, beer, wine, food, drink } or {}.
+let _savingsAvg = {}, _savingsAvgCity = null;
+async function loadSavingsAverages(slug) {
+  _savingsAvg = {}; _savingsAvgCity = slug;
+  try {
+    const { data, error } = await db.from('savings_city_averages').select('city_slug,category,avg_saving,n_venues,scope').eq('city_slug', slug);
+    if (error || _savingsAvgCity !== slug || !window.SpotdSavings) return;
+    _savingsAvg = window.SpotdSavings.avgMap(data, slug);
+  } catch (e) { /* no average → estimate tier simply doesn't show */ }
+}
+// Item 17: the venue's standard-visit basket (3 drinks + 1 appetizer where
+// food is discounted) while its happy hour is on or still ahead today.
+// { tier: verified|listed|estimate, amount (per drink), basket, food, line,
+//   source_url, start, end, live } or null. tier says whose prices the drink
+// number uses; an estimate is never labelled as a venue price.
 function savingsFlag(v) {
   if (!v || !window.SpotdSavings) return null;
   const win = _hhWindowToday(v);
   if (!win) return null;
-  const s = window.SpotdSavings.venueSaving(v, hhNow().day);
-  if (!s) return null;
-  return { amount: s.amount, item: s.item, line: s.line, start: win.start, end: win.end, live: win.live };
+  const b = window.SpotdSavings.venueBasket(v, hhNow().day, _savingsAvg);
+  if (!b) return null;
+  return { tier: b.tier, basis: b.basis, amount: b.per_drink, basket: b.amount, food: b.food, food_tier: b.food_tier, drinks: b.drinks,
+           item: b.item, line: b.line, source_url: b.source_url, start: win.start, end: win.end, live: win.live };
 }
 function savingsFlagText(f) {
-  return `Save ~${window.SpotdSavings.fmtSave(f.amount)} a drink · ${_fmtWindow(f.start, f.end)}`;
+  const amt = window.SpotdSavings.fmtSave(f.amount);
+  return (f.tier === 'estimate' ? `Est. ~${amt} off a drink` : `Save ~${amt} a drink`) + ` · ${_fmtWindow(f.start, f.end)}`;
+}
+function _savingsTierNote(f) {
+  if (f.tier === 'verified') return "From the venue's own menu prices";
+  if (f.tier === 'listed') return `From the venue's listed deal: ${f.line}`;
+  if (f.basis === 'venue') return "Estimate: the venue's percentage-off happy hour applied to its own menu prices";
+  return `Estimate: the average happy-hour saving per drink in ${(state.city && state.city.name) || 'this city'}. This spot hasn't published its prices.`;
 }
 function savingsChipHTML(v) {
   const f = savingsFlag(v);
   if (!f) return '';
-  return `<span class="st-chip st-chip--save" title="From this venue's listed deal: ${esc(f.line)}">${icn('tag', 12)}${esc(savingsFlagText(f))}</span>`;
+  return `<span class="st-chip st-chip--save${f.tier === 'estimate' ? ' st-chip--est' : ''}" title="${esc(_savingsTierNote(f))}">${icn('tag', 12)}${esc(savingsFlagText(f))}</span>`;
 }
-// Venue sheet: the flag plus the deal line it came from, so the number is
-// traceable to the venue's own listing.
+// Venue sheet: the flag, where the number comes from, and the standard visit.
 function _vsSavingsHTML(v) {
   const f = savingsFlag(v);
   if (!f) return '';
-  return `<div class="vs-save"><span class="st-chip st-chip--save">${icn('tag', 12)}${esc(savingsFlagText(f))}</span>`
-    + `<div class="vs-save-src">From the venue's listed deal: “${esc(f.line.length > 120 ? f.line.slice(0, 117) + '…' : f.line)}”</div></div>`;
+  const fmt = window.SpotdSavings.fmtSave;
+  let src;
+  if (f.tier === 'verified') {
+    let host = '';
+    try { host = f.source_url ? new URL(f.source_url).hostname.replace(/^www\./, '') : ''; } catch (e) {}
+    src = `From the venue's own menu prices${host ? ` (${esc(host)})` : ''}.`;
+  } else if (f.tier === 'listed') {
+    src = `From the venue's listed deal: “${esc(f.line.length > 120 ? f.line.slice(0, 117) + '…' : f.line)}”`;
+  } else {
+    src = esc(_savingsTierNote(f));
+  }
+  const visit = f.food > 0 ? `${f.drinks} drinks + 1 appetizer` : `${f.drinks} drinks`;
+  return `<div class="vs-save"><span class="st-chip st-chip--save${f.tier === 'estimate' ? ' st-chip--est' : ''}">${icn('tag', 12)}${esc(savingsFlagText(f))}</span>`
+    + `<div class="vs-save-src">${src}</div>`
+    + `<div class="vs-save-src">A typical visit (${visit}): about ${fmt(f.basket)} saved. Estimate.</div></div>`;
 }
 // Headline HTML: deal text (+ " · ends 6pm" while live). When the venue has
 // no deal, the name is the headline and the caller skips the name line.
@@ -4441,12 +4477,14 @@ function applyFilters() {
   } else if (state.sort === 'name') {
     state.filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   } else if (state.sort === 'savings') {
-    // Biggest savings (Item 16): tonight's venues ranked by the per-drink
-    // saving their own deal text states. Venues without a computable saving
-    // (one price only, % off, no window today) have no rank and drop out.
+    // Biggest savings (Items 16–17): tonight's venues ranked by their visit
+    // saving. Venue-specific numbers (verified menu prices, then listed deal
+    // text) rank first; city-average estimates follow. Venues with no happy
+    // hour left today drop out.
     const ranked = [];
     for (const v of state.filtered) { const f = savingsFlag(v); if (f) ranked.push([v, f]); }
-    ranked.sort((a, b) => (b[1].amount - a[1].amount) || ((b[1].live ? 1 : 0) - (a[1].live ? 1 : 0)) || (a[1].start - b[1].start) || (a[0].name || '').localeCompare(b[0].name || ''));
+    const est = f => f.tier === 'estimate' ? 1 : 0;
+    ranked.sort((a, b) => (est(a[1]) - est(b[1])) || (b[1].basket - a[1].basket) || ((b[1].live ? 1 : 0) - (a[1].live ? 1 : 0)) || (a[1].start - b[1].start) || (a[0].name || '').localeCompare(b[0].name || ''));
     state.filtered = ranked.map(x => x[0]);
   } else {
     // Featured: only show venues/events marked as featured
@@ -5274,8 +5312,8 @@ function _renderCardsNow() {
     }
     if (state.sort === 'savings') {
       grid.innerHTML = `<div class="empty-state">
-        <div class="empty-state-title">No listed savings left tonight</div>
-        <div class="empty-state-sub">A spot shows up here when its own happy-hour deal says how much you save on a drink (like "$2 off drafts") and that happy hour is still on today.</div>
+        <div class="empty-state-title">No happy-hour savings left tonight</div>
+        <div class="empty-state-sub">Spots show up here while their happy hour is on or still ahead today. Spots with their own published prices come first.</div>
         <button class="request-venue-btn request-venue-btn--empty" onclick="setSort('name', document.getElementById('sort-name'))">Show all spots</button>
       </div>`;
       _syncResultsLive(); return;
@@ -7186,9 +7224,10 @@ function spotdOriginalBadge(profile) {
 
 // ══════════════════════════════════════════════════════════
 // SAVINGS COUNTER (Item 16, layer 2)
-// A check-in made DURING a venue's happy hour, at a venue whose own deal
-// text states a per-drink saving, earns an estimated credit: that saving ×
-// SAVINGS_DRINKS (2). /api/savings-credit decides everything server-side
+// A check-in made DURING a venue's happy hour earns an estimated credit: the
+// venue's standard-visit basket (Item 17: 3 drinks + 1 appetizer where food
+// is discounted; per-drink saving from its verified menu prices, else its
+// listed deal, else the city average). /api/savings-credit decides everything server-side
 // (the check-in, the happy-hour window at the check-in time, the listed
 // saving) and stores it in savings_credits, so the total follows the user
 // across devices. The profile card reads my_savings(); every figure on it is
@@ -7198,7 +7237,7 @@ let _svState = null;
 async function creditCheckinSavings(venueId, date) {
   try {
     const v = (state.venues || []).find(x => String(x.id) === String(venueId));
-    if (v && window.SpotdSavings && !window.SpotdSavings.venueSaving(v)) return; // nothing to credit
+    if (v && window.SpotdSavings && !window.SpotdSavings.venueBasket(v, null, _savingsAvg)) return; // nothing to credit
     const sess = typeof getSession === 'function' ? getSession() : null;
     const tok = sess && sess.access_token;
     if (!tok) return;
@@ -7227,7 +7266,7 @@ function _savingsCardHTML() {
         </button>
       </div>
       <div class="sv-body" id="svBody"></div>
-      <p class="sv-note">Estimated. Each check-in during a spot's happy hour counts that spot's listed per-drink saving × 2 drinks. Spots that don't list one don't count.</p>
+      <p class="sv-note">Estimated. Each check-in during a spot's happy hour counts a typical visit: 3 drinks, plus an appetizer where the spot discounts food. Prices come from the spot's own menu or deal where we have them, otherwise the city's average happy-hour saving.</p>
     </section>`;
 }
 async function renderSavingsTile() {

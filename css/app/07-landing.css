@@ -268,3 +268,6 @@
   .btf-compare-them { display: none; }
   .btf-stat-row { padding: 24px 16px; }
 }
+/* Item 17: savings-estimate disclaimer line */
+.btf-footer .btf-footer-note { font-size: 11.5px; line-height: 1.5; color: var(--muted); max-width: 560px; margin: 10px auto 6px; text-align: center; }
+.btf-footer .btf-footer-note .btf-footer-link { font-size: inherit; }

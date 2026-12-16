@@ -31,7 +31,7 @@ const get = async () => (await handler(new Request(`https://www.spotd.biz/api/ve
   const calls = mock({ deals: ['Happy hour Mon–Fri 3–6pm', '$2 off drafts', 'Wednesday: $4 off whiskey'], checkIns: [{ date: '2026-12-14' }, { date: '2026-12-14' }, { date: '2026-12-16' }, { date: '2026-12-12' }] });
   const j = await get();
   const sv = j.savings_shown;
-  check('line computed from check-ins × day-aware listed saving × 2; Saturday (no happy hour) not counted', sv && sv.amount === (2 * 2) + (2 * 2) + (4 * 2) && sv.check_ins === 3 && sv.drinks === 2 && sv.estimate === true);
+  check('line computed from check-ins × day-aware listed saving × 3-drink basket; Saturday (no happy hour) not counted', sv && sv.amount === (2 * 3) + (2 * 3) + (4 * 3) && sv.check_ins === 3 && sv.drinks === 3 && sv.tier === 'listed' && sv.estimate === true);
   check('reports the largest per-drink saving and the month', sv && sv.per_drink === 4 && typeof sv.month === 'string' && /^\d{4}-\d{2}-01$/.test(sv.from));
   const ci = calls.find(u => u.includes('/rest/v1/check_ins?'));
   check('counts only real user check-ins at this venue, this month', ci && ci.includes(`venue_id=eq.${V}`) && ci.includes('user_id=not.is.null') && /date=gte\.\d{4}-\d{2}-01/.test(ci));
