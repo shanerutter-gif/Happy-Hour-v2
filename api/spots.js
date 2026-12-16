@@ -2,6 +2,7 @@ export const config = { runtime: 'edge' };
 
 import { slugify, canonicalVenueSlugs, canonicalHood, openingHoursSpec, hasHappyHourSignal } from './_lib/seo.js';
 import { botGate } from './_lib/botgate.js';
+import { demoIds, dropDemo } from './_lib/demo.js';
 import { fetchAllRowsCached, IncompleteFetchError, serviceUnavailableResponse } from './_lib/fetch-all-rows.js';
 // Canonical venue-hours parser, shared with the app (the one copy —
 // js/schedule.js; fixtures in tests/schedule-ssr.test.mjs).
@@ -208,7 +209,10 @@ async function fetchReviews(supabaseUrl, serviceKey, venueId) {
     `${supabaseUrl}/rest/v1/reviews?venue_id=eq.${venueId}&select=*&order=created_at.desc&limit=20`,
     { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
   );
-  return res.ok ? res.json() : [];
+  if (!res.ok) return [];
+  // Item 20: demo-cohort reviews never reach public pages (service key
+  // bypasses RLS). Fail closed: no id list → no reviews rather than a leak.
+  return dropDemo(await res.json(), 'user_id', await demoIds(supabaseUrl, serviceKey), true);
 }
 
 /* ── Build the page ──────────────────────────────── */

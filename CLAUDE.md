@@ -721,6 +721,23 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-16 · **Item 20: demo account + demo cohort, invisible to real users.**
+  - **Data** (seeded by Jeff via SQL, owner order): `demo@spotd.biz` ("Alex Rivera") + 10 cohort accounts `@demo.spotd.biz`. Do not build seeding again.
+  - **One mechanism:** `public.demo_users` (`sql/demo-cohort-20261216.sql`, APPLIED). RESTRICTIVE select policy `"Demo cohort scope"` on every social table (profiles, check_ins, checkin_photos, activity_feed, reviews, likes, comments, saves, favorites, lists, follows, post_tags, referrals, referral codes/shares/raffle, badges, savings_credits, notifications.actor_id). Demo rows are visible only when `_viewer_is_demo()`; admins signed in with their own JWT don't see them either, so admin signup counts exclude them. Helpers `_demo_ids()` / `_viewer_is_demo()` (SECURITY DEFINER).
+  - **Bypass paths handled:** `profile_list` (definer) hides demo users from real viewers. `_ae_team_user_ids()` now includes demo users, so Site Traffic headline numbers exclude them like team/QA. Service-key edge readers drop demo rows via `api/_lib/demo.js` (`demoIds` + `dropDemo`): venue-page reviews in `api/spots.js` (fail-closed), the partner savings line in `api/venue-stats.js` (fail-closed), and the weekly-digest ranking. The cohort has `digest_enabled=false` and re-engagement stamps set, so the email crons skip them.
+  - **Rule: any new SECURITY DEFINER RPC or service-key reader that returns user content must filter `_demo_ids()`; any new social table needs the restrictive policy.**
+  - **Badge mystery:** `profiles.spotd_original_at` is owned by `_referral_evaluate()`. `trg_guard_spotd_original` silently restores the old value for any other writer (the SQL editor's postgres role included), and the award counts `referrals` rows, not `profiles.referred_by`. The fix was inserting the 3 `referrals` rows, which awarded the badge through the normal trigger. Referral codes are 6 characters without 0/O/1/I, so Alex's code is `3MV6NJ` (the spec's "ALEXR10" isn't a valid code).
+  - **Not covered:** cookieless `venue_impressions` pings carry no user, so a demo shoot adds to venue impression counts. Jeff's seed has no `checkin_photos` feed posts for the cohort (the spec asked for ~15).
+  - Guard: `tests/demo-cohort.test.mjs` (30).
+- 2026-12-16 · **Item 17 inputs #8–#20: all crew batch files ingested (SD 1–11, OC 1–5, LA 1–5).** Downloaded from the muse.ai links.
+  - **Pairs:** 475 (SD 1–9) + 462 new (SD 10–11, OC, LA) after de-duping against the earlier 437-pair pass, so 937 crew pairs across 154 venues. `rebuild_savings_profile` + `rebuild_savings_city_averages` re-run. Drink averages: SD $3.29 (79 venues), OC $3.89 (25), LA $3.24 (43).
+  - **Dropped as not comparable:** a $60→$45 pitcher, a $124.95 seafood tower, and $1 dumplings (minimum 7) against a $22 plate.
+  - **Corrections/adds:** applied to ~280 venues across lane runs 3–6, logged in `venue_field_verifications` (method crew). Rules kept: one time range per deal line, and non-happy-hour lines carry no time range.
+  - **Self-conflicts:** written verbatim, e.g. "(the venue's own menus differ)". Hours fixes land in `hours`; URLs replaced for Mercado Pasadena (`/mercado-ps`) and The Room Hollywood (circa93). Ortega's Bistro window reverted (the crew meant Ortega's A Mexican Bistro).
+  - **Closures/removals:** Vogue Tavern and Lumière deactivated; Barney's Beanery West Hollywood happy hour removed; Chapter One (OC) carries a closing-Dec-23 line, with a scheduled task to deactivate it Dec 24.
+  - **LA now has a Price Check edition** (320 game-eligible pairs ≥ 30): added to `PC_EDITIONS`, the happy-hour hub link and `sitemap-pages.xml`. `app.js?v=20261216f`.
+  - **Staging tables safe to drop (needs owner approval):** `_crew_v`, `_crew_x`, `_crew_corr`, `_crew_corr2`, `_crew_p2`, `_crew_p2v`, `_i17_pairs`, `_i17_meta`.
+
 - 2026-12-16 · **Item 19: Happy Hour Price Check game + Drink Math SEO pass.**
   - **Shared data:** `api/_lib/savings-data.js` `loadSavingsData()` (10-min isolate cache). It reads `savings_city_averages`, the game pairs (`venue_price_pairs` kind `same_item` / `explicit` only, both prices present: a named item with its real prices) and the venues with canonical `/spots/<slug>` URLs (seo.js `canonicalVenueSlugs` over the sitemap's fetch order).
   - **Game (Part A):** `api/price-check.js` (edge) at `/price-check` and `/price-check/<city>`, plus `js/price-check.js` and `css/price-check.css`.
