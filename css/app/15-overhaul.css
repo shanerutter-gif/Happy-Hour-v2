@@ -2108,6 +2108,9 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 .st-chip--save{color:#b4391f;background:rgba(255,107,74,.11);border-color:rgba(255,107,74,.3)}
 .st-chip--save .icn{flex:none}
 [data-theme="dark"] .st-chip--save{color:#ffb19d;background:rgba(255,107,74,.16);border-color:rgba(255,107,74,.34)}
+/* Item 17: city-average estimates read quieter than venue-specific savings */
+.st-chip--save.st-chip--est{color:var(--ink-65,#5c5148);background:transparent;border-style:dashed;border-color:rgba(255,107,74,.38)}
+[data-theme="dark"] .st-chip--save.st-chip--est{color:#e9d9cf;background:transparent;border-color:rgba(255,107,74,.42)}
 .card-hero .st-chip--save{color:#ffd2c6;background:rgba(255,107,74,.24);border-color:rgba(255,107,74,.42)}
 .vs-save{margin:var(--space-2) 0 var(--space-3)}
 .vs-save .st-chip--save{font-size:13px;padding:7px 12px}

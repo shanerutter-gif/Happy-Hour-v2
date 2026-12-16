@@ -989,7 +989,7 @@ async function fetchVenues(citySlug) {
   const { data, error } = await db.from('venues')
     .select([
       'id', 'city_slug', 'name', 'neighborhood', 'address', 'lat', 'lng',
-      'hours', 'days', 'cuisine', 'deals',
+      'hours', 'days', 'cuisine', 'deals', 'savings_profile',
       'promo_code', 'promo_description', 'photo_url', 'photo_urls',
       'phone', 'url', 'google_rating', 'yelp_rating',
       'owner_verified', 'active', 'featured', 'is_hero',

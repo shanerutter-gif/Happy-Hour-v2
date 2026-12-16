@@ -1902,7 +1902,7 @@
     const saveLine = (sv && sv.amount > 0 && sv.check_ins > 0) ? `
       <div class="seen-save">
         <div class="seen-save-line">Spotd showed your guests <b>~$${Math.round(sv.amount).toLocaleString('en-US')}</b> in savings this month</div>
-        <div class="seen-save-how">Estimate: ${sv.check_ins} Spotd ${_seenPlural(sv.check_ins, 'check-in', 'check-ins')} in ${esc(sv.month || 'this month')} × the per-drink saving your happy-hour deal lists (up to ~$${sv.per_drink} a drink) × ${sv.drinks} drinks each.</div>
+        <div class="seen-save-how">Estimate: ${sv.check_ins} Spotd ${_seenPlural(sv.check_ins, 'check-in', 'check-ins')} in ${esc(sv.month || 'this month')} × a typical visit (${sv.drinks} drinks${sv.food > 0 ? ' + 1 appetizer' : ''}) at ${sv.tier === 'verified' ? 'your own menu prices' : sv.tier === 'listed' ? 'the saving your happy-hour deal lists' : 'your city\'s average happy-hour saving'} (up to ~$${sv.per_drink} a drink).${sv.tier === 'estimate' ? ' Add your happy-hour prices and this will use yours.' : ''}</div>
       </div>` : '';
     // Pro pitch. While Pro is free for every listing (acquisition phase,
     // window.SPOTD_PRO_FREE) the honest sell is "use the Pro tools you
@@ -1942,7 +1942,7 @@
           <li><strong>Opened your full listing</strong>: someone opened your venue sheet in the app or your page at spotd.biz/spots/….</li>
           <li>${d.seen_people.toLocaleString('en-US')} different ${_seenPlural(d.seen_people, 'visitor-day', 'visitor-days')} saw your listing (a person counts once per day; visitors are anonymous).</li>
           <li>Known bots and crawlers are excluded. Every view number is a count of recorded events — nothing is estimated.</li>
-          ${saveLine ? `<li><strong>Savings shown</strong> is the one estimate: this month's Spotd check-ins at your venue × the per-drink saving your own happy-hour deal states for that day (for example "$2 off drafts") × ${sv.drinks} drinks. Venues whose deals don't state a saving don't get this line.</li>` : ''}
+          ${saveLine ? `<li><strong>Savings shown</strong> is the one estimate: this month's Spotd check-ins at your venue on your happy-hour days × a typical visit (${sv.drinks} drinks, plus an appetizer where you discount food). The per-drink saving comes from your own menu prices where we've checked them, otherwise your listed deal (for example "$2 off drafts"), otherwise your city's average happy-hour saving. Savings figures are estimates based on price data from the businesses themselves and are refreshed periodically.</li>` : ''}
         </ul>
       </details>
       ${pro}`;

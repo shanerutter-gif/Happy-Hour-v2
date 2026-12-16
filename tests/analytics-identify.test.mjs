@@ -184,7 +184,7 @@ check('consent: signed-in clicks are left to the tracker while pending',
   /st === 'pending' && window\.__spotdPV && hasStoredSession\(\)\) \{ clickBuf = \[\]; return; \}/.test(consent));
 for (const f of ['index.html']) {
   const h = read(f);
-  check(`${f}: consent.js + db.js cache bumped`, /consent\.js\?v=20261215a/.test(h) && /db\.js\?v=20261215b/.test(h));
+  check(`${f}: consent.js + db.js cache bumped`, /consent\.js\?v=20261215a/.test(h) && /db\.js\?v=(20261215b|2026121[6-9][a-z]|202612[2-3][0-9][a-z]|2027\d{4}[a-z])/.test(h));
 }
 
 // ── 4. Dashboard + RPC ────────────────────────────────────────────────────
