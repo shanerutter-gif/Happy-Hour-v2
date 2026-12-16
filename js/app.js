@@ -5066,6 +5066,19 @@ function campusEntryHTML() {
     + `<span class="cg-entry-chev" aria-hidden="true">${icn('chevron', 18)}</span></button>`;
 }
 
+// Item 19: entry card for /price-check (the game page; ?inapp=1 shows a Back
+// link instead of the site nav). City editions need >= 30 verified pairs; the
+// server serves the labelled national edition otherwise.
+const PC_EDITIONS = ['san-diego', 'orange-county', 'chicago', 'austin'];
+function priceCheckEntryHTML() {
+  const slug = state.city && state.city.slug;
+  const path = slug && PC_EDITIONS.includes(slug) ? `/price-check/${slug}` : '/price-check';
+  return `<a class="cg-entry pc-entry" href="${path}?inapp=1" onclick="track('price_check_open',{via:'home_card'})">`
+    + `<span class="cg-entry-ic" aria-hidden="true">${icn('martini', 20)}</span>`
+    + `<span class="cg-entry-txt"><span class="cg-entry-title">Happy Hour Price Check</span><span class="cg-entry-sub">Can you spot the real happy-hour price? 10 rounds</span></span>`
+    + `<span class="cg-entry-chev" aria-hidden="true">${icn('chevron', 18)}</span></a>`;
+}
+
 function openCampusGuide(slug, via) {
   const c = campusBySlug(slug) || CAMPUSES[0];
   _cg.campus = c;
@@ -5236,6 +5249,8 @@ function _tonightHomeHTML(venues, nextDelay) {
     .sort((a, b) => a[1] - b[1]).map(x => x[0]);
   // Campus Guide entry (only where a campus has spots in range).
   h += campusEntryHTML();
+  // Item 19: the Happy Hour Price Check game (city edition where one exists).
+  h += priceCheckEntryHTML();
 
   if (soon.length) h += _homeRowHTML('soon', 'Starting soon', 'next 3 hours', soon, nextDelay);
 

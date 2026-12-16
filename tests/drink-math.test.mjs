@@ -128,7 +128,7 @@ const DM = require('../js/drink-math.js');
 }
 
 /* ── 4. Page structure ──────────────────────────────────────────── */
-check('route /drink-math → page', vercel.routes.some(r => r.src === '/drink-math' && r.dest === '/drink-math.html'));
+check('route /drink-math → page (Item 19: the SSR renderer serves the static template with the SEO layer)', vercel.routes.some(r => r.src === '/drink-math' && r.dest === '/api/drink-math-page.js'));
 check('route for the live endpoint', vercel.routes.some(r => r.src === '/api/drink-math-live'));
 check('canonical on www', /<link rel="canonical" href="https:\/\/www\.spotd\.biz\/drink-math">/.test(html));
 check('in sitemap-pages', readFileSync('sitemap-pages.xml', 'utf8').includes('https://www.spotd.biz/drink-math'));

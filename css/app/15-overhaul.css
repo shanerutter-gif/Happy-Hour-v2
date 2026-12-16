@@ -2157,3 +2157,7 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 .sv-sub { margin-top: 2px; font-size: 13px; color: var(--muted); }
 .sv-empty, .sv-loading, .sv-error { margin-top: var(--space-3); font-size: 14px; line-height: 1.45; color: var(--muted); }
 .sv-note { margin: var(--space-3) 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+
+/* ── Item 19: Happy Hour Price Check entry card on the Tonight home.
+   Reuses the Campus Guide entry (.cg-entry); it is a link, so reset link styling. */
+a.cg-entry.pc-entry { text-decoration: none; color: inherit; }
