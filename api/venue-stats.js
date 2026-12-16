@@ -22,8 +22,50 @@
 // must hold an APPROVED venue_claims row for the venue, be its venues.owner_id,
 // or pass the is_giveaway_admin() RPC (evaluated with their own token).
 // Reads use the service key server-side only — never sent to the browser.
+//
+// The ONE estimated figure (Item 16 layer 3) is `savings_shown`: this calendar
+// month's user check-ins at the venue × the per-drink saving the venue's own
+// deal text states for that check-in's weekday (js/savings.js) × 2 drinks.
+// It is null (and the portal omits the line) when there are no check-ins or
+// no stated saving; it never falls back to typical prices.
 
 export const config = { runtime: 'edge' };
+
+import schedule from '../js/schedule.js';
+import savings from '../js/savings.js';
+const { CITY_TZ, normDaysAbbrev } = schedule;
+const { venueSaving, SAVINGS_DRINKS } = savings;
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// Calendar month to date in the venue's city: { first: 'YYYY-MM-01', label }.
+function cityMonth(citySlug, now) {
+  const tz = CITY_TZ[citySlug] || 'America/Los_Angeles';
+  const parts = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit' }).formatToParts(now).forEach(p => { parts[p.type] = p.value; });
+  const label = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'long' }).format(now);
+  return { first: `${parts.year}-${parts.month}-01`, label };
+}
+
+// savings_shown for a venue, or null when it can't honestly be computed.
+function savingsShown(venue, checkIns, now) {
+  if (!venue || !Array.isArray(checkIns) || !checkIns.length) return null;
+  const v = { ...venue, days: normDaysAbbrev(venue.days) };
+  let total = 0, counted = 0, best = 0;
+  for (const ci of checkIns) {
+    const d = new Date(String(ci.date) + 'T12:00:00Z');
+    if (isNaN(d)) continue;
+    // Only days the venue's happy hour runs (days[]), when it lists them.
+    if (v.days && v.days.length && !v.days.includes(DOW[d.getUTCDay()])) continue;
+    const s = venueSaving(v, d.getUTCDay());
+    if (!s) continue;
+    total += s.amount * SAVINGS_DRINKS;
+    counted++;
+    if (s.amount > best) best = s.amount;
+  }
+  if (!counted || !(total > 0)) return null;
+  const m = cityMonth(venue.city_slug, now);
+  return { amount: Math.round(total * 100) / 100, check_ins: counted, per_drink: best, drinks: SAVINGS_DRINKS, month: m.label, from: m.first, estimate: true };
+}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -103,7 +145,7 @@ export default async function handler(req) {
   if (!user || !user.id || !UUID_RE.test(user.id)) return json({ error: 'Unauthorized' }, 401);
 
   const svc = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
-  const vRes = await fetch(`${SUPABASE_URL}/rest/v1/venues?id=eq.${venueId}&select=id,name,owner_id,active,subscription_tier`, { headers: svc });
+  const vRes = await fetch(`${SUPABASE_URL}/rest/v1/venues?id=eq.${venueId}&select=id,name,owner_id,active,subscription_tier,city_slug,deals,days,hours`, { headers: svc });
   const venue = vRes.ok ? (await vRes.json())[0] : null;
   if (!venue) return json({ error: 'Venue not found' }, 404);
 
@@ -142,7 +184,18 @@ export default async function handler(req) {
   }
 
   const s = summarize(rows, venueId, fromIso, toIso);
+
+  // Item 16 layer 3: estimated savings shown to this venue's guests this month.
+  // Any failure omits the line rather than failing the panel.
+  let savings_shown = null;
+  try {
+    const month = cityMonth(venue.city_slug, now);
+    const ciRes = await fetch(`${SUPABASE_URL}/rest/v1/check_ins?venue_id=eq.${venueId}&user_id=not.is.null&date=gte.${month.first}&select=date&limit=5000`, { headers: svc });
+    if (ciRes.ok) savings_shown = savingsShown(venue, await ciRes.json(), now);
+  } catch (e) { console.error('[venue-stats] savings_shown failed', e && e.message); }
+
   return json({
+    savings_shown,
     venue_id: venueId,
     venue_active: venue.active !== false,
     subscription_tier: venue.subscription_tier || 'free',

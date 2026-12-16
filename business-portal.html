@@ -727,6 +727,10 @@
     .seen-how summary::after { content: ' ›'; }
     .seen-how[open] summary::after { content: ' ‹'; }
     .seen-how ul { margin: 6px 0 0 16px; }
+    .seen-save { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: rgba(34,197,94,.08); border: 1px solid rgba(34,197,94,.22); }
+    .seen-save-line { font-size: 15px; font-weight: 700; color: var(--text); }
+    .seen-save-line b { font-size: 18px; }
+    .seen-save-how { font-size: 12.5px; color: var(--muted, rgba(42,31,20,.62)); margin-top: 4px; line-height: 1.45; }
     .seen-pro { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
     .seen-pro p { font-size: 13.5px; color: var(--text); flex: 1 1 220px; line-height: 1.45; }
     .seen-loading { font-size: 13px; color: var(--muted); }
@@ -1892,6 +1896,14 @@
     let note = '';
     if (!d.venue_active) note = `<div class="seen-note">Your listing is currently hidden on Spotd, so it isn't being shown to anyone. Views will be counted here once it's live again.</div>`;
     else if (n === 0) note = `<div class="seen-note">No recorded views in this window yet.</div>`;
+    // Item 16 layer 3: the one ESTIMATED line. Omitted (never $0) when the
+    // venue had no check-ins this month or lists no per-drink saving.
+    const sv = d.savings_shown;
+    const saveLine = (sv && sv.amount > 0 && sv.check_ins > 0) ? `
+      <div class="seen-save">
+        <div class="seen-save-line">Spotd showed your guests <b>~$${Math.round(sv.amount).toLocaleString('en-US')}</b> in savings this month</div>
+        <div class="seen-save-how">Estimate: ${sv.check_ins} Spotd ${_seenPlural(sv.check_ins, 'check-in', 'check-ins')} in ${esc(sv.month || 'this month')} × the per-drink saving your happy-hour deal lists (up to ~$${sv.per_drink} a drink) × ${sv.drinks} drinks each.</div>
+      </div>` : '';
     // Pro pitch. While Pro is free for every listing (acquisition phase,
     // window.SPOTD_PRO_FREE) the honest sell is "use the Pro tools you
     // already have"; a paid upgrade CTA only appears once Pro is paid again.
@@ -1919,6 +1931,7 @@
         <div class="seen-stat"><b>${d.seen_app.toLocaleString('en-US')}</b><span>seen in the Spotd app</span></div>
         <div class="seen-stat"><b>${d.seen_site.toLocaleString('en-US')}</b><span>seen on spotd.biz</span></div>
       </div>
+      ${saveLine}
       <div class="seen-bars" role="img" aria-label="Times seen per day, ${esc(windowLabel)}">${bars}</div>
       <div class="seen-bars-axis"><span>${_seenFmtDate(d.from)}</span><span>Today</span></div>
       ${note}
@@ -1928,7 +1941,8 @@
           <li><strong>Seen</strong>: your listing card or link was at least half on screen for at least one second — in the Spotd app feed or on spotd.biz (neighborhood guides, the spots directory, nearby spots). Counted once per page load per placement.</li>
           <li><strong>Opened your full listing</strong>: someone opened your venue sheet in the app or your page at spotd.biz/spots/….</li>
           <li>${d.seen_people.toLocaleString('en-US')} different ${_seenPlural(d.seen_people, 'visitor-day', 'visitor-days')} saw your listing (a person counts once per day; visitors are anonymous).</li>
-          <li>Known bots and crawlers are excluded. Every number is a count of recorded events — nothing is estimated.</li>
+          <li>Known bots and crawlers are excluded. Every view number is a count of recorded events — nothing is estimated.</li>
+          ${saveLine ? `<li><strong>Savings shown</strong> is the one estimate: this month's Spotd check-ins at your venue × the per-drink saving your own happy-hour deal states for that day (for example "$2 off drafts") × ${sv.drinks} drinks. Venues whose deals don't state a saving don't get this line.</li>` : ''}
         </ul>
       </details>
       ${pro}`;
