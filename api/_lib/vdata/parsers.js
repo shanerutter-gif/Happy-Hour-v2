@@ -1,4 +1,7 @@
 // Item 18 — one deterministic extractor per top website platform.
+// Build order follows the crew's fingerprint report (Dec 15): Toast, Square,
+// WordPress, SpotHopper, Wix (top 4 ≈ 64% of custom-domain sites), then
+// BentoBox and Squarespace, which our full-base pass found at 6% and 18%.
 // Every parser turns a page into the same shape:
 //   { blocks: [{ menu, section, note, items: [{ name, desc, prices[] }] }],
 //     lines:  [visible text lines] }
@@ -126,7 +129,36 @@ function wix(html) {
   return blocks;
 }
 
-export const PARSERS = { bentobox, spothopper, squarespace, wordpress, wix };
+// schema.org JSON-LD menus (Menu → MenuSection → MenuItem → offers.price).
+// Toast Websites, Square Online, Popmenu and many custom builds publish these,
+// so this runs on every page whatever the platform.
+export function jsonldMenus(html) {
+  const blocks = [];
+  const flat = [];
+  for (const m of String(html).matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let j; try { j = JSON.parse(m[1].trim()); } catch { continue; }
+    (function walk(x) { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk); flat.push(x); Object.values(x).forEach(walk); })(j);
+  }
+  const typeIs = (o, t) => [].concat(o['@type'] || []).includes(t);
+  const priceOf = it => [].concat(it.offers || []).map(o => Number(o && (o.price ?? o.lowPrice))).filter(n => n > 0 && n < 500);
+  for (const menu of flat.filter(o => typeIs(o, 'Menu'))) {
+    for (const sec of [].concat(menu.hasMenuSection || [])) {
+      const items = [].concat(sec.hasMenuItem || []).filter(i => i && i.name).map(i => ({ name: decode(String(i.name)), desc: decode(String(i.description || '')), prices: priceOf(i) }));
+      blocks.push({ menu: decode(String(menu.name || '')), section: decode(String(sec.name || '')), note: decode(String(sec.description || '')), items });
+    }
+  }
+  return blocks;
+}
+
+// Toast-built sites (custom domain, *.toast.site) and Square Online sites put
+// their menus in JSON-LD; their ordering widgets (order.toasttab.com behind a
+// bot challenge, Square checkout) are not readable by a plain fetch, so the
+// parser reads what the venue's own pages publish and the rest goes to the
+// AI queue with the ordering link as evidence.
+const toast = html => jsonldMenus(html);
+const square = html => jsonldMenus(html);
+
+export const PARSERS = { toast, square, wordpress, spothopper, wix, bentobox, squarespace };
 export const DEDICATED = Object.keys(PARSERS);
 
 // Page → { platform_parser, blocks, lines }. Structured blocks come from the
@@ -136,6 +168,7 @@ export function parsePage(html, platform) {
   const fn = PARSERS[platform];
   let blocks = [];
   try { blocks = fn ? fn(html) : []; } catch { blocks = []; }
+  if (fn !== toast && fn !== square) { try { blocks = blocks.concat(jsonldMenus(html)); } catch {} }
   return { parser: fn ? platform : 'generic', blocks, lines: textLines(html) };
 }
 
