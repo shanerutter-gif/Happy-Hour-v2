@@ -89,7 +89,7 @@
   var qs = new URLSearchParams(location.search);
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var st = {
-    city: PRICES[qs.get('city')] ? qs.get('city') : guessCity(),
+    city: PRICES[qs.get('city')] ? qs.get('city') : (PRICES[window.__dmCity] ? window.__dmCity : guessCity()),   // /drink-math/<city> editions set __dmCity
     order: ['cocktail', 'beer', 'wine'].indexOf(qs.get('order')) >= 0 ? qs.get('order') : 'cocktail',
     drinks: clampInt(qs.get('d'), LIMITS.drinks, 3),
     nights: clampInt(qs.get('n'), LIMITS.nights, 4),

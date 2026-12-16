@@ -1,7 +1,8 @@
 {
   "version": 2,
   "functions": {
-    "api/render-asset.js": { "maxDuration": 60, "includeFiles": "{admin.html,node_modules/@sparticuz/chromium/bin/**}" }
+    "api/render-asset.js": { "maxDuration": 60, "includeFiles": "{admin.html,node_modules/@sparticuz/chromium/bin/**}" },
+    "api/share-card.js": { "maxDuration": 30, "includeFiles": "node_modules/@sparticuz/chromium/bin/**" }
   },
   "images": {
     "sizes": [240, 320, 640, 960, 1080, 1280],
@@ -23,7 +24,11 @@
   ],
   "routes": [
     { "src": "/open",                      "dest": "/open.html" },
-    { "src": "/drink-math",                "dest": "/drink-math.html" },
+    { "src": "/drink-math", "dest": "/api/drink-math-page.js" },
+    { "src": "/drink-math/([a-z-]+)", "dest": "/api/drink-math-page.js?c=$1" },
+    { "src": "/price-check", "dest": "/api/price-check.js" },
+    { "src": "/price-check/([a-z-]+)", "dest": "/api/price-check.js?c=$1" },
+    { "src": "/api/share-card", "dest": "/api/share-card.js" },
     { "src": "/r/([^/]+)",                 "dest": "/api/creator-ref.js?handle=$1" },
     { "src": "/admin.html",                 "dest": "/api/admin-page.js" },
     { "src": "/list/(.+)",                  "dest": "/?list=$1", "status": 302 },

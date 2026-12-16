@@ -1,0 +1,65 @@
+/* Happy Hour Price Check (Item 19 Part A) — /price-check pages. Tokens from style.css. */
+.pc-body { background: var(--bg); }
+.pc-main { max-width: 760px; margin: 0 auto; padding: 0 20px 40px; }
+.pc-back { display: none; }
+.pc-inapp .pc-back { display: inline-flex; }
+.pc-inapp .blog-nav-links { display: none; }
+.pc-hero { text-align: center; padding: 40px 0 22px; }
+.pc-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: var(--coral); margin: 0 0 10px; }
+.pc-title { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: clamp(32px, 7vw, 52px); line-height: 1.04; letter-spacing: -1.2px; color: var(--text); margin: 0 0 12px; }
+.pc-title em { font-style: normal; color: var(--coral); }
+.pc-lede { font-size: 17px; line-height: 1.6; color: var(--muted); max-width: 540px; margin: 0 auto; }
+.pc-note { margin: 14px auto 0; max-width: 540px; font-size: 14px; background: var(--bg2); border-radius: var(--r-md, 14px); padding: 10px 14px; color: var(--text); }
+.pc-card { background: var(--card); border: 1px solid var(--border2); border-radius: var(--r-lg, 20px); padding: 22px; box-shadow: var(--clay-sm, 0 2px 10px rgba(42,31,20,0.06)); }
+.pc-intro { text-align: center; }
+.pc-intro-emoji { font-size: 40px; }
+.pc-intro-t { font-weight: 700; font-size: 18px; margin: 10px 0 4px; color: var(--text); }
+.pc-intro-s { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+.pc-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: var(--r-pill, 999px); border: 1px solid var(--border2); background: var(--bg2); color: var(--text); font: 700 15px 'DM Sans', sans-serif; text-decoration: none; cursor: pointer; transition: transform var(--motion-fast, 150ms) var(--ease-out, ease-out); }
+.pc-btn:active { transform: scale(.98); }
+.pc-btn--go { background: var(--grad-primary, linear-gradient(135deg, #FF6B4A, #E8943A)); color: #fff; border-color: transparent; }
+.pc-btn--ghost { background: transparent; }
+.pc-top { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--muted); }
+.pc-bar { height: 6px; background: var(--bg2); border-radius: 99px; margin: 10px 0 18px; overflow: hidden; }
+.pc-bar i { display: block; height: 100%; background: var(--grad-primary, linear-gradient(135deg, #FF6B4A, #E8943A)); transition: width var(--motion, 220ms) var(--ease-out, ease-out); }
+.pc-item { display: flex; gap: 14px; align-items: center; }
+.pc-emo { font-size: 38px; }
+.pc-item-name { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 800; font-size: 24px; line-height: 1.15; color: var(--text); }
+.pc-item-at { color: var(--muted); font-size: 14.5px; margin-top: 4px; }
+.pc-item-at a { color: var(--coral); font-weight: 700; text-decoration: none; }
+.pc-reg { margin: 16px 0 4px; font-size: 15px; color: var(--muted); }
+.pc-reg b { color: var(--text); text-decoration: line-through; text-decoration-thickness: 2px; }
+.pc-q { font-weight: 700; color: var(--text); margin: 14px 0 10px; }
+.pc-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pc-opt { min-height: 64px; border-radius: var(--r-md, 14px); border: 1.5px solid var(--border2); background: var(--bg2); font: 800 22px 'Cabinet Grotesk', sans-serif; color: var(--text); cursor: pointer; transition: transform var(--motion-fast, 150ms) var(--ease-out, ease-out), opacity var(--motion, 220ms); }
+.pc-opt:active { transform: scale(.98); }
+.pc-opt:disabled { cursor: default; opacity: .55; }
+.pc-opt--right { opacity: 1 !important; border-color: #2E9E5B; background: rgba(46,158,91,0.12); }
+.pc-opt--wrong { opacity: 1 !important; border-color: #D64545; background: rgba(214,69,69,0.10); }
+.pc-fb { min-height: 0; margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; justify-content: space-between; font-size: 15px; color: var(--text); }
+.pc-fb:empty { display: none; }
+.pc-full { color: #D64545; font-family: 'Cabinet Grotesk', sans-serif; font-size: 20px; }
+.pc-end { text-align: center; }
+.pc-end-k { font-size: 12px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin: 6px 0; }
+.pc-end-big { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 84px; line-height: 1; color: var(--coral); }
+.pc-end-big span { font-size: 36px; color: var(--muted); }
+.pc-end-line { font-weight: 700; margin: 8px 0 2px; color: var(--text); }
+.pc-end-found { color: var(--muted); margin: 0 0 16px; }
+.pc-end-found b { color: var(--text); }
+.pc-ctas { display: grid; gap: 10px; margin: 6px 0 12px; }
+.pc-end-row { display: flex; gap: 10px; justify-content: center; margin-bottom: 18px; }
+.pc-venues { list-style: none; padding: 0; margin: 8px 0 0; columns: 2; column-gap: 18px; text-align: left; }
+.pc-venues li { break-inside: avoid; padding: 4px 0; font-size: 14px; }
+.pc-venues a { color: var(--text); font-weight: 600; text-decoration: none; }
+.pc-venues span { color: var(--muted); font-size: 12.5px; }
+.pc-explain, .pc-faq { margin-top: 34px; }
+.pc-explain h2, .pc-faq h2 { font-family: 'Cabinet Grotesk', sans-serif; font-size: 22px; color: var(--text); margin: 22px 0 8px; }
+.pc-explain p { color: var(--muted); line-height: 1.6; }
+.pc-tablewrap { overflow-x: auto; }
+.pc-tablewrap a { color: var(--coral); font-weight: 600; text-decoration: none; }
+.pc-row-on td { background: rgba(255,107,74,0.08); }
+.pc-small { font-size: 13px; }
+.pc-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.pc-links a { border: 1px solid var(--border2); border-radius: var(--r-pill, 999px); padding: 7px 13px; font-size: 13.5px; color: var(--text); text-decoration: none; background: var(--bg2); }
+@media (max-width: 480px) { .pc-venues { columns: 1; } .pc-opt { font-size: 19px; } }
+@media (prefers-reduced-motion: reduce) { .pc-btn, .pc-opt, .pc-bar i { transition: none; } }

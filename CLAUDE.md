@@ -677,6 +677,11 @@ Weekend-events posts (time-sensitive, short shelf life): font fix + Article sche
 
 - 2026-12-15 · **Item 14 follow-ups (not built).** (1) The admin MCP `site_traffic` tool still uses the per-pageview `ae_traffic_breakdown('source')`; switch it to `ae_traffic_sources` so AI-assistant referrals and the direct split reach the MCP too. (2) Re-tune the team/QA rule and the suspected-automated thresholds (≤2s, ≥3 countries/hour) once Jeff's step-1 diagnostic results are in. (3) `ae_recent_journeys` and the App Users RPCs don't exclude team sessions yet. (4) iOS Simulator sessions can't be detected by UA; a `?qa=1` launch flag that tags the session would cover them.
 
+- 2026-12-16 · **Item 19 follow-ups (not built).**
+  - (1) Generate the game editions' sitemap entries dynamically from pair counts, instead of the static list in `sitemap-pages.xml`.
+  - (2) A per-round "why" line (the item's source page) on the end screen.
+  - (3) A leaderboard / daily-challenge seed, so everyone plays the same 10 rounds that day.
+  - (4) Add a Price Check entry to the profile and the desktop More menu.
 - 2026-12-16 · **Item 18 follow-ups (not built).**
   - (1) A browser-render pass for the ~190 `js_shell` sites and the ~265 sites that block the cron's fetch. The edge cron can't run a browser; these go to the AI lane today.
   - (2) PDF menus (`venue_sources.pdfs`) need text extraction off the edge (no pdftotext there). They are queued `pdf_menu`.
@@ -716,6 +721,39 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-16 · **Item 19: Happy Hour Price Check game + Drink Math SEO pass.**
+  - **Shared data:** `api/_lib/savings-data.js` `loadSavingsData()` (10-min isolate cache). It reads `savings_city_averages`, the game pairs (`venue_price_pairs` kind `same_item` / `explicit` only, both prices present: a named item with its real prices) and the venues with canonical `/spots/<slug>` URLs (seo.js `canonicalVenueSlugs` over the sitemap's fetch order).
+  - **Game (Part A):** `api/price-check.js` (edge) at `/price-check` and `/price-check/<city>`, plus `js/price-check.js` and `css/price-check.css`.
+    - 10 rounds, 3 options, "Full Price!" fail state, streak.
+    - End screen: score, savings found (sum of regular − HH over correct rounds), the venues played (linked), Drink Math, the app and the App Store.
+    - **Decoys are made in the browser at play time and never appear in HTML, JSON-LD, the sitemap or share text.**
+    - A city edition needs ≥ 30 pairs (`MIN_EDITION_PAIRS`). Below that the URL serves the national pool, labelled, `noindex` + canonical `/price-check`.
+    - Live editions (Dec 16): SD 34 / OC 35 / Chicago 35 / Austin 36. LA 25, Miami 26 and NY 21 use the national edition (212 pairs).
+    - JSON-LD: Game + FAQPage + BreadcrumbList. The FAQ uses real averages.
+    - App entry: the `priceCheckEntryHTML()` card on the Tonight home (`PC_EDITIONS` list; `?inapp=1` shows a Back link).
+  - **Drink Math (Part B):** `/drink-math` and `/drink-math/<city>` are now served by `api/drink-math-page.js`. It fetches the static `drink-math.html` template and replaces its title, meta, canonical, OG/Twitter and JSON-LD.
+    - Adds WebApplication + FAQPage + BreadcrumbList, a "What Spotd's venue data shows" section (real city-averages table + biggest verified savings → `/spots/`), a visible FAQ and links to the city editions and the game.
+    - City editions set `window.__dmCity`.
+    - Share links (`?city&order&d&n`) get an OG title/image with the visitor's own number.
+    - **Calculator prices stay labelled typical estimates.**
+  - **Share images:** `api/share-card.js` (Node, Chromium bundled like render-asset) returns a 1200×630 PNG. Every number is computed server-side (`DrinkMath.compute`) or bounded (score 0–10, saved 0–999). It never takes text from the URL. Cached immutable at the edge.
+  - **Links in:** homepage footer, city hub footers (`api/happy-hour.js`), Drink Math ↔ game, and the sitemap (`sitemap-pages.xml`: 7 calculator cities, the game and its 4 editions; **add an edition when a city reaches 30 pairs**).
+  - Guard: `tests/price-check-drink-math-seo.test.mjs` (28).
+  - **Audit (what was missing before):**
+    - the title wasn't search-shaped;
+    - no FAQPage or breadcrumbs;
+    - a typical-price table only, no real data;
+    - no links out to venues, and only the sitemap linking in;
+    - a generic icon as the OG image;
+    - no city variants.
+- 2026-12-16 · **Item 17 inputs #4–#7 (crew batches 5–8): stated corrections applied; pairs NOT ingested.** The batch files are on the owner's machine and unreachable from the cloud session (no computer attached).
+  - Applied from the relay text (lane run 1, 20 crew verifications):
+    - **Removed:** Barra Barra Saloon, Club Marina, Lefty's, Oceana Coastal Kitchen, Pizza Port OB and Quartyard (also closed Mon–Tue) all lost their happy hour.
+    - **Corrected windows:** Caffè Calabria Wed–Sun 4–6pm; Fresco Cocina daily; Frenchy's per-day windows; Nolita Hall Mon–Fri 4–6pm; Mission Bay Beach Club Mon–Fri 3–5pm; Park & Rec Wed–Sun 5–6pm $10; Ortega's Bistro 2–5:30pm; Négociant all-day Sunday.
+    - **Corrected offers:** GlassDoor $2 off (the $8/$10 prices don't exist); Bushfire's 50% off is members-only; Oggi's half-off apps exclude wings/sampler.
+    - **Added:** Café La Maze Monday industry happy hour; Dave & Buster's late-night Sun–Thu 10pm–close.
+    - **Closures:** 3rd Corner OB carries a closing-Dec-18 line. The Dec 19 reminder deactivates BOTH 3rd Corner locations.
+  - **Still pending the files:** 70 pairs (batches 5–8), Casa Machado / Piedra Santa / Mavericks / Four Tunas price updates, District 6, and the remaining add-groups. Jeff applies them with `scripts/venue-data/ingest.mjs`.
 - 2026-12-16 · **Item 18: proprietary venue-data freshness system (owner-approved Dec 15).**
   - **Code:** `api/_lib/vdata/`:
     - `platform.js`: hosting fingerprint. A Toast order link ≠ Toast-hosted.
