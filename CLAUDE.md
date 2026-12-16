@@ -721,6 +721,21 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-16 · **Item 21: Price Check is now a real game in the app, and it no longer lands on the Offline Mode venue list.**
+  - **Root cause of the wrong landing:** the old Tonight-home entry was an `<a href="/price-check…?inapp=1">`, which made the main frame navigate away from the app. When that navigation failed (the Vercel Security Checkpoint challenge, a network error, or a 503 from the handler), the native iOS shell showed its Offline Mode venue list. **Rule: in-app features never navigate the main frame to a server page. Load the data with JSON and mount the feature inside the app.**
+  - **Entry:** `priceCheckEntryHTML()` is now a `<button class="pc-entry-card">`. It has a "Game" badge, bobbing drinks and a pulsing round play button, and calls `openPriceCheck(via)`.
+  - **Full-screen game screen:** `#pcScreen.pcs`, fixed with z-index 590, sits BELOW the tab bar (600), so the bottom nav stays visible and any tab tap closes the game (`_navHideAll`).
+    - It opens with an animated rise/scale (`--dur-sheet` / `--ease-spring`) and has a ✕ control.
+    - Back works: the game pushes its own history entry, popstate closes it, and a venue sheet opened over the game pops without closing the game. Escape also closes it.
+    - The JSON and assets load lazily (`PC_ASSET_V`). A failed load shows "Couldn't load the game" with Try again, never the venue list.
+    - The body pads for `--nav-clear` (+100px when `body.has-app-banner`), and Next scrolls into view, so it never hides under the nav.
+  - **Data:** `GET /price-check[/<city>]?format=json` (`gamePayload()` in `api/price-check.js`) returns `{edition, pool}` with the same pairs and the same edition/fallback rules as the page, edge-cached for 10 minutes.
+  - **Game (`js/price-check.js`, one copy for the page and the app):** `PriceCheck.mount(el, pool, edition, opts)`.
+    - Screens: an animated intro with a Play button → round cards with staggered options → instant right/wrong feedback (right pops, wrong shakes, a floating "+$X saved") → animated streak/score/progress bar → a results screen with a tier badge, count-up score and confetti.
+    - In the app, venue names open the venue sheet and the closing CTA is "Find happy hours on now".
+    - Reduced motion disables every animation. The concept is unchanged: 10 rounds, 3 options, decoys made in the browser.
+  - **/price-check page:** the first screen is the full-viewport game stage (`.pc-stage`). The explainer, city content and FAQ follow below it, and the SEO structure, JSON-LD and URLs are unchanged.
+  - Guard: `tests/price-check-ingame.test.mjs` (19). Cache: CSS/app → `?v=20261216h`, price-check assets → `?v=20261216c`.
 - 2026-12-16 · **Item 20: demo account + demo cohort, invisible to real users.**
   - **Data** (seeded by Jeff via SQL, owner order): `demo@spotd.biz` ("Alex Rivera") + 10 cohort accounts `@demo.spotd.biz`. Do not build seeding again.
   - **One mechanism:** `public.demo_users` (`sql/demo-cohort-20261216.sql`, APPLIED). RESTRICTIVE select policy `"Demo cohort scope"` on every social table (profiles, check_ins, checkin_photos, activity_feed, reviews, likes, comments, saves, favorites, lists, follows, post_tags, referrals, referral codes/shares/raffle, badges, savings_credits, notifications.actor_id). Demo rows are visible only when `_viewer_is_demo()`; admins signed in with their own JWT don't see them either, so admin signup counts exclude them. Helpers `_demo_ids()` / `_viewer_is_demo()` (SECURITY DEFINER).

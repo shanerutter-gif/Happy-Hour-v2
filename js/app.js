@@ -733,6 +733,7 @@ function toggleTheme() {
 }
 
 function _navHideAll(keep) {
+  if (typeof closePriceCheck === 'function') closePriceCheck();
   if (typeof ttAbort === 'function') ttAbort(); // the first-use tour only belongs on Discover
   if (keep !== 'dm')     closeDmTab();
   if (keep !== 'social') closeSocialTab();
@@ -5066,18 +5067,133 @@ function campusEntryHTML() {
     + `<span class="cg-entry-chev" aria-hidden="true">${icn('chevron', 18)}</span></button>`;
 }
 
-// Item 19: entry card for /price-check (the game page; ?inapp=1 shows a Back
-// link instead of the site nav). City editions need >= 30 verified pairs; the
-// server serves the labelled national edition otherwise.
+// Item 19 / 21: Happy Hour Price Check. The entry is a game card (play
+// treatment, "Game" badge) that opens the game as a FULL-SCREEN IN-APP screen
+// (openPriceCheck): the game script + CSS load on demand and the pool comes
+// from /price-check?format=json, so the WKWebView's main frame never
+// navigates to the separate /price-check page. (Item 21: a main-frame
+// navigation that failed, e.g. behind Vercel's security checkpoint or on a
+// bad connection, dropped the iOS shell into its native Offline Mode venue
+// list; the in-app screen can't do that, and a failed load shows an in-game
+// error with Try again.) The bottom nav stays visible above the screen.
+// City editions need >= 30 verified pairs; the server serves the labelled
+// national edition otherwise.
 const PC_EDITIONS = ['san-diego', 'orange-county', 'los-angeles', 'chicago', 'austin'];
+const PC_ASSET_V = '20261216c';
 function priceCheckEntryHTML() {
-  const slug = state.city && state.city.slug;
-  const path = slug && PC_EDITIONS.includes(slug) ? `/price-check/${slug}` : '/price-check';
-  return `<a class="cg-entry pc-entry" href="${path}?inapp=1" onclick="track('price_check_open',{via:'home_card'})">`
-    + `<span class="cg-entry-ic" aria-hidden="true">${icn('martini', 20)}</span>`
-    + `<span class="cg-entry-txt"><span class="cg-entry-title">Happy Hour Price Check</span><span class="cg-entry-sub">Can you spot the real happy-hour price? 10 rounds</span></span>`
-    + `<span class="cg-entry-chev" aria-hidden="true">${icn('chevron', 18)}</span></a>`;
+  return `<button type="button" class="pc-entry-card" onclick="openPriceCheck('home_card')" aria-label="Play Happy Hour Price Check, a game: guess the happy hour price">`
+    + `<span class="pc-entry-badge">Game</span>`
+    + `<span class="pc-entry-drinks" aria-hidden="true"><span>🍸</span><span>🍺</span><span>🍷</span></span>`
+    + `<span class="pc-entry-txt"><span class="pc-entry-title">Price Check</span><span class="pc-entry-sub">Guess the happy-hour price · 10 rounds</span></span>`
+    + `<span class="pc-entry-play" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" fill="currentColor"/></svg></span>`
+    + `</button>`;
 }
+
+const _pc = { open: false, assets: null, loading: false };
+function _pcLoadAssets() {
+  if (_pc.assets) return _pc.assets;
+  _pc.assets = new Promise((resolve, reject) => {
+    if (!document.querySelector('link[data-pc-css]')) {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = `/css/price-check.css?v=${PC_ASSET_V}`; l.setAttribute('data-pc-css', '1');
+      document.head.appendChild(l);
+    }
+    if (window.PriceCheck && window.PriceCheck.mount) return resolve();
+    const sc = document.createElement('script');
+    sc.src = `/js/price-check.js?v=${PC_ASSET_V}`;
+    sc.onload = () => (window.PriceCheck && window.PriceCheck.mount) ? resolve() : reject(new Error('game script'));
+    sc.onerror = () => reject(new Error('game script'));
+    document.head.appendChild(sc);
+  }).catch(e => { _pc.assets = null; throw e; });
+  return _pc.assets;
+}
+
+function _pcVenueId(slug, name) {
+  const n = String(name || '').toLowerCase();
+  const v = (state.venues || []).find(x => x && x.name && x.name.toLowerCase() === n);
+  return v ? v.id : null;
+}
+
+function openPriceCheck(via) {
+  track('price_check_open', { via: via || 'other' });
+  let scr = document.getElementById('pcScreen');
+  if (!scr) {
+    scr = document.createElement('div');
+    scr.id = 'pcScreen';
+    scr.className = 'pcs';
+    scr.setAttribute('role', 'dialog');
+    scr.setAttribute('aria-modal', 'false');
+    scr.setAttribute('aria-label', 'Happy Hour Price Check game');
+    scr.innerHTML = `<div class="pcs-head"><button type="button" class="pcs-close" onclick="closePriceCheck()" aria-label="Close the game">`
+      + `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`
+      + `<span class="pcs-title">Price Check</span><span class="pcs-ed" id="pcsEd"></span></div>`
+      + `<div class="pcs-body"><div class="pc-game pcs-game" id="pcsGame"></div></div>`;
+    document.body.appendChild(scr);
+  }
+  if (_pc.open) return;
+  _pc.open = true;
+  scr.style.display = '';
+  void scr.offsetWidth;
+  scr.classList.add('pcs--open');
+  document.body.classList.add('pcs-on');
+  try { history.pushState({ spotdPC: 1 }, ''); } catch (e) {}
+  _pcLoad();
+}
+
+async function _pcLoad() {
+  const box = document.getElementById('pcsGame');
+  if (!box) return;
+  const slug = state.city && state.city.slug;
+  const ed = slug && PC_EDITIONS.includes(slug) ? slug : null;
+  box.innerHTML = `<div class="pcs-loading" role="status"><span class="pcs-spin" aria-hidden="true">🍸</span><span>Pouring the first round…</span></div>`;
+  try {
+    const [, data] = await Promise.all([
+      _pcLoadAssets(),
+      fetch(ed ? `/price-check/${ed}?format=json` : '/price-check?format=json', { credentials: 'omit' })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }),
+    ]);
+    if (!_pc.open) return;
+    if (!data || !Array.isArray(data.pool) || data.pool.length < 3) throw new Error('empty pool');
+    const edEl = document.getElementById('pcsEd');
+    if (edEl) edEl.textContent = data.edition && data.edition.name ? data.edition.name + ' edition' : 'National edition';
+    window.PriceCheck.mount(box, data.pool, data.edition || {}, {
+      inapp: true,
+      venueId: _pcVenueId,
+      onVenue: id => openModal(id, 'venue'),
+      onFind: () => {
+        closePriceCheck();
+        if (typeof bottomNavFeed === 'function') bottomNavFeed();
+        if (!state.happeningNow && typeof toggleHappeningNow === 'function') toggleHappeningNow();
+      },
+    });
+  } catch (e) {
+    console.warn('[price-check] load failed', e && e.message);
+    track('price_check_load_failed', { reason: String((e && e.message) || 'error').slice(0, 60) });
+    if (!_pc.open) return;
+    box.innerHTML = `<div class="pc-card pcs-err"><p class="pcs-err-t">Couldn't load the game</p>`
+      + `<p class="pcs-err-s">Check your connection and try again.</p>`
+      + `<button type="button" class="pc-btn pc-btn--go" onclick="_pcLoad()">Try again</button></div>`;
+  }
+}
+
+// fromHistory: the back gesture / popstate already popped our entry.
+function closePriceCheck(fromHistory) {
+  if (!_pc.open) return;
+  _pc.open = false;
+  const scr = document.getElementById('pcScreen');
+  document.body.classList.remove('pcs-on');
+  if (scr) {
+    scr.classList.remove('pcs--open');
+    const done = () => { if (!_pc.open) { scr.style.display = 'none'; const b = document.getElementById('pcsGame'); if (b) b.innerHTML = ''; } };
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(done, reduce ? 0 : 280);
+  }
+  if (!fromHistory) { try { if (history.state && history.state.spotdPC) history.back(); } catch (e) {} }
+}
+// A venue sheet opened over the game pushes its own entry; popping that one
+// lands back on ours (state.spotdPC), so the game stays open.
+window.addEventListener('popstate', () => { if (_pc.open && !(history.state && history.state.spotdPC)) closePriceCheck(true); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && _pc.open && !document.querySelector('.overlay.open')) closePriceCheck(); });
 
 function openCampusGuide(slug, via) {
   const c = campusBySlug(slug) || CAMPUSES[0];

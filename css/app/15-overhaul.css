@@ -2161,3 +2161,74 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 /* ── Item 19: Happy Hour Price Check entry card on the Tonight home.
    Reuses the Campus Guide entry (.cg-entry); it is a link, so reset link styling. */
 a.cg-entry.pc-entry { text-decoration: none; color: inherit; }
+
+/* ═══ PRICE CHECK — GAME ENTRY + FULL-SCREEN GAME SCREEN (Item 21) ═══
+   The Tonight-home entry is a game card (badge, bobbing drinks, play button),
+   not an article link. It opens #pcScreen: a full-screen in-app game screen
+   BELOW the floating tab bar (z 590 < 600), so the bottom nav stays usable.
+   Game styles themselves live in css/price-check.css (loaded on demand).
+   Motion: transform/opacity only; off under reduced motion. */
+.pc-entry-card {
+  position: relative; display: flex; align-items: center; gap: 14px; width: 100%;
+  margin: 4px 0 18px; padding: 16px 16px 16px 14px; border: 0; border-radius: var(--r-lg);
+  text-align: left; color: #fff; cursor: pointer; overflow: hidden;
+  background:
+    radial-gradient(120% 120% at 100% 0%, rgba(255,107,74,.65), transparent 55%),
+    linear-gradient(135deg, #2A1712 0%, #170D0A 100%);
+  box-shadow: 0 12px 28px -16px rgba(23,13,10,.8);
+  transition: scale var(--motion-fast) var(--ease-out);
+  grid-column: 1 / -1;
+}
+.pc-entry-card:active { scale: .98; }
+.pc-entry-badge {
+  position: absolute; top: 10px; right: 12px; padding: 3px 9px; border-radius: var(--r-pill);
+  background: rgba(255,255,255,.16); font: 800 10.5px 'DM Sans', sans-serif; letter-spacing: 1.4px; text-transform: uppercase;
+}
+.pc-entry-drinks { position: relative; width: 58px; height: 58px; flex: none; border-radius: 16px; background: rgba(255,255,255,.10); }
+.pc-entry-drinks span { position: absolute; font-size: 24px; animation: pcEntryBob 2.6s ease-in-out infinite; }
+.pc-entry-drinks span:nth-child(1) { left: 6px; top: 6px; }
+.pc-entry-drinks span:nth-child(2) { right: 6px; top: 12px; animation-delay: .35s; }
+.pc-entry-drinks span:nth-child(3) { left: 17px; bottom: 4px; animation-delay: .7s; }
+.pc-entry-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pc-entry-title { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 21px; line-height: 1.05; letter-spacing: -.3px; }
+.pc-entry-sub { font-size: 13px; color: rgba(255,255,255,.74); line-height: 1.3; }
+.pc-entry-play {
+  flex: none; display: grid; place-items: center; width: 46px; height: 46px; margin-top: 14px; border-radius: 50%;
+  background: var(--grad-primary); color: #fff; padding-left: 3px; box-shadow: var(--elev-primary);
+}
+.pc-entry-play::after { content: ''; position: absolute; width: 46px; height: 46px; border-radius: 50%; border: 2px solid rgba(255,138,104,.7); animation: pcEntryPulse 1.9s ease-out infinite; pointer-events: none; }
+@keyframes pcEntryBob { 0%, 100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-4px) rotate(5deg); } }
+@keyframes pcEntryPulse { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.35); } }
+
+.pcs {
+  position: fixed; inset: 0; z-index: 590; display: flex; flex-direction: column; color: #fff;
+  background:
+    radial-gradient(120% 70% at 85% -10%, rgba(255,107,74,.55), transparent 60%),
+    radial-gradient(90% 60% at -10% 110%, rgba(232,148,58,.40), transparent 60%),
+    linear-gradient(180deg, #24140F 0%, #140B08 100%);
+  opacity: 0; transform: translateY(28px) scale(.96); transform-origin: 50% 70%;
+  transition: opacity var(--dur-exit) var(--ease-in), transform var(--dur-exit) var(--ease-in);
+}
+.pcs.pcs--open { opacity: 1; transform: none; transition: opacity var(--dur-sheet) var(--ease-out), transform var(--dur-sheet) var(--ease-spring); }
+.pcs-head { display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 8px; }
+.pcs-close {
+  display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%;
+  background: rgba(255,255,255,.14); color: #fff; cursor: pointer;
+}
+.pcs-title { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 19px; }
+.pcs-ed { margin-left: auto; font-size: 12px; font-weight: 600; color: rgba(255,255,255,.65); }
+.pcs-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 4px 16px var(--nav-clear); }
+.pcs-game { flex: 1; min-height: 100%; justify-content: flex-start; padding-top: 8px; }
+body.has-app-banner .pcs-body { padding-bottom: calc(var(--nav-clear) + 100px); }
+.pcs-body { scroll-padding-bottom: calc(var(--nav-clear) + 12px); }
+body.has-app-banner .pcs-body { scroll-padding-bottom: calc(var(--nav-clear) + 112px); }
+.pcs-loading { display: flex; flex-direction: column; align-items: center; gap: 12px; color: rgba(255,255,255,.8); font-weight: 600; }
+.pcs-spin { font-size: 40px; display: inline-block; animation: pcEntryBob 1s ease-in-out infinite; }
+.pcs-err { text-align: center; }
+.pcs-err-t { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 22px; margin: 0 0 6px; }
+.pcs-err-s { color: var(--muted); margin: 0 0 16px; }
+body.pcs-on #ccBubble { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pc-entry-drinks span, .pc-entry-play::after, .pcs-spin { animation: none; }
+  .pcs, .pcs.pcs--open { transform: none; transition: opacity var(--motion-fast) linear; }
+}
