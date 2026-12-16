@@ -140,8 +140,8 @@ check('migration: tables, queue claim with skip locked, report, admin-read RLS',
 
 // ── cron ─────────────────────────────────────────────────────────────────────
 const VC = JSON.parse(readFileSync('vercel.json', 'utf8'));
-check('vercel: route + every-30-min cron + daily maintenance', VC.routes.some(r => r.src === '/api/freshness-check' && r.dest === '/api/freshness-check.js') &&
-  VC.crons.some(c => c.path === '/api/freshness-check' && c.schedule === '*/30 * * * *') && VC.crons.some(c => c.path === '/api/freshness-check?mode=daily'));
+check('vercel: route + every-15-min cron + daily maintenance', VC.routes.some(r => r.src === '/api/freshness-check' && r.dest === '/api/freshness-check.js') &&
+  VC.crons.some(c => c.path === '/api/freshness-check' && c.schedule === '*/15 * * * *') && VC.crons.some(c => c.path === '/api/freshness-check?mode=daily'));
 const SRC = readFileSync('api/freshness-check.js', 'utf8');
 check('cron: edge runtime, CRON_SECRET or ?key auth, never PATCHes deals', /runtime: 'edge'/.test(SRC) && /CRON_SECRET/.test(SRC) && /searchParams\.get\('key'\)/.test(SRC) && !/deals:/.test(SRC.replace(/venues\(id,url,deals,days,active\)/, '')));
 
