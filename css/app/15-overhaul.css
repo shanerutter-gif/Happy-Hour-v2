@@ -2112,3 +2112,45 @@ body.has-app-banner .bottom-nav { bottom: calc(var(--tabbar-lift) + env(safe-are
 .vs-save{margin:var(--space-2) 0 var(--space-3)}
 .vs-save .st-chip--save{font-size:13px;padding:7px 12px}
 .vs-save-src{font-size:12px;line-height:1.45;color:var(--muted);margin-top:6px}
+
+/* ═══════════════════════════════════════════════════════
+   SAVINGS COUNTER (Item 16 layer 2) — profile card, same
+   family as the Invite friends card (.rp). Static, no blur.
+   ═══════════════════════════════════════════════════════ */
+.sv {
+  position: relative;
+  margin: var(--space-4) var(--space-4) 0;
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  border-radius: var(--r-lg);
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  overflow: hidden;
+}
+.sv[hidden] { display: none; }
+.sv::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 4px;
+  background: linear-gradient(90deg, var(--live), var(--amber));
+}
+.sv-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.sv-title { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; color: var(--text); }
+.sv-share {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 40px; padding: 0 var(--space-4);
+  border: 1px solid var(--ink-18); border-radius: var(--r-pill);
+  background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 700;
+  transition: scale var(--motion-fast) var(--ease-out);
+}
+.sv-share[hidden] { display: none; }
+.sv-share svg { width: 16px; height: 16px; }
+.sv-share:active { scale: .98; }
+.sv-big {
+  margin-top: var(--space-3);
+  font-family: 'Cabinet Grotesk', 'DM Sans', sans-serif; font-weight: 900;
+  font-size: 40px; line-height: 1; letter-spacing: -0.02em; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.sv-line { margin-top: var(--space-2); font-size: 15px; font-weight: 600; color: var(--text); }
+.sv-sub { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.sv-empty, .sv-loading, .sv-error { margin-top: var(--space-3); font-size: 14px; line-height: 1.45; color: var(--muted); }
+.sv-note { margin: var(--space-3) 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
