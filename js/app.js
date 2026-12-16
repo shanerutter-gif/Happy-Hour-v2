@@ -5069,7 +5069,7 @@ function campusEntryHTML() {
 // Item 19: entry card for /price-check (the game page; ?inapp=1 shows a Back
 // link instead of the site nav). City editions need >= 30 verified pairs; the
 // server serves the labelled national edition otherwise.
-const PC_EDITIONS = ['san-diego', 'orange-county', 'chicago', 'austin'];
+const PC_EDITIONS = ['san-diego', 'orange-county', 'los-angeles', 'chicago', 'austin'];
 function priceCheckEntryHTML() {
   const slug = state.city && state.city.slug;
   const path = slug && PC_EDITIONS.includes(slug) ? `/price-check/${slug}` : '/price-check';

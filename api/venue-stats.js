@@ -35,6 +35,7 @@ export const config = { runtime: 'edge' };
 
 import schedule from '../js/schedule.js';
 import savings from '../js/savings.js';
+import { demoIds, dropDemo } from './_lib/demo.js';
 const { CITY_TZ, normDaysAbbrev } = schedule;
 const { venueBasket, avgMap, BASKET_DRINKS } = savings;
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -195,11 +196,11 @@ export default async function handler(req) {
   let savings_shown = null;
   try {
     const month = cityMonth(venue.city_slug, now);
-    const ciRes = await fetch(`${SUPABASE_URL}/rest/v1/check_ins?venue_id=eq.${venueId}&user_id=not.is.null&date=gte.${month.first}&select=date&limit=5000`, { headers: svc });
+    const ciRes = await fetch(`${SUPABASE_URL}/rest/v1/check_ins?venue_id=eq.${venueId}&user_id=not.is.null&date=gte.${month.first}&select=date,user_id&limit=5000`, { headers: svc });
     let avg = {};
     const aRes = await fetch(`${SUPABASE_URL}/rest/v1/savings_city_averages?select=city_slug,category,avg_saving&city_slug=eq.${encodeURIComponent(venue.city_slug)}`, { headers: svc });
     if (aRes.ok) avg = avgMap(await aRes.json(), venue.city_slug);
-    if (ciRes.ok) savings_shown = savingsShown(venue, await ciRes.json(), now, avg);
+    if (ciRes.ok) savings_shown = savingsShown(venue, dropDemo(await ciRes.json(), 'user_id', await demoIds(SUPABASE_URL, SERVICE), true), now, avg);
   } catch (e) { console.error('[venue-stats] savings_shown failed', e && e.message); }
 
   return json({

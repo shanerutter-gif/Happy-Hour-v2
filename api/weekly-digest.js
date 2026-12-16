@@ -1,4 +1,5 @@
 export const config = { runtime: 'edge' };
+import { demoIds, dropDemo } from './_lib/demo.js';
 
 // Weekly Digest — runs once per week via Vercel Cron (Thursdays).
 // For each active city, ranks the week's top spots (by check-ins, falling back
@@ -165,11 +166,11 @@ async function rankTopSpots(supabaseUrl, sbHeaders, slug, weekAgo) {
   // a deactivated venue's deals are stale).
   try {
     const ckRes = await fetch(
-      `${supabaseUrl}/rest/v1/check_ins?select=venue_id&city_slug=eq.${slug}&created_at=gte.${weekAgo}&venue_id=not.is.null&limit=5000`,
+      `${supabaseUrl}/rest/v1/check_ins?select=venue_id,user_id&city_slug=eq.${slug}&created_at=gte.${weekAgo}&venue_id=not.is.null&limit=5000`,
       { headers: sbHeaders }
     );
     if (ckRes.ok) {
-      const rows = await ckRes.json();
+      const rows = dropDemo(await ckRes.json(), 'user_id', await demoIds(supabaseUrl, sbHeaders.apikey));
       const counts = {};
       for (const r of rows) counts[r.venue_id] = (counts[r.venue_id] || 0) + 1;
       const ranked = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
