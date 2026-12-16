@@ -135,6 +135,23 @@ const TITLE_META_OVERRIDES = {
   'plaza-seafood-market': {
     title: 'Plaza Seafood Market Miami: Fresh Fish & Fried Snapper at 3114 NW 17th Ave | Spotd',
     meta: 'Plaza Seafood Market in Allapattah, Miami — fresh fish market & fry counter at 3114 NW 17th Ave. Fried whole snapper, ceviche & conch made to order. Open Mon–Sat 8am–6pm, Sun 8am–3pm. Hours, reviews & check-ins on Spotd.'
+  },
+  // Added 2026-12-16 (queue item 3, next: highest-impression zero-click
+  // venue page not already in test — 947 imp / 0 clicks Dec 7–13, still
+  // 416 imp / 0 clicks at position 8.8 Dec 8–14, i.e. page 1, so the
+  // snippet is the lever). Facts verified 2026-12-16 against the venue's
+  // own site (frenzienyc.com): 129 Atlantic Ave, Brooklyn, NY 11201, on
+  // the Brooklyn Heights / Cobble Hill border; walk-in-only New York-
+  // style sourdough pizza + natural wine bar from the Confidant team
+  // (Brendan Kelley & Daniel Grossman); hours Mon–Wed 5pm–12am, Thu
+  // 5pm–2am, Fri 4pm–2am, Sat 12pm–2am, Sun 12pm–12am per the DB record
+  // and the page's own FAQ. The venue publishes no happy hour — NO
+  // happy-hour claim (BondST pattern). No DB correction needed. Kill
+  // rule: <5 clicks by day 14 (2026-12-30) at >=400 impressions in that
+  // window gets reverted.
+  'frenzie': {
+    title: 'Frenzie Brooklyn Heights: Pizza & Natural Wine Bar at 129 Atlantic Ave | Spotd',
+    meta: 'Frenzie in Brooklyn Heights, Brooklyn — walk-in-only New York-style sourdough pizza & natural wine bar from the Confidant team at 129 Atlantic Ave. Open late Fri–Sat till 2am. Hours, reviews & check-ins on Spotd.'
   }
 };
 
