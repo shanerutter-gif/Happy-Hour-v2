@@ -68,7 +68,7 @@ const body = { venue_id: VID, date: '2026-12-15' };
   check('no stated saving → city-average estimate basket, tier recorded', j.credited === true && j.tier === 'estimate' && j.amount === 6.3 && row.tier === 'estimate');
 }
 {
-  const calls = mock({ venue: { ...SAVE_VENUE, savings_profile: { v: 1, per_drink: 2.5, per: { beer: 2, cocktail: 3, food: 3 }, food_discount: true, source_url: 'https://x.test/hh' } }, avg: [{ city_slug: 'san-diego', category: 'drink', avg_saving: 2.1 }] });
+  const calls = mock({ venue: { ...SAVE_VENUE, savings_profile: { checked_at: '2026-12-15T00:00:00Z', v: 1, per_drink: 2.5, per: { beer: 2, cocktail: 3, food: 3 }, food_discount: true, source_url: 'https://x.test/hh' } }, avg: [{ city_slug: 'san-diego', category: 'drink', avg_saving: 2.1 }] });
   const j = await (await handler(req(body))).json();
   check('verified menu prices win over listed text and averages (3 drinks + appetizer)', j.credited === true && j.tier === 'verified' && j.amount === 10.5 && j.food === 3);
 }
