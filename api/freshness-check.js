@@ -1,6 +1,6 @@
 // api/freshness-check.js — Item 18 venue-data freshness: change detection.
 //
-// Every 30 min (Vercel cron) it takes the venues whose next check is due
+// Every 15 min (Vercel cron) it takes the venues whose next check is due
 // (venue_sources.next_check_at), re-fetches their tracked pages (conditional
 // GET + SHA-256 of the visible text), and only when a page CHANGED runs the
 // site's platform parser (api/_lib/vdata). Then:
@@ -23,7 +23,7 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABAS
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const CRON_SECRET = process.env.CRON_SECRET;
 
-const BATCH = 48;            // venues per run (≈2,300/day at every 30 min)
+const BATCH = 40;            // venues per run; ~15 finish inside the deadline on first checks (≈1,400/day at every 15 min)
 const PARALLEL = 16;
 const BUDGET_MS = 12000;     // stop starting new venues after this
 const DEADLINE_MS = 19000;   // abandon unfinished checks (edge must answer within 25s); they stay due

@@ -8,7 +8,7 @@ system fills.
 
 | Source | Reason | What it means |
 |---|---|---|
-| `/api/freshness-check` (every 30 min) | `mismatch` | The venue's site states a different window or days than the app shows. Evidence includes `verdict: db_format` when our data is right but packed into one deal line the app misreads. |
+| `/api/freshness-check` (every 15 min) | `mismatch` | The venue's site states a different window or days than the app shows. Evidence includes `verdict: db_format` when our data is right but packed into one deal line the app misreads. |
 | | `missing_in_db` | The site has a happy hour we don't show. |
 | | `none_on_site` | The site says there is no happy hour. |
 | | `needs_ai` | The site changed (or is new), but no platform parser could read a window from it. |
