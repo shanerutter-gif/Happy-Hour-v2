@@ -204,6 +204,69 @@ function priceLabel(p) {
   return Number.isInteger(p) ? `$${p}` : `$${p.toFixed(2)}`;
 }
 
+/* ── Editorial intros (2026-12-23) ───────────────────
+   A page listed here swaps the shared template intro for one about its own
+   mix of venues. Every number and name is computed from the venues the page
+   lists, and a sentence whose facts aren't in the data is left out, so the
+   copy can't go stale. Title, meta, canonical, JSON-LD and ?day= views are
+   untouched. To revert a page, delete its key. Log changes in
+   docs/seo-change-log.md. */
+const EDITORIAL_INTROS = {
+  'san-diego/north-park': [
+    { is: 'is a brewery', are: 'are breweries', test: v => /brew|beer company/i.test(`${v.name} ${v.cuisine || ''}`) },
+    { is: 'is a cocktail bar or lounge', are: 'are cocktail bars or lounges', test: v => /cocktail bar|lounge/i.test(v.cuisine || '') },
+  ],
+  'san-diego/gaslamp-quarter': [
+    { is: 'is a steakhouse', are: 'are steakhouses', test: v => /steakhouse/i.test(v.name) },
+    { is: 'is a rooftop', are: 'are rooftops', test: v => /rooftop/i.test(v.name) },
+  ],
+};
+
+function joinNames(names) {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+// Paragraphs (HTML) for a page in EDITORIAL_INTROS, or null to use the template.
+function editorialIntro({ key, area, cityLabel, pool, rank }) {
+  const groups = EDITORIAL_INTROS[key];
+  if (!groups || !pool.length) return null;
+  const lines = v => (v.deals || []).map(d => String(d || ''));
+  // Never name a spot whose own listing says it has no happy hour.
+  const nameable = pool.filter(v => !lines(v).some(d => /\bno (traditional )?happy hour/i.test(d)));
+  const named = list => `${list.length > 4 ? 'including ' : ''}${joinNames(list.slice(0, list.length > 4 ? 3 : 4).map(v => esc(v.name)))}`;
+  const out = [];
+
+  let p1 = `${esc(area)} has <strong>${pool.length}</strong> happy hour ${pool.length === 1 ? 'spot' : 'spots'} on Spotd right now${rank ? `, the ${rank} of any ${esc(cityLabel)} neighborhood` : ''}.`;
+  for (const g of groups) {
+    const hits = nameable.filter(g.test);
+    if (hits.length > 1) p1 += ` ${hits.length} ${g.are}${hits.length > 4 ? ', ' : ': '}${named(hits)}.`;
+    else if (hits.length) p1 += ` One ${g.is}: ${esc(hits[0].name)}.`;
+  }
+  out.push(p1);
+
+  // Times: only spots whose happy-hour line gives a window we can read.
+  const windows = nameable
+    .map(v => lines(v).filter(d => /happy/i.test(d)).map(hhWindow).filter(w => w && w.start !== null))
+    .filter(ws => ws.length);
+  if (windows.length >= 5) {
+    const tally = {};
+    windows.forEach(ws => { const h = Math.floor(Math.min(...ws.map(w => w.start)) / 60); tally[h] = (tally[h] || 0) + 1; });
+    const top = Object.keys(tally).sort((a, b) => tally[b] - tally[a] || a - b)[0];
+    const late = windows.filter(ws => ws.some(w => w.end > 17 * 60 || w.end < w.start)).length;
+    const sat = pool.filter(v => venueDayAbbrs(v).includes('Sat')).length;
+    const sun = pool.filter(v => venueDayAbbrs(v).includes('Sun')).length;
+    out.push(`Of the ${windows.length} that list a happy hour time, ${tally[top]} start in the ${hourLabel(Number(top))} hour${late ? ` and ${late} ${late === 1 ? 'is' : 'are'} still going after 5pm` : ''}.${sat && sun ? ` It isn't only a weekday thing: ${sat} run one on Saturday and ${sun} on Sunday.` : ''}`);
+  }
+
+  const lateNight = nameable.filter(v => lines(v).some(d => /late[- ]night/i.test(d) && /happy hour|\bhh\b/i.test(d)));
+  const barOnly = nameable.filter(v => lines(v).some(d => /\bbar only\b|\(bar & lounge\)/i.test(d)));
+  const tips = [];
+  if (lateNight.length > 1) tips.push(`Out later? Look at ${named(lateNight).replace(/^including /, '')}, which list a late-night happy hour.`);
+  if (barOnly.length > 1) tips.push(`At ${named(barOnly).replace(/^including /, '')} the deal is for the bar area, so check before you take a table.`);
+  if (tips.length) out.push(tips.join(' '));
+  return out;
+}
+
 /* ── Supabase fetch ──────────────────────────────── */
 
 // Fail loud (2026-10-17, SEO cliff fix): this used to return [] on any fetch
@@ -348,6 +411,15 @@ export default async function handler(req) {
     const introP2 = sampleNames.length
       ? `Standouts include ${sampleNames.map(n => esc(n)).join(', ')}${count > sampleNames.length ? ` and ${count - sampleNames.length} more` : ''}. ${sampleDeals.length ? `Recent deals: ${esc(sampleDeals[0])}${sampleDeals[1] ? `; ${esc(sampleDeals[1])}` : ''}.` : ''}`
       : '';
+    // Two pages carry their own intro (EDITORIAL_INTROS); every other page,
+    // and every ?day= view, keeps the template above.
+    let editorial = null;
+    if (target && !activeDay) {
+      const tied = neighborhoods.filter(n => n.count === target.count).length > 1;
+      const ahead = neighborhoods.filter(n => n.count > target.count).length;
+      const rank = tied ? '' : (['most', 'second-most', 'third-most'][ahead] || '');
+      editorial = editorialIntro({ key: `${city}/${target.slug}`, area: target.name, cityLabel: cityNameStr, pool, rank });
+    }
     const introP3 = `Tap any spot below for its full deal list, hours, reviews and map. Happy hour times change often, so always verify directly with the venue before you head out.`;
 
     const metaDesc = `${count}${count >= 50 ? '+' : ''} ${activeDay ? activeDay.label + ' ' : ''}happy hour spots in ${displayArea}. Deals, hours, maps and reviews — find tonight's spot on Spotd.`;
@@ -680,8 +752,8 @@ export default async function handler(req) {
   <div class="hh-head">
     <h1 class="hh-h1">${esc(h1)}</h1>
     <div class="hh-intro">
-      <p>${introP1}</p>
-      ${introP2 ? `<p>${introP2}</p>` : ''}
+      ${editorial ? editorial.map(p => `<p>${p}</p>`).join('\n      ') : `<p>${introP1}</p>
+      ${introP2 ? `<p>${introP2}</p>` : ''}`}
       <p>${introP3}</p>
     </div>
     ${quickHtml}
