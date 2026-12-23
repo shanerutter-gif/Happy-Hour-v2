@@ -437,8 +437,10 @@
     try {
       // 'sources' = session-level landing source with (direct) split and the
       // AI / team buckets (ae_traffic_sources, Item 14 step 4).
+      // High limit on purpose: a cut-off tail made these rows add up to fewer
+      // sessions than the Sessions card.
       const rows = state.tdSel === 'sources'
-        ? await rpc('ae_traffic_sources', { p_from: from, p_to: to, p_surface: state.surface, p_team: state.team, p_limit: 40 })
+        ? await rpc('ae_traffic_sources', { p_from: from, p_to: to, p_surface: state.surface, p_team: state.team, p_limit: 1000 })
         : await rpc('ae_traffic_breakdown', { p_dim: state.tdSel, p_from: from, p_to: to, p_limit: 15, p_surface: state.surface });
       data.tBreakdown = Array.isArray(rows) ? rows : [];
     } catch (e) { data.tBreakdown = []; }
@@ -887,6 +889,7 @@
         ${kpiCard('Conversion', conv, 'signups / visitors')}
       </div>
       ${teamNoteHTML(k)}
+      <div style="font-size:12px;color:var(--muted);margin:-8px 0 16px">${TRAFFIC_DEFS}</div>
 
       <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;margin-bottom:18px;overflow:hidden">
         <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
@@ -1090,6 +1093,9 @@
       ${opts.map(([v, l]) => `<option value="${v}"${state.team === v ? ' selected' : ''}>${l}</option>`).join('')}
     </select>`;
   }
+  // One wording for what a session and a visitor are, on both dashboards
+  // (the SQL is sql/reconcile-dashboard-definitions-20261223.sql).
+  const TRAFFIC_DEFS = 'A session is a visit with at least one page view by a person. A visitor is one browser, counted once per day if they haven\'t accepted analytics. Bots, team and QA visits are left out. Analytics → Traffic uses the same count, so equal date ranges give equal numbers.';
   function sourcesHTML(rows) {
     if (!rows.length) return `<div style="padding:18px;text-align:center;color:var(--muted)">No sessions in this range yet.</div>`;
     const total = rows.reduce((a, r) => a + (+r.sessions || 0), 0);
@@ -1098,7 +1104,8 @@
       .map(([name, icon]) => ({ name, icon, rows: rows.filter(r => r.bucket === name) }))
       .concat([{ name: 'Other', icon: '•', rows: rows.filter(r => !SOURCE_BUCKETS.some(([n]) => n === r.bucket)) }])
       .filter(g => g.rows.length);
-    return groups.map(g => {
+    const totalLine = `<div style="font-size:12px;color:var(--muted);padding:6px 0 2px"><strong style="color:var(--text)">${fmtNum(total)}</strong> session${total === 1 ? '' : 's'}, each counted once by where it landed from${state.team === 'exclude' ? '. Adds up to the Sessions card.' : state.team === 'only' ? '. Team and QA only, which the Sessions card leaves out.' : '. Includes team and QA, which the Sessions card leaves out.'}</div>`;
+    return totalLine + groups.map(g => {
       const gs = g.rows.reduce((a, r) => a + (+r.sessions || 0), 0);
       return `<div style="padding:8px 0 4px">
         <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:2px">
