@@ -62,6 +62,7 @@ function makeWorld({ stash = null, areaOptions = ['', 'East Austin', 'Downtown']
       calls.enterCity.push([slug, name, st]);
       sandbox.state.city = { slug, name, stateCode: st };
       sandbox.state.filters = { day: null, area: null, type: null, search: '', amenities: [] };
+      sandbox.state._venuesCity = slug; // the real one stamps this once the city's venues are in
     },
   };
   sandbox.window = sandbox;

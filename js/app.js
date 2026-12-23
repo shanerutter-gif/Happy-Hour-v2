@@ -202,6 +202,8 @@ const state = {
   goingCounts: {},
   goingByMe: new Set(),
   todayCheckInCount: 0,  // tracked locally; enforces 5/day cap
+  _venuesCity: null,     // slug the rows in state.venues were loaded for
+  _venuesFailed: null,   // slug whose latest venue read failed
 };
 
 const CACHE_MS = 60000;
@@ -1324,6 +1326,14 @@ function _socialFeedSkeletonHTML() {
 }
 
 let _socialFeedCity = null;
+let _socialFeedUser = null;   // whose feed is cached: friends-only posts are per viewer
+let _socialStale = false;     // last refresh failed; _socialItems is the previous load
+
+// Stale beats blank (2026-12-23): when a refresh fails but the surface already
+// holds rows for the same city, the rows stay and one quiet line says so.
+function _staleNoteHTML(what, retryCall) {
+  return `<div class="stale-note" role="status"><span>Couldn't refresh. ${esc(what)}</span><button type="button" class="home-row-cta" onclick="${retryCall}">Try again</button></div>`;
+}
 
 // ════════════════════════════════════════════════════════
 // SHARE FEED — "Out tonight" strip + check-in-first + (design overhaul item 6)
@@ -1331,7 +1341,7 @@ let _socialFeedCity = null;
 // Strip data = tonight's USER-ATTRIBUTED check-ins for the city (rows with
 // no user_id are demo count-fuel and never shown) + who you follow. No
 // invented activity: zero check-ins renders an honest empty line.
-let _outTonight = null; // { city, rows, following }
+let _outTonight = null; // { city, rows, following, failed } — failed = tonight's check-ins didn't load; rows is then the last good read, if any
 function _outTonightTiles() {
   const o = _outTonight;
   if (!o || o.city !== (state.city?.slug || 'san-diego')) return [];
@@ -1372,6 +1382,13 @@ function _outTonightStripHTML() {
   } else {
     sub = '';
   }
+  // A failed read is not a quiet night: never claim "No check-ins" for it.
+  const o = _outTonight;
+  const failed = !!o && o.city === (state.city?.slug || 'san-diego') && !!o.failed;
+  if (failed && sub) sub += " · couldn't refresh";
+  const emptyTile = failed
+    ? `<div class="ot-empty"><b>Couldn't load tonight's check-ins.</b><button type="button" class="home-row-cta" onclick="loadSocialFeed({ force: true })">Try again</button></div>`
+    : `<div class="ot-empty"><b>No check-ins in ${esc(city)} yet tonight.</b><span>Out somewhere? Tap + and be the first.</span></div>`;
   const addTile = `
     <button class="stry-tile ot-tile ot-tile--add" onclick="openCheckinStart()" aria-label="Check in where you are">
       <div class="stry-avatar stry-avatar--add">+</div>
@@ -1399,7 +1416,7 @@ function _outTonightStripHTML() {
     </button>`).join('');
   return `<section class="ot-wrap" aria-label="Out tonight">
     <div class="ot-head"><span class="ot-title">Out tonight</span>${sub ? `<span class="ot-sub">${sub}</span>` : ''}</div>
-    <div class="stry-strip ot-strip">${addTile}${tiles.length ? venueTiles : `<div class="ot-empty"><b>No check-ins in ${esc(city)} yet tonight.</b><span>Out somewhere? Tap + and be the first.</span></div>`}${storyTiles}</div>
+    <div class="stry-strip ot-strip">${addTile}${tiles.length ? venueTiles : emptyTile}${storyTiles}</div>
   </section>`;
 }
 
@@ -1523,10 +1540,21 @@ async function loadSocialFeed(opts = {}) {
   // guard stops the previous city's posts from lingering when you switch
   // (e.g. San Diego posts showing under Orange County). { force: true }
   // bypasses the cache after a new post.
-  if (!opts.force && _socialItems.length && _socialFeedCity === citySlug && (Date.now() - _socialFeedLoadedAt) < SOCIAL_FEED_TTL_MS) {
+  const viewer = currentUser?.id || null;
+  const haveRows = () => _socialItems.length > 0 && _socialFeedCity === citySlug && _socialFeedUser === viewer;
+  if (!opts.force && haveRows() && !_socialStale && (Date.now() - _socialFeedLoadedAt) < SOCIAL_FEED_TTL_MS) {
     renderSocialTab(_socialActiveTab);
     return;
   }
+  // Failed refresh with this viewer's rows for this city still in memory:
+  // keep them on screen under a "couldn't refresh" line. False = nothing to
+  // keep, so the caller paints the load failure.
+  const keepStaleRows = () => {
+    if (!haveRows()) return false;
+    _socialStale = true;
+    renderSocialTab(_socialActiveTab);
+    return true;
+  };
 
   _socialLoading = true;
   // Skeleton instead of a centered spinner — reserves layout space so the
@@ -1543,6 +1571,7 @@ async function loadSocialFeed(opts = {}) {
     // then stamped the result into the 60s cache. Paint the same failure
     // state as the items===null path below and do not stamp the cache.
     if (followingIds === null) {
+      if (keepStaleRows()) return;
       container.innerHTML = '<div class="social-empty"><div class="social-empty-sub">Failed to load — pull to refresh</div></div>';
       return;
     }
@@ -1553,13 +1582,15 @@ async function loadSocialFeed(opts = {}) {
       fetchActiveStories(citySlug, 30),
       typeof _vsCityCheckins === 'function' ? _vsCityCheckins(citySlug) : Promise.resolve([]),
     ]);
-    _outTonight = { city: citySlug, rows: outRows || [], following: followingIds || [] };
+    const outFailed = outRows === null;
+    _outTonight = { city: citySlug, rows: (outFailed ? _vsStaleCheckins(citySlug) : outRows) || [], failed: outFailed, following: followingIds || [] };
     // null = the primary posts read failed (db.js, Sofia 2026-11-07):
     // paint the same failure state the catch path uses instead of letting
     // an empty item list render as "Follow people…" / "Be the first in
     // {city}". _socialFeedLoadedAt is NOT stamped, so the next open
     // retries instead of serving the fake-empty feed from cache.
     if (items === null) {
+      if (keepStaleRows()) return;
       container.innerHTML = '<div class="social-empty"><div class="social-empty-sub">Failed to load — pull to refresh</div></div>';
       return;
     }
@@ -1579,12 +1610,16 @@ async function loadSocialFeed(opts = {}) {
         fetchMySavesBulk(postIds),
         rawPhotoIds.length ? fetchTagsForPosts(rawPhotoIds) : Promise.resolve({}),
       ]);
+      // Each count read is tri-state too: on a failure (null) keep what this
+      // post showed before the refresh instead of resetting it to zero.
+      const before = new Map(haveRows() ? _socialItems.map(i => [i.id, i]) : []);
       items.forEach(item => {
-        const likers = likesMap[item.id] || [];
-        item._likeCount = likers.length;
-        item._liked = currentUser ? likers.includes(currentUser.id) : false;
-        item._commentCount = commentCounts[item.id] || 0;
-        item._saved = savedSet.has(item.id);
+        const was = before.get(item.id) || {};
+        const likers = likesMap ? (likesMap[item.id] || []) : null;
+        item._likeCount = likers ? likers.length : (was._likeCount || 0);
+        item._liked = likers ? !!viewer && likers.includes(viewer) : !!was._liked;
+        item._commentCount = commentCounts ? (commentCounts[item.id] || 0) : (was._commentCount || 0);
+        item._saved = savedSet ? savedSet.has(item.id) : !!was._saved;
         item.tagged_friends = (item.post_id_raw && tagsByPost[item.post_id_raw]) || [];
       });
     }
@@ -1593,9 +1628,12 @@ async function loadSocialFeed(opts = {}) {
     _socialPinnedIds = new Set(pinned.map(p => `photo-${p.id}`));
     _socialFeedLoadedAt = Date.now();
     _socialFeedCity = citySlug;
+    _socialFeedUser = viewer;
+    _socialStale = false;
     renderSocialTab(_socialActiveTab);
   } catch(e) {
     console.error('loadSocialFeed:', e);
+    try { if (keepStaleRows()) return; } catch (_) {}
     container.innerHTML = '<div class="social-empty"><div class="social-empty-sub">Failed to load — pull to refresh</div></div>';
   } finally {
     _socialLoading = false;
@@ -1726,6 +1764,7 @@ async function renderTrendingTab() {
       userIds.length ? db.from('profiles').select('id, display_name, avatar_emoji, avatar_url, username, is_official').in('id', userIds) : Promise.resolve({ data: [] }),
       venueIds.length ? db.from('venues').select('id, name, neighborhood').in('id', venueIds) : Promise.resolve({ data: [] }),
     ]);
+    if (pRes.error) throw pRes.error; // no authors = every card reads "Someone"
     const pMap = {}; (pRes.data || []).forEach(p => pMap[p.id] = p);
     const vMap = {}; (vRes.data || []).forEach(v => vMap[v.id] = v);
     const byId = {}; (posts || []).forEach(p => byId[`photo-${p.id}`] = p);
@@ -1764,8 +1803,8 @@ async function renderTrendingTab() {
       rawIds.length ? fetchTagsForPosts(rawIds) : Promise.resolve({}),
     ]);
     items.forEach(i => {
-      i._liked = currentUser ? (likesMap[i.id] || []).includes(currentUser.id) : false;
-      i._saved = savedSet.has(i.id);
+      i._liked = currentUser && likesMap ? (likesMap[i.id] || []).includes(currentUser.id) : false;
+      i._saved = !!savedSet && savedSet.has(i.id);
       i.tagged_friends = (i.post_id_raw && tagsByPost[i.post_id_raw]) || [];
     });
 
@@ -1800,7 +1839,8 @@ function renderSocialTab(tab) {
 
   // "Out tonight" strip always at the very top: venues with real
   // check-ins tonight (friends first), then 24h stories (item 6).
-  const storiesHtml = _outTonightStripHTML() + _sfpFeedRowHTML();
+  const storiesHtml = _outTonightStripHTML() + _sfpFeedRowHTML()
+    + (_socialStale ? _staleNoteHTML('Showing earlier posts.', 'loadSocialFeed({ force: true })') : '');
 
   // Pinned editorial posts always sit on top, in both Following and Public.
   const pinned = _socialItems.filter(i => i.type === 'editorial' && _socialPinnedIds.has(i.id));
@@ -2183,6 +2223,12 @@ async function _loadCommentsInto(postId, postType) {
   const comments = await fetchComments(postId, postType);
   if (!document.getElementById('clist-sheet-' + postId)) return; // sheet closed mid-fetch
   const cc = document.getElementById('ccount-' + postId);
+  // null = the read FAILED — never "No comments yet" on a post that has some.
+  if (comments === null) {
+    if (cc) cc.textContent = '';
+    list.innerHTML = `<div class="cmts-empty cmts-error" role="status"><div class="cmts-empty-title">Couldn't load comments</div><button type="button" class="home-row-cta" onclick="_loadCommentsInto('${postId}','${postType}')">Try again</button></div>`;
+    return;
+  }
   if (cc) cc.textContent = comments.length ? String(comments.length) : '';
   list.innerHTML = comments.length
     ? comments.map(_commentRowHTML).join('')
@@ -2224,17 +2270,20 @@ async function submitCommentSheet(postId, postType) {
   const result = await addComment(postId, postType, currentUser.id, text);
   if (result) {
     const list = document.getElementById('clist-sheet-' + postId);
-    // Drop the empty-state placeholder if it's showing
-    list?.querySelector('.cmts-empty')?.remove();
+    // Drop the empty-state placeholder if it's showing. A failed load isn't
+    // empty: re-read, so the new comment appears among the ones already there.
+    const loadFailed = !!list?.querySelector('.cmts-error');
+    if (loadFailed) _loadCommentsInto(postId, postType);
+    list?.querySelector('.cmts-empty:not(.cmts-error)')?.remove();
     const me = currentUser.user_metadata?.full_name || 'You';
-    list?.insertAdjacentHTML('beforeend', _commentRowHTML({
+    if (!loadFailed) list?.insertAdjacentHTML('beforeend', _commentRowHTML({
       text, created_at: new Date().toISOString(),
       profile: { display_name: me, avatar_url: currentUser.user_metadata?.avatar_url },
     }));
     if (list) list.scrollTop = list.scrollHeight; // keep newest in view
-    // Bump the count chip in the sheet header
+    // Bump the count chip in the sheet header (a re-read sets it itself)
     const cc = document.getElementById('ccount-' + postId);
-    if (cc) cc.textContent = String((parseInt(cc.textContent || '0', 10) || 0) + 1);
+    if (cc && !loadFailed) cc.textContent = String((parseInt(cc.textContent || '0', 10) || 0) + 1);
     // Update comment count on the card buttons in the feed
     const btn = document.querySelectorAll(`[onclick*="openCommentsSheet('${postId}"]`);
     btn.forEach(b => {
@@ -2528,10 +2577,10 @@ async function renderSavedPosts() {
       fetchCommentCountsBulk(postIds),
     ]);
     items.forEach(item => {
-      const likers = likesMap[item.id] || [];
+      const likers = (likesMap || {})[item.id] || [];
       item._likeCount = likers.length;
       item._liked = likers.includes(currentUser.id);
-      item._commentCount = commentCounts[item.id] || 0;
+      item._commentCount = (commentCounts || {})[item.id] || 0;
       item._saved = true;
     });
     let html = '';
@@ -2860,6 +2909,7 @@ function showHome() {
   document.getElementById('appPage').style.display  = 'none';
   state.city = null;
   state.venues = []; state.events = []; state.filtered = [];
+  state._venuesCity = null; state._venuesFailed = null;
   document.title = 'Spotd — Happy Hours & Events Near You';
   // Reset filters
   state.filters = { day: null, area: null, type: null, search: '', amenities: [] };
@@ -2912,9 +2962,19 @@ async function enterCity(slug, name, stateCode) {
   // Show loading — branded Spotd loader (pin + ripple, see "BRANDED LOADER"
   // at the end of css/style.css). Replaced the feed-shaped skeleton blocks.
   document.getElementById('cardsGrid').innerHTML = spotdLoaderHTML(state.city && state.city.name);
+  state._venuesFailed = null;
+  const staleNote = document.getElementById('feedStaleNote');
+  if (staleNote) staleNote.innerHTML = '';
 
   // Load data — venues AND events together
   const [venues, events] = await Promise.all([fetchVenues(slug), fetchEvents(slug)]);
+  // Switched city (or went home) while this was loading: these rows belong to
+  // a city that's no longer on screen.
+  if (!state.city || state.city.slug !== slug) return;
+  if (venues === null) state._venuesFailed = slug;
+  // Stale beats blank: a failed re-load of the city already in memory keeps
+  // its spots, with a note, instead of replacing them with an error.
+  const haveStale = state._venuesCity === slug && state.venues.length > 0;
   // A failed venue load comes back null (db.js, Sofia 2026-11-07) and must
   // NOT masquerade as an empty city: the old path set state.venues = [] and
   // the feed painted "No spots found — try removing a filter" at a user
@@ -2923,7 +2983,13 @@ async function enterCity(slug, name, stateCode) {
   // stop — filters, map and prompts below are meaningless without venues.
   // (City names/slugs come from the hardcoded CITIES list, so interpolating
   // them into the retry handler is safe.)
-  if (venues === null) {
+  if (venues === null && !haveStale) {
+    // Drop the previous city's rows and count: the check-in picker, Concierge
+    // and map would otherwise offer them under this city's name.
+    state.venues = []; state.events = []; state.filtered = [];
+    state._eventsByVenueId = {}; state._venuesCity = null;
+    const rcFail = document.getElementById('resultsCount');
+    if (rcFail) rcFail.textContent = '';
     document.getElementById('cardsGrid').innerHTML = `<div class="empty-state">
       <div class="empty-state-title">Couldn't load spots</div>
       <div class="empty-state-sub">Something went wrong loading this city. Check your connection and try again.</div>
@@ -2931,12 +2997,17 @@ async function enterCity(slug, name, stateCode) {
     </div>`;
     return;
   }
-  // Events are supplementary — a failed events read degrades to none
-  // instead of taking the whole feed down with it.
-  const evts = events || [];
+  if (venues === null && staleNote) {
+    staleNote.innerHTML = _staleNoteHTML('Showing spots from earlier.', `enterCity('${slug}', '${name}', '${stateCode}')`);
+  }
+  // Events are supplementary — a failed events read keeps this city's earlier
+  // events if we have them, else degrades to none instead of taking the whole
+  // feed down with it.
+  const evts = events || (haveStale ? state.events : null) || [];
   // Normalize mixed day-name formats once (see normDaysAbbrev) — fixes card
   // hours, day filter, map pins, and the modal fallback for full-name rows.
-  state.venues = venues.map(v => { v.days = normDaysAbbrev(v.days); return v; });
+  if (venues !== null) state.venues = venues.map(v => { v.days = normDaysAbbrev(v.days); return v; });
+  state._venuesCity = slug;
   loadSavingsAverages(slug).then(() => { if (state.city && state.city.slug === slug && state.sort === 'savings') applyFilters(); });
   state.events = evts.map(e => { e.days = normDaysAbbrev(e.days); return e; });
 
@@ -2953,7 +3024,7 @@ async function enterCity(slug, name, stateCode) {
   // Native iOS: cache venues for offline + index in Spotlight
   if (window.spotdNative?.platform === 'ios') {
     try {
-      const cachePayload = venues.map(v => ({ id: v.id, name: v.name, neighborhood: v.neighborhood, cuisine: v.cuisine, deals: v.deals, lat: v.lat, lng: v.lng, photo_url: v.photo_url }));
+      const cachePayload = state.venues.map(v => ({ id: v.id, name: v.name, neighborhood: v.neighborhood, cuisine: v.cuisine, deals: v.deals, lat: v.lat, lng: v.lng, photo_url: v.photo_url }));
       window.spotdCache?.set('venues', JSON.stringify(cachePayload));
       window.spotdCache?.set('city', name);
       window.spotdSpotlight?.indexVenues(JSON.stringify(cachePayload));
@@ -3078,6 +3149,10 @@ async function enterCity(slug, name, stateCode) {
   // Mobile: build the (hidden) map's pins in idle time so the first List→Map
   // switch has nothing heavy left to do.
   _mapMarkersStale();
+
+  // Onboarding's neighborhood pick was waiting on this city's spots (they were
+  // still loading, or the first load failed): apply it now.
+  if (window._obPicksPending === slug && typeof obApplyPicksToFeed === 'function') obApplyPicksToFeed();
 
   // ── Push notification prompt (after location dialog settles) ──
   // Show soft push prompt ~3s after entering city for the first time.
@@ -4359,6 +4434,10 @@ function scoreVenueForSearch(v, ps) {
 }
 
 function applyFilters() {
+  // state.venues doesn't hold this city's rows (still loading, or the load
+  // failed): leave the loader / error on screen. Filtering would paint the
+  // previous city's spots, or "No spots found" over a failed load.
+  if (state.city && state._venuesCity !== state.city.slug) return;
   const search = (document.getElementById('searchBox')?.value || '').toLowerCase().trim();
   state.filters.search = search;
   const parsedSearch = search ? parseSearchQuery(search) : null;
@@ -5422,6 +5501,7 @@ function _renderCardsNow() {
   _renderCardsRaf = null;
   const grid = document.getElementById('cardsGrid');
   if (!grid) return;
+  if (state.city && state._venuesCity !== state.city.slug) return; // same gate as applyFilters
   _feedRest = null;
   _homeRows = {};   // reset; the Tonight home re-fills it (drives _syncResultsLive)
   if (_feedObserver) { _feedObserver.disconnect(); _feedObserver = null; }
@@ -9068,6 +9148,16 @@ async function openSocialNotifications() {
 
   const items = await fetchMyNotifications(80);
 
+  // null = the read FAILED: offer a retry, and leave everything unread — the
+  // user hasn't seen any of it.
+  if (items === null) {
+    container.innerHTML = `<div class="notif-header">
+      <div class="notif-header-title">Activity</div>
+      <button class="notif-back" onclick="loadSocialFeed()">Back</button>
+    </div>` + _pfErrorHTML('your activity', 'openSocialNotifications()');
+    return;
+  }
+
   // Mark all read on view (next render of the bell will hide the badge),
   // and reset the iOS app-icon badge via a silent badge-only push.
   await markAllNotificationsRead();
@@ -9149,6 +9239,7 @@ async function checkSocialNotifications() {
   }
   try {
     const count = await fetchUnreadNotificationCount();
+    if (count === null) return; // read failed: keep the badge that's showing
     // (1) The bell badge inside the Share tab header.
     const dot = document.getElementById('socialNotifDot');
     if (dot) {
@@ -9199,6 +9290,7 @@ async function openPostFromNotification(postId, postType) {
   // the current city's feed (your own older post, a different city, etc.).
   const inFeed = (Array.isArray(_socialItems) ? _socialItems : []).find(i => i.id === postId);
   let item = inFeed || await fetchPostById(postId, postType);
+  if (item === null) { showToast("Couldn't load this post — try again"); return; } // read failed; the post may well exist
   if (!item) { showToast('This post is no longer available'); return; }
   const hasMedia = (item.media_urls && item.media_urls.length) || item.photo_url
     || item.meta?.photo_url || item.meta?.video_url;
@@ -11244,15 +11336,28 @@ function _vsStatusHTML(v) {
 }
 // Today's check-ins with a user attached (anonymous/demo rows never count),
 // fetched once per city per minute and shared by every sheet open.
-let _vsCheckinsCache = null;
-function _vsResetCheckinsCache() { _vsCheckinsCache = null; }
+// Resolves to null when the read FAILED; the last good rows stay on the cache
+// entry for _vsStaleCheckins, and the next call re-reads.
+let _vsCheckinsCache = null; // { city, day, at, p, rows }
+function _vsResetCheckinsCache() { if (_vsCheckinsCache) _vsCheckinsCache.at = 0; }
 function _vsCityCheckins(citySlug) {
   const now = Date.now();
   if (_vsCheckinsCache && _vsCheckinsCache.city === citySlug && now - _vsCheckinsCache.at < 60000) return _vsCheckinsCache.p;
-  const p = (typeof fetchTodayCheckInsWithProfiles === 'function' ? fetchTodayCheckInsWithProfiles(citySlug) : Promise.resolve([]))
-    .then(rows => rows || []);
-  _vsCheckinsCache = { city: citySlug, at: now, p };
-  return p;
+  const entry = { city: citySlug, day: localDateKey(), at: now, p: null, rows: _vsStaleCheckins(citySlug) };
+  entry.p = (typeof fetchTodayCheckInsWithProfiles === 'function' ? fetchTodayCheckInsWithProfiles(citySlug) : Promise.resolve([]))
+    .then(rows => {
+      if (rows === null) { entry.at = 0; return null; }
+      entry.rows = rows || [];
+      return entry.rows;
+    });
+  _vsCheckinsCache = entry;
+  return entry.p;
+}
+// Last good rows for this city tonight, or null. Never another city's or
+// yesterday's.
+function _vsStaleCheckins(citySlug) {
+  const c = _vsCheckinsCache;
+  return c && c.rows && c.city === citySlug && c.day === localDateKey() ? c.rows : null;
 }
 function _vsPeopleCountText(n, isMeIn) {
   if (isMeIn) return n > 1 ? `You and ${n - 1} other${n - 1 === 1 ? '' : 's'} checked in tonight` : "You're checked in here tonight";
@@ -11272,16 +11377,35 @@ async function _vsLoadPeople(v) {
   const friendsEl = document.getElementById(`vs-friends-${v.id}`);
   if (!countEl) return;
   const citySlug = v.city_slug || state.city?.slug;
-  const [rows, following] = await Promise.all([
+  const [fresh, following] = await Promise.all([
     _vsCityCheckins(citySlug),
     currentUser && typeof getFollowing === 'function' ? getFollowing(currentUser.id) : Promise.resolve(undefined),
   ]);
   if (!document.body.contains(countEl)) return;
+  const failed = fresh === null;
+  const rows = failed ? _vsStaleCheckins(citySlug) : fresh;
+  const retry = () => { countEl.innerHTML = '<span class="vs-skel"></span>'; _vsLoadPeople(v); };
+  if (!rows) {
+    // Failed with nothing to fall back on: never "No one has checked in".
+    countEl.innerHTML = `${state.goingByMe.has(v.id) ? "You're checked in. Couldn't load who else is here." : "Couldn't load who's here tonight."} <button type="button" class="home-row-cta">Try again</button>`;
+    countEl.classList.add('vs-people-count--zero');
+    countEl.querySelector('button').onclick = retry;
+    if (friendsEl) friendsEl.innerHTML = '';
+    return;
+  }
   const here = rows.filter(r => String(r.venue_id) === String(v.id) && r.user_id);
   const uniq = [...new Map(here.map(r => [r.user_id, r])).values()];
-  const isMeIn = state.goingByMe.has(v.id) || (currentUser && uniq.some(r => r.user_id === currentUser.id));
-  countEl.textContent = _vsPeopleCountText(uniq.length, isMeIn);
-  countEl.classList.toggle('vs-people-count--zero', !uniq.length);
+  const meInRows = !!currentUser && uniq.some(r => r.user_id === currentUser.id);
+  // Stale rows can predate your own check-in (or its undo), so trust the
+  // app's own state for you and the rows for everyone else.
+  const isMeIn = state.goingByMe.has(v.id) || (!failed && meInRows);
+  const n = failed ? uniq.length - (meInRows ? 1 : 0) + (isMeIn ? 1 : 0) : uniq.length;
+  countEl.textContent = failed && !n ? 'No one had checked in at the last update' : _vsPeopleCountText(n, isMeIn);
+  if (failed) {
+    countEl.insertAdjacentHTML('beforeend', ' <span class="vs-stale">· couldn\'t refresh</span> <button type="button" class="home-row-cta">Try again</button>');
+    countEl.querySelector('button').onclick = retry;
+  }
+  countEl.classList.toggle('vs-people-count--zero', !n);
   if (!friendsEl) return;
   if (!currentUser) {
     friendsEl.innerHTML = `<button type="button" class="home-row-cta" onclick="openAuth('signin','venue')">Sign in</button> to see when people you follow are here.`;
@@ -11291,7 +11415,7 @@ async function _vsLoadPeople(v) {
   if (!following.length) { friendsEl.textContent = 'Follow friends to see when they’re here.'; return; }
   const fset = new Set(following.map(String));
   const friends = uniq.filter(r => fset.has(String(r.user_id)) && r.user_id !== currentUser.id);
-  if (!friends.length) { friendsEl.textContent = 'None of the people you follow are here tonight.'; return; }
+  if (!friends.length) { friendsEl.textContent = failed ? '' : 'None of the people you follow are here tonight.'; return; }
   const names = friends.map(r => r.profiles?.display_name || 'Someone');
   const label = names.length === 1 ? `${names[0]} is here`
     : names.length === 2 ? `${names[0]} and ${names[1]} are here`
@@ -11373,7 +11497,7 @@ function refreshCheckInCounters() {
   // Venue sheet people line (item 3): re-read real rows after a check-in.
   document.querySelectorAll('#modalOverlay.open [data-vs-people]').forEach(el => {
     const v = state.venues.find(x => String(x.id) === String(el.dataset.vsPeople));
-    if (v) { _vsCheckinsCache = null; _vsLoadPeople(v); }
+    if (v) { _vsResetCheckinsCache(); _vsLoadPeople(v); }
   });
   // Simple label buttons (in-card buttons): hero/compact/std
   document.querySelectorAll('.card-hero-going-btn, .card-std-checkin, .card-compact-checkin').forEach(btn => {
@@ -13509,6 +13633,7 @@ async function openTaggedPhoto(postId) {
   const composed = `photo-${postId}`;
   const inFeed = (Array.isArray(_socialItems) ? _socialItems : []).find(i => i.id === composed);
   const item = inFeed || await fetchPostById(composed, 'photo');
+  if (item === null) { showToast("Couldn't load this photo — try again"); return; }
   if (!item) { showToast('This photo is no longer available'); return; }
   if (typeof openImmersiveViewer === 'function') {
     openImmersiveViewer(composed, [item]);
@@ -13665,7 +13790,8 @@ async function openAddToList(venueId) {
   document.getElementById('addToListOverlay')?.remove();
   var html = '<div class="sheet"><div class="sheet-handle"></div>' +
     '<div class="sheet-title">Add to list</div>' +
-    (lists.length ? lists.map(function(l) {
+    // null = the read FAILED — never "No lists yet" at someone who has lists.
+    (lists === null ? _pfErrorHTML('your lists', 'openAddToList(\'' + venueId + '\')') : lists.length ? lists.map(function(l) {
       return '<button class="add-list-row' + (l.hasVenue ? ' in-list' : '') + '" onclick="doAddToList(\'' + l.id + '\',\'' + venueId + '\',this)">' +
         '<span>' + (l.cover_emoji || '\uD83C\uDF78') + ' ' + esc(l.title) + '</span>' +
         '<span class="add-list-check">' + (l.hasVenue ? '\u2713' : '+') + '</span>' +

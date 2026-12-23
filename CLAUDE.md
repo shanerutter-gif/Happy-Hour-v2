@@ -234,8 +234,11 @@ session from `localStorage['spotd-admin-session']`** (set via
 `"Admins manage board_cards"` RLS policy (`is_giveaway_admin()`). The service
 key that used to be hardcoded here was removed 2026-07-11 (audit S1).
 
-**Dashboard widget at `admin.html:7088`** queries the same table for due-soon
-non-done tasks ("Due / Upcoming Tasks" card on the admin landing page).
+**Dashboard widget** (`loadDashboard` in `admin.html`) queries the same table for
+due-soon non-done tasks ("Due / Upcoming Tasks" card on the admin landing page).
+
+**Social posts on the Marketing tab** come live from `content_posts` through
+`js/content-state.js`, read-only. They are not `board_cards` rows; don't add them there.
 
 **For any "project / TODO / kanban / task tracker" ask: extend this. Do not build a parallel system.**
 
@@ -608,6 +611,7 @@ directly in the city they chose (`enterCity` reads it on next load).
 - `docs/giveaway.md` — giveaway + referral system spec (**giveaway RETIRED 2026-09-29**; referral half still accurate)
 - `docs/editor-account.md` — official editorial account model (`is_official` flag, auto-follow triggers)
 - `docs/blog-routine.md` — the automated twice-weekly blog routine a scheduled Claude session runs (DB-backed, draft-for-approval)
+- `docs/seo-change-log.md` — one entry per SEO copy change, with its GSC baseline and revert rule. Add to it with every such change.
 
 ---
 
@@ -677,6 +681,12 @@ Weekend-events posts (time-sensitive, short shelf life): font fix + Article sche
 
 - 2026-12-15 · **Item 14 follow-ups (not built).** (1) The admin MCP `site_traffic` tool still uses the per-pageview `ae_traffic_breakdown('source')`; switch it to `ae_traffic_sources` so AI-assistant referrals and the direct split reach the MCP too. (2) Re-tune the team/QA rule and the suspected-automated thresholds (≤2s, ≥3 countries/hour) once Jeff's step-1 diagnostic results are in. (3) `ae_recent_journeys` and the App Users RPCs don't exclude team sessions yet. (4) iOS Simulator sessions can't be detected by UA; a `?qa=1` launch flag that tags the session would cover them.
 
+- 2026-12-23 · **Build Desk brief follow-ups (not built).**
+  - (1) `/drink-math/<city>` (and `/price-check/<city>`) are slow on the first request after a deploy (4.35s once for SD drink-math): `loadSavingsData` pages all ~3,991 venues before the edge cache is warm. Fix by precomputing, or by fetching only the venues that have price pairs. Keep the `fetchAllRows` order, because canonical slugs depend on it.
+  - (2) An admin MCP tool that stages a week's posts as draft `content_posts` rows, so the review packet lands in the portal's own store.
+  - (3) Pull-to-refresh on the Trending sub-tab renders the public feed.
+  - (4) Hub pages link venues by `slugify(name)`, so two venues with one name in different cities can link to the wrong one.
+  - (5) `ccDeletePostFromDb` ignores a failed delete and still says "Post deleted".
 - 2026-12-16 · **Item 19 follow-ups (not built).**
   - (1) Generate the game editions' sitemap entries dynamically from pair counts, instead of the static list in `sitemap-pages.xml`.
   - (2) A per-round "why" line (the item's source page) on the end screen.
@@ -721,6 +731,27 @@ ships, move it to "Recent decisions" with the PR or commit.
 
 Append-only architectural / vendor decisions. One line per entry.
 
+- 2026-12-23 · **Build Desk brief Dec 21, batch 1: a failed read never looks like an empty one (tri-state v2).**
+  - **Convention, now in every feed / venue-sheet / onboarding read in the data helper file:** `null` = the read FAILED, `[]` = it worked and there is nothing. PostgREST errors arrive in `error`, they are not thrown, so check `error` on every query, the enrichment ones included (a failed profiles read used to render everyone as "Someone").
+    - `fetchPostById`: `null` = failed, `false` = the post is gone.
+    - A read that fails returns null only when nothing true can be shown. If the posts loaded and a side read failed, the posts show.
+  - **Stale beats blank:** a failed refresh keeps the rows on screen and adds `_staleNoteHTML(what, retryCall)` ("Couldn't refresh …", Try again). There is no new cache: it reuses the rows already in memory (`_vsStaleCheckins` for tonight's check-ins, keyed by city + local day). Likes / saves / comment counts keep their last known values. The notification badge keeps its count.
+  - **`state._venuesCity`** is the city whose venues are in `state.venues`. `applyFilters` and `_renderCardsNow` do nothing until it matches `state.city`, so one city's venues never paint under another's name. **Anything that fills `state.venues` must set it.** `enterCity` drops a late answer for a city you've left.
+  - Onboarding: the neighbourhood pick waits for the city's venues (`window._obPicksPending`), and the opener shows "Couldn't load tonight's deals" + Try again. The social-proof numbers are untouched.
+  - The Dec 14 brief behind "Feed F1/F2" and "onboarding F2/F3" wasn't reachable, so those were done by the same rule across the feed and onboarding reads.
+  - Guard: `tests/tristate-v2-2026-12-21.test.mjs`. Cache: `?v=20261223a`.
+- 2026-12-23 · **Batch 2: the admin shows one state per social post, and one definition per number.**
+  - **`content_posts` is the only store for social posts. Never copy a post into `board_cards`.** `js/content-state.js` (`SpotdContentState`) is the shared reading: draft → To Do, approved or scheduled → In Progress, published → Done, plus "slot passed" for a draft whose time has gone. The Dashboard uses it, and the Project Board's **Marketing** tab shows the posts read-only (last 14 days, upcoming and undated); tapping one opens it in the Content Calendar (`ccOpenPost`).
+  - **Why they disagreed:** the Calendar read once at script load. Signed out, RLS answers 200 with no rows, and that empty answer stayed up after sign-in; a failed read silently showed an old localStorage copy. It now loads each time the page opens (`ccInit` from `showPage`) and has no localStorage fallback.
+  - The Dashboard's task tile asked `board_cards` for `status`, which doesn't exist (the column is `col`), so it always said "No open tasks". Its reads are tri-state now, and its "today" is the local day.
+  - `admin/board.html`: a session that fails to start, or a failed read, says so. It used to read as signed out and show "No cards", or leave the previous tab's cards up.
+  - **Numbers** (`sql/reconcile-dashboard-definitions-20261223.sql`, **APPLIED**, ends with a self-check that rolls back on a mismatch):
+    - Session / visitor = a human, non-team session / browser with at least one `page_view` in the window, in `ae_traffic_kpis`, `ae_traffic_timeseries`, `ae_bot_kpis`, `ae_bot_timeseries` and `ae_traffic_sources`.
+    - Attribution header and sources = accounts CREATED in the window, demo accounts excluded. New overload `admin_attribution_coverage(p_since, p_until)`: pass the exact window, never a rounded day count.
+    - Source rows are asked for with `p_limit: 1000`; at 40 the tail was cut and they summed to less than the Sessions card.
+    - Each panel states its definition inline. Traffic and Attribution still differ when their date ranges differ, and the label says so.
+  - Guards: `tests/content-canonical-state.test.mjs`, `tests/dashboard-definitions.test.mjs`, `tests/dashboard-definitions-traffic.test.mjs`, and `tests/scripts-parse.test.mjs` (every browser script parses).
+- 2026-12-23 · **Batch 3: editorial intros on North Park and Gaslamp only.** `EDITORIAL_INTROS` in `api/happy-hour.js`, keyed `city/hood-slug`; every fact is computed from the venues that page lists, so it can't drift from the list below it. No rank is claimed on a tie. The `?day=` views, titles, metas and JSON-LD are unchanged. Revert one page by deleting its key. **Log every SEO copy change in `docs/seo-change-log.md`.** Guard: `tests/hood-editorial-intros.test.mjs`.
 - 2026-12-16 · **Item 21: Price Check is now a real game in the app, and it no longer lands on the Offline Mode venue list.**
   - **Root cause of the wrong landing:** the old Tonight-home entry was an `<a href="/price-check…?inapp=1">`, which made the main frame navigate away from the app. When that navigation failed (the Vercel Security Checkpoint challenge, a network error, or a 503 from the handler), the native iOS shell showed its Offline Mode venue list. **Rule: in-app features never navigate the main frame to a server page. Load the data with JSON and mount the feature inside the app.**
   - **Entry:** `priceCheckEntryHTML()` is now a `<button class="pc-entry-card">`. It has a "Game" badge, bobbing drinks and a pulsing round play button, and calls `openPriceCheck(via)`.

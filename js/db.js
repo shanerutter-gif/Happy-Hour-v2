@@ -1383,7 +1383,8 @@ async function fetchActivityFeed(userIds, limit = 30) {
     const rows = data || [];
     const ids = [...new Set(rows.map(r => r.user_id).filter(Boolean))];
     if (ids.length) {
-      const { data: profiles } = await db.from('profiles').select('id, display_name, avatar_emoji, avatar_url, username, is_official').in('id', ids);
+      const { data: profiles, error: profErr } = await db.from('profiles').select('id, display_name, avatar_emoji, avatar_url, username, is_official').in('id', ids);
+      if (profErr) throw profErr;
       const pMap = {};
       (profiles || []).forEach(p => { pMap[p.id] = p; });
       rows.forEach(r => { r.profiles = pMap[r.user_id] || null; });
@@ -2067,8 +2068,10 @@ async function fetchCheckinPhotos(venueId, limit = 20) {
     // Enrich with display names
     const userIds = [...new Set(rows.map(r => r.user_id).filter(Boolean))];
     if (userIds.length) {
-      const { data: profiles } = await db.from('profiles')
+      const { data: profiles, error: profErr } = await db.from('profiles')
         .select('id, display_name, avatar_emoji, avatar_url, is_official').in('id', userIds);
+      // A failed author lookup would credit every post to "Someone".
+      if (profErr) throw profErr;
       const pMap = {};
       (profiles || []).forEach(p => { pMap[p.id] = p; });
       rows.forEach(r => { r.profile = pMap[r.user_id] || null; });
@@ -2146,20 +2149,23 @@ async function uploadProfilePhoto(file, userId, type) {
 }
 
 // ── SOCIAL COMMENTS ───────────────────────────────────
+// null = the read FAILED (the sheet offers a retry, not "No comments yet").
 async function fetchComments(postId, postType) {
   try {
-    const { data } = await db.from('social_comments')
+    const { data, error } = await db.from('social_comments')
       .select('id, user_id, post_id, post_type, text, created_at')
       .eq('post_id', postId)
       .eq('post_type', postType)
       .order('created_at', { ascending: true })
       .limit(50);
+    if (error) throw error;
     if (!data || !data.length) return [];
     const uids = [...new Set(data.map(c => c.user_id))];
-    const { data: profiles } = await db.from('profiles').select('id, display_name, avatar_emoji, avatar_url, is_official').in('id', uids);
+    const { data: profiles, error: profErr } = await db.from('profiles').select('id, display_name, avatar_emoji, avatar_url, is_official').in('id', uids);
+    if (profErr) throw profErr;
     const pmap = Object.fromEntries((profiles||[]).map(p => [p.id, p]));
     return data.map(c => ({ ...c, profile: pmap[c.user_id] || {} }));
-  } catch(e) { console.error('fetchComments:', e); return []; }
+  } catch(e) { console.error('fetchComments:', e); return null; }
 }
 
 async function addComment(postId, postType, userId, text) {
@@ -2179,18 +2185,22 @@ async function addComment(postId, postType, userId, text) {
   } catch(e) { console.error('addComment:', e); return null; }
 }
 
+// fetchCommentCountsBulk / fetchLikesBulk / fetchMySavesBulk return null when
+// the read FAILED, so callers keep the state they already show instead of
+// repainting every post as unliked, unsaved and comment-free.
 async function fetchCommentCountsBulk(postIds) {
   try {
     if (!postIds.length) return {};
-    const { data } = await db.from('social_comments')
+    const { data, error } = await db.from('social_comments')
       .select('post_id')
       .in('post_id', postIds);
+    if (error) throw error;
     const map = {};
     (data || []).forEach(r => {
       map[r.post_id] = (map[r.post_id] || 0) + 1;
     });
     return map;
-  } catch(e) { console.error('fetchCommentCountsBulk:', e); return {}; }
+  } catch(e) { console.error('fetchCommentCountsBulk:', e); return null; }
 }
 
 // ── SOCIAL LIKES ──────────────────────────────────────
@@ -2207,16 +2217,17 @@ async function fetchLikes(postId, postType) {
 async function fetchLikesBulk(postIds) {
   try {
     if (!postIds.length) return {};
-    const { data } = await db.from('social_likes')
+    const { data, error } = await db.from('social_likes')
       .select('post_id, user_id')
       .in('post_id', postIds);
+    if (error) throw error;
     const map = {};
     (data || []).forEach(r => {
       if (!map[r.post_id]) map[r.post_id] = [];
       map[r.post_id].push(r.user_id);
     });
     return map;
-  } catch(e) { console.error('fetchLikesBulk:', e); return {}; }
+  } catch(e) { console.error('fetchLikesBulk:', e); return null; }
 }
 
 // ── POST SAVES (bookmarks) ────────────────────────────
@@ -2225,12 +2236,13 @@ async function fetchLikesBulk(postIds) {
 async function fetchMySavesBulk(postIds) {
   try {
     if (!currentUser || !postIds.length) return new Set();
-    const { data } = await db.from('post_saves')
+    const { data, error } = await db.from('post_saves')
       .select('post_id')
       .eq('user_id', currentUser.id)
       .in('post_id', postIds);
+    if (error) throw error;
     return new Set((data || []).map(r => r.post_id));
-  } catch(e) { return new Set(); }
+  } catch(e) { console.warn('fetchMySavesBulk:', e); return null; }
 }
 
 // Hydrate a single post item with author profile, venue name, and the
@@ -2248,33 +2260,36 @@ async function _hydratePostExtras(item, venueId, userId) {
       fetchCommentCountsBulk([item.id]),
       fetchMySavesBulk([item.id]),
     ]);
+    if (profRes.error) return null; // would render the post as "Someone"'s
     item.profile = profRes.data || item.profile || null;
     if (venRes.data) { item.venue_name = venRes.data.name; item.neighborhood = venRes.data.neighborhood; }
-    const likers = likes[item.id] || [];
+    const likers = (likes || {})[item.id] || [];
     item._likeCount = likers.length;
     item._liked = currentUser ? likers.includes(currentUser.id) : false;
-    item._commentCount = cmts[item.id] || 0;
-    item._saved = saves.has(item.id);
+    item._commentCount = (cmts || {})[item.id] || 0;
+    item._saved = !!saves && saves.has(item.id);
   } catch (e) { /* best-effort hydration */ }
   return item;
 }
 
 // Resolve a single post from its composed feed id ("photo-<uuid>",
 // "activity-<uuid>", "going-<uuid>"). Used when a notification points at a post
-// that isn't in the currently-loaded feed. Returns a feed-shaped item or null.
+// that isn't in the currently-loaded feed. Returns a feed-shaped item, false when
+// the post no longer exists, or null when the read FAILED.
 async function fetchPostById(composedId, postType) {
-  if (!composedId) return null;
+  if (!composedId) return false;
   try {
     const dash = composedId.indexOf('-');
-    if (dash < 0) return null;
+    if (dash < 0) return false;
     const prefix = composedId.slice(0, dash);
     const rawId = composedId.slice(dash + 1);
 
     if (prefix === 'photo') {
-      const { data: r } = await db.from('checkin_photos')
+      const { data: r, error } = await db.from('checkin_photos')
         .select('id, user_id, venue_id, custom_venue, photo_url, media_urls, media_captions, caption, title, body, post_type, edited, created_at')
         .eq('id', rawId).maybeSingle();
-      if (!r) return null;
+      if (error) throw error;
+      if (!r) return false;
       const item = {
         id: `photo-${r.id}`, post_id_raw: r.id,
         type: r.post_type === 'editorial' ? 'editorial' : r.post_type === 'text' ? 'text' : 'photo',
@@ -2288,10 +2303,11 @@ async function fetchPostById(composedId, postType) {
     }
 
     if (prefix === 'activity') {
-      const { data: r } = await db.from('activity_feed')
+      const { data: r, error } = await db.from('activity_feed')
         .select('id, user_id, activity_type, venue_id, venue_name, neighborhood, meta, created_at')
         .eq('id', rawId).maybeSingle();
-      if (!r) return null;
+      if (error) throw error;
+      if (!r) return false;
       const meta = r.meta || {};
       const item = {
         id: `activity-${r.id}`, type: r.activity_type, user_id: r.user_id,
@@ -2303,10 +2319,11 @@ async function fetchPostById(composedId, postType) {
     }
 
     if (prefix === 'going') {
-      const { data: r } = await db.from('check_ins')
+      const { data: r, error } = await db.from('check_ins')
         .select('id, user_id, venue_id, created_at')
         .eq('id', rawId).maybeSingle();
-      if (!r) return null;
+      if (error) throw error;
+      if (!r) return false;
       const item = {
         id: `going-${r.id}`, type: 'going_tonight', user_id: r.user_id,
         venue_id: r.venue_id, caption: '', created_at: r.created_at,
@@ -2314,7 +2331,7 @@ async function fetchPostById(composedId, postType) {
       return await _hydratePostExtras(item, r.venue_id, r.user_id);
     }
 
-    return null;
+    return false;
   } catch (e) { console.error('fetchPostById:', e); return null; }
 }
 
@@ -2376,9 +2393,10 @@ async function fetchMySavedPosts(limit = 60) {
       .map(s => s.post_id.slice(6));
     let photos = [];
     if (photoIds.length) {
-      const { data } = await db.from('checkin_photos')
+      const { data, error: photosErr } = await db.from('checkin_photos')
         .select('id, user_id, venue_id, custom_venue, photo_url, media_urls, caption, title, body, post_type, city_slug, created_at, edited')
         .in('id', photoIds);
+      if (photosErr) throw photosErr;
       photos = data || [];
     }
 
@@ -2397,6 +2415,7 @@ async function fetchMySavedPosts(limit = 60) {
         ? db.from('venues').select('id, name, neighborhood').in('id', venueIds)
         : Promise.resolve({ data: [] }),
     ]);
+    if (pRes.error) throw pRes.error;
     const pMap = {}; (pRes.data || []).forEach(p => pMap[p.id] = p);
     const vMap = {}; (vRes.data || []).forEach(v => vMap[v.id] = v);
 
@@ -2469,7 +2488,7 @@ async function toggleLike(postId, postType, userId) {
 
 // ── NOTIFICATIONS (table-backed, with read state) ─────
 // Returns the user's most recent notifications, hydrated with the actor's
-// profile. Empty array if not signed in or on error.
+// profile. [] = none (or signed out); null = the read FAILED.
 async function fetchMyNotifications(limit = 50) {
   if (!currentUser) return [];
   try {
@@ -2478,29 +2497,32 @@ async function fetchMyNotifications(limit = 50) {
       .eq('user_id', currentUser.id)
       .order('created_at', { ascending: false })
       .limit(limit);
-    if (error || !data?.length) return data || [];
+    if (error) throw error;
+    if (!data?.length) return [];
     const actorIds = [...new Set(data.map(n => n.actor_id).filter(Boolean))];
     if (actorIds.length) {
-      const { data: profiles } = await db.from('profiles')
+      const { data: profiles, error: profErr } = await db.from('profiles')
         .select('id, display_name, avatar_emoji, avatar_url, username, is_official')
         .in('id', actorIds);
+      if (profErr) throw profErr;
       const pMap = {};
       (profiles || []).forEach(p => { pMap[p.id] = p; });
       data.forEach(n => { n.actor = pMap[n.actor_id] || null; });
     }
     return data;
-  } catch (e) { return []; }
+  } catch (e) { console.warn('fetchMyNotifications error', e); return null; }
 }
 
 async function fetchUnreadNotificationCount() {
   if (!currentUser) return 0;
   try {
-    const { count } = await db.from('notifications')
+    const { count, error } = await db.from('notifications')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', currentUser.id)
       .is('read_at', null);
+    if (error) throw error;
     return count || 0;
-  } catch (e) { return 0; }
+  } catch (e) { return null; } // failed, not "nothing unread"
 }
 
 async function markAllNotificationsRead() {
@@ -2637,6 +2659,11 @@ async function fetchSocialFeed(citySlug, followingIds = [], limit = 60) {
     const activity = activityRes.status === 'fulfilled' ? (activityRes.value.data || []) : [];
     const going    = goingRes.status    === 'fulfilled' ? (goingRes.value.data    || []) : [];
 
+    // Nothing to show AND a supplementary read failed: we don't know that the
+    // city is quiet, so this is a failed load, not "Be the first in {city}".
+    const readFailed = r => r.status !== 'fulfilled' || !!r.value.error;
+    if (!photos.length && !activity.length && !going.length && (readFailed(activityRes) || readFailed(goingRes))) return null;
+
     // Collect all unique user IDs and venue IDs across all sources up-front so
     // the two enrichment queries can fire in parallel instead of sequentially.
     const allUserIds = [...new Set([
@@ -2665,6 +2692,9 @@ async function fetchSocialFeed(citySlug, followingIds = [], limit = 60) {
             .in('id', venueIds)
         : Promise.resolve({ data: [] }),
     ]);
+
+    // Without authors every card reads "Someone": fail the load instead.
+    if (profilesRes.error) { console.error('fetchSocialFeed profiles error', profilesRes.error); return null; }
 
     const pMap = {};
     (profilesRes.data || []).forEach(p => { pMap[p.id] = p; });
@@ -2773,7 +2803,7 @@ async function fetchSocialFeed(citySlug, followingIds = [], limit = 60) {
     return deduped.slice(0, limit);
   } catch(e) {
     console.error('fetchSocialFeed error', e);
-    return [];
+    return null; // failed, not empty — loadSocialFeed gates on null
   }
 }
 
@@ -2858,21 +2888,25 @@ async function removeFromList(listId, venueId) {
   return !error;
 }
 
+// null = either read FAILED. The second matters as much as the first: without
+// it every list shows "+", and a tap adds the venue to a list twice.
 async function fetchListsContainingVenue(venueId) {
   if (!currentUser) return [];
   try {
-    const { data: lists } = await db.from('user_lists')
+    const { data: lists, error: listsErr } = await db.from('user_lists')
       .select('id, title, cover_emoji')
       .eq('user_id', currentUser.id)
       .order('updated_at', { ascending: false });
+    if (listsErr) throw listsErr;
     if (!lists?.length) return [];
-    const { data: items } = await db.from('list_items')
+    const { data: items, error: itemsErr } = await db.from('list_items')
       .select('list_id')
       .eq('venue_id', venueId)
       .in('list_id', lists.map(l => l.id));
+    if (itemsErr) throw itemsErr;
     const inSet = new Set((items || []).map(i => i.list_id));
     return lists.map(l => ({ ...l, hasVenue: inSet.has(l.id) }));
-  } catch(e) { return []; }
+  } catch(e) { console.warn('fetchListsContainingVenue error', e); return null; }
 }
 
 async function toggleListSave(listId) {
@@ -2931,7 +2965,7 @@ async function fetchTodayCheckInsWithProfiles(citySlug) {
     const rows = await _attachCheckinProfiles(data || []);
     const me = typeof currentUser !== 'undefined' && currentUser ? currentUser.id : null;
     return rows.filter(r => r.user_id === me || (r.profiles && r.profiles.is_public !== false));
-  } catch(e) { console.warn('fetchTodayCheckInsWithProfiles error', e); return []; }
+  } catch(e) { console.warn('fetchTodayCheckInsWithProfiles error', e); return null; } // null = read FAILED; [] = nobody is out tonight
 }
 
 // People on the map (item 11): recent user check-ins in a city since `sinceIso`,

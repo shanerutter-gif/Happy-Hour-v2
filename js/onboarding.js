@@ -556,6 +556,14 @@ async function obApplyPicksToFeed() {
     if (typeof enterCity !== 'function') return;
     await enterCity(picks.citySlug, cfg.name, cfg.state);
   }
+  // The city's spots aren't in memory (still loading, or the read failed), so
+  // the Area options can't be checked yet: don't spend the once-only stamp or
+  // count a hood miss. enterCity calls back here when the city loads.
+  if (typeof state !== 'undefined' && state._venuesCity !== picks.citySlug) {
+    window._obPicksPending = picks.citySlug;
+    return;
+  }
+  window._obPicksPending = null;
   // Once per picks signature in this tab session: later city entries
   // (auth changes, returns) must not re-impose the onboarding filter.
   var sig = picks.citySlug + '|' + picks.neighborhood;
@@ -969,14 +977,24 @@ function _obOpenOverLiveCity() {
   _obSetLiveCopy(null);
   try {
     var inCity = typeof state !== 'undefined' && state.city && state.city.slug === slug;
-    if (!inCity && typeof enterCity === 'function') enterCity(slug, cfg.name, cfg.state);
+    var loadFailed = inCity && state._venuesFailed === slug;
+    if ((!inCity || loadFailed) && typeof enterCity === 'function') enterCity(slug, cfg.name, cfg.state);
   } catch (e) {}
   var tries = 0;
+  var run = obState._liveRun = (obState._liveRun || 0) + 1;
   (function wait() {
-    var ready = false;
-    try { ready = typeof state !== 'undefined' && state.city && state.city.slug === slug && state.venues && state.venues.length > 0; } catch (e) {}
+    if (obState._liveRun !== run) return;  // a newer call took over
+    var ready = false, broke = false;
+    // _venuesCity, not just "some venues": while a city loads, state.venues
+    // still holds the previous city's rows.
+    try {
+      ready = typeof state !== 'undefined' && state.city && state.city.slug === slug && state._venuesCity === slug && state.venues.length > 0;
+      broke = !ready && typeof state !== 'undefined' && state._venuesFailed === slug;
+    } catch (e) {}
     if (ready) { _obRenderLiveDeals(); return; }
-    if (++tries > 40) { _obSetLiveCopy({ empty: true }); return; }  // ~10s: give up quietly
+    // The read failed, or ~10s went by: say so. An empty box reads as "no
+    // deals tonight".
+    if (broke || ++tries > 40) { _obSetLiveCopy({ error: true }); return; }
     setTimeout(wait, 250);
   })();
 }
@@ -1047,7 +1065,11 @@ function _obRenderLiveDeals() {
 function _obSetLiveCopy(st) {
   var box = document.getElementById('obLiveDeals');
   if (!box) return;
-  if (!st) { box.innerHTML = '<div class="ob-ld-skel"></div><div class="ob-ld-skel"></div><div class="ob-ld-skel"></div>'; box.classList.remove('ob-ld--ready'); return; }
+  if (!st) { box.innerHTML = '<div class="ob-ld-skel"></div><div class="ob-ld-skel"></div><div class="ob-ld-skel"></div>'; box.classList.remove('ob-ld--ready', 'ob-ld--empty'); return; }
+  if (st.error) {
+    box.innerHTML = '<div class="ob-ld-error" role="status"><span>Couldn\'t load tonight\'s deals.</span><button type="button" class="home-row-cta" onclick="_obOpenOverLiveCity()">Try again</button></div>';
+    return;
+  }
   if (st.empty) { box.innerHTML = ''; box.classList.add('ob-ld--empty'); }
 }
 
