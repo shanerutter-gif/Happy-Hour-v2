@@ -619,6 +619,10 @@
     .cc-lapsed-group .cc-post-card { margin-bottom:4px; }
     .cc-list-group-head { font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--coral); margin:14px 0 2px; font-family:'DM Sans',sans-serif; }
     .cc-list-item.lapsed { border:1.5px solid var(--coral); }
+    .cc-load-note { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 0 14px; padding:10px 14px; border:1px solid var(--coral); border-radius:10px; background:rgba(255,107,74,0.08); font-size:13px; }
+    .cc-load-note button, .dash-fail button { border:1px solid var(--border2); background:var(--card); color:var(--text); border-radius:999px; padding:6px 14px; font-size:12px; font-weight:700; cursor:pointer; }
+    .dash-fail { padding:20px; text-align:center; color:var(--muted); font-size:13px; }
+    .dash-fail button { margin-left:8px; }
 
     /* AP2 (Leo 2026-10-19): table armour — headers carry the metric + window,
        status reads as a chip, totals rows are visually unmistakable, and zebra
@@ -2713,6 +2717,7 @@ in San Diego</textarea>
           <div class="cc-stat-card"><div class="cc-stat-num" id="cc-stat-lapsed" style="color:var(--coral)">0</div><div class="cc-stat-label">Lapsed</div></div>
           <div class="cc-stat-card"><div class="cc-stat-num" id="cc-stat-month" style="color:var(--coral)">0</div><div class="cc-stat-label">This Month</div></div>
         </div>
+        <div id="cc-load-note"></div>
 
         <!-- Toolbar -->
         <div class="cc-toolbar">
@@ -3080,6 +3085,7 @@ in San Diego</textarea>
   </div>
 </div>
 
+<script src="/js/content-state.js?v=20261223a"></script>
 <script>
   const SUPABASE_URL  = 'https://opcskuzbdfrlnyhraysk.supabase.co';
   const SUPABASE_ANON = 'sb_publishable_M97B-GmwsRF6xPVahp_ytw_49nI9igs';
@@ -3906,8 +3912,12 @@ in San Diego</textarea>
       if (iframe && !iframe.dataset.loaded) {
         iframe.src = '/admin/board.html';
         iframe.dataset.loaded = '1';
+      } else if (iframe) {
+        // Already open: re-read, so cards changed elsewhere aren't stale here.
+        try { iframe.contentWindow.refreshBoard(); } catch (e) { /* still loading */ }
       }
     }
+    if (page === 'content-calendar') ccInit();
     if (page === 'crm')            loadCrmPipeline();
     if (page === 'crm-contacts')   loadCrmContacts();
     if (page === 'team')           loadTeamPage();
@@ -6313,38 +6323,42 @@ in San Diego</textarea>
   const CC_PUBLISHABLE = ['twitter','facebook','linkedin','reddit','nextdoor'];
   const CC_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
-  // ── PERSISTENCE (Supabase content_posts table or localStorage fallback) ──
-  let _ccUseSupabase = false;
-
-  async function ccCheckTable() {
-    try {
-      const r = await authFetch(`${SUPABASE_URL}/rest/v1/content_posts?select=id&limit=1`, { headers: svcHeaders() });
-      if (r.ok) { _ccUseSupabase = true; return true; }
-    } catch(e) {}
-    return false;
-  }
+  // ── PERSISTENCE (Supabase content_posts) ──
+  // content_posts is the only store. A failed read says so and keeps the rows
+  // already on screen: it used to fall back to an old copy in this browser's
+  // localStorage, so the Calendar showed different posts from the Dashboard
+  // and the Project Board without a word.
+  let _ccUseSupabase = true;
+  let _ccLoaded = false;      // rows from the database are on screen
+  let _ccLoadFailed = false;  // the latest read failed
+  let _ccLoadPromise = null;
 
   async function ccLoadPosts() {
-    if (_ccUseSupabase) {
-      try {
-        const r = await authFetch(`${SUPABASE_URL}/rest/v1/content_posts?select=*&order=scheduled_date.asc`, { headers: svcHeaders() });
-        if (r.ok) {
-          _ccPosts = await r.json();
-          _ccPosts.forEach(p => {
-            if ((!p.platforms || !p.platforms.length) && p.platform) {
-              p.platforms = [p.platform];
-            }
-          });
-          ccRender(); return;
-        }
-      } catch(e) {}
-    }
-    // Fallback to localStorage
+    let rows = null;
     try {
-      const stored = localStorage.getItem(CC_STORAGE_KEY);
-      if (stored) _ccPosts = JSON.parse(stored);
-    } catch(e) {}
+      const r = await authFetch(`${SUPABASE_URL}/rest/v1/content_posts?select=*&order=scheduled_date.asc,scheduled_time.asc`, { headers: svcHeaders() });
+      if (r.ok) rows = await r.json();
+      else console.error('content_posts read failed:', r.status);
+    } catch(e) { console.error('content_posts read failed:', e); }
+    _ccLoadFailed = !Array.isArray(rows);
+    if (!_ccLoadFailed) {
+      _ccLoaded = true;
+      _ccPosts = rows;
+      _ccPosts.forEach(p => {
+        if ((!p.platforms || !p.platforms.length) && p.platform) {
+          p.platforms = [p.platform];
+        }
+      });
+    }
     ccRender();
+  }
+
+  function ccLoadNoteHtml() {
+    if (!_ccLoadFailed) return '';
+    const msg = _ccLoaded
+      ? "Couldn't refresh. These are the posts from the last load."
+      : "Couldn't load the posts, so nothing is shown here. That doesn't mean there are none.";
+    return `<div class="cc-load-note" role="alert"><span>${msg}</span><button type="button" onclick="ccInit()">Try again</button></div>`;
   }
 
   async function ccSavePosts() {
@@ -6595,6 +6609,7 @@ in San Diego</textarea>
   // ── RENDER ──
   function ccRender() {
     document.getElementById('cc-month-label').textContent = CC_MONTHS[_ccMonth] + ' ' + _ccYear;
+    document.getElementById('cc-load-note').innerHTML = ccLoadNoteHtml();
     ccRenderStats();
     if (_ccView === 'calendar') ccRenderCalendar();
     else ccRenderList();
@@ -6617,6 +6632,8 @@ in San Diego</textarea>
     const lapsedEl = document.getElementById('cc-stat-lapsed');
     if (lapsedEl) lapsedEl.textContent = lapsed;
     document.getElementById('cc-stat-month').textContent = month;
+    // Nothing has been read yet: a 0 here would be a claim we can't make.
+    if (!_ccLoaded) document.querySelectorAll('.cc-stat-num').forEach(el => { el.textContent = '—'; });
   }
 
   function ccRenderCalendar() {
@@ -6704,6 +6721,10 @@ in San Diego</textarea>
     });
     const dates = Object.keys(postsByDate).sort();
 
+    if (!dates.length && !_ccLoaded) {
+      grid.innerHTML = `<div class="cc-agenda-empty">${_ccLoadFailed ? "Couldn't load the posts." : 'Loading posts…'}</div>`;
+      return;
+    }
     if (!dates.length) {
       grid.innerHTML = `<div class="cc-agenda-empty">No posts scheduled for ${CC_MONTHS[_ccMonth]} ${_ccYear} yet.<br><br><button class="cc-new-btn" onclick="ccOpenCompose()">+ New Post</button></div>`;
       return;
@@ -6761,6 +6782,10 @@ in San Diego</textarea>
     // Sort by date
     const sorted = [...filtered].sort((a, b) => (a.scheduled_date || '').localeCompare(b.scheduled_date || ''));
 
+    if (!sorted.length && !_ccLoaded) {
+      list.innerHTML = `<div style="text-align:center;padding:48px;color:var(--muted)">${_ccLoadFailed ? "Couldn't load the posts." : 'Loading posts…'}</div>`;
+      return;
+    }
     if (!sorted.length) {
       list.innerHTML = '<div style="text-align:center;padding:48px;color:var(--muted)">No posts yet. Click <strong>+ New Post</strong> to get started.</div>';
       return;
@@ -7124,12 +7149,28 @@ in San Diego</textarea>
   }
 
   // ── INIT ──
-  async function ccInit() {
-    await ccCheckTable();
-    await ccLoadPosts();
+  // Runs every time the page opens (showPage), never at script load: before
+  // sign-in the database answers with no rows, and that empty answer used to
+  // stay on screen for the whole session.
+  function ccInit() {
+    if (!_ccLoadPromise) {
+      if (!_ccLoaded) ccRender();
+      _ccLoadPromise = ccLoadPosts().finally(() => { _ccLoadPromise = null; });
+    }
+    return _ccLoadPromise;
   }
-  // Load when page shows
-  ccInit();
+
+  // The Project Board shows social posts read-only; tapping one lands here.
+  async function ccOpenPost(id) {
+    showPage('content-calendar');
+    await ccInit();
+    const post = _ccPosts.find(p => p.id === id);
+    if (!post) { showToast(_ccLoadFailed ? "Couldn't load that post. Try again." : 'That post is no longer in the calendar.'); return; }
+    const d = ccSlotDate(post);
+    if (d) { _ccYear = d.getFullYear(); _ccMonth = d.getMonth(); }
+    ccRender();
+    ccOpenCompose(id);
+  }
 
   // ── EMAIL BUILDER ─────────────────────────────────────
   let _ebSections = [
@@ -8091,8 +8132,14 @@ ${sectionsMjml}
     const h = svcHeaders();
     const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
     const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
-    const today = new Date().toISOString().slice(0, 10);
-    const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    // The day on this device. A UTC day rolls over at 4 or 5 PM Pacific and
+    // dropped today's posts and tasks for the rest of the evening.
+    const today = SpotdContentState.localDay();
+    // null = the read failed; [] = it worked and there is nothing.
+    const read = path => authFetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: h })
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .catch(e => { console.error('Dashboard read failed:', path.split('?')[0], e); return null; });
+    const failed = what => `<div class="dash-fail">Couldn't load ${what}.<button type="button" onclick="loadDashboard()">Try again</button></div>`;
 
     try {
       const [venueCount, users, checkins30, pendingReqs, feedback, socialPosts, boardTasks, recentCheckins] = await Promise.all([
@@ -8100,35 +8147,41 @@ ${sectionsMjml}
         // row fetch was silently capped at 1,000 rows, which is where the
         // dashboard's "1,000 ACTIVE VENUES" came from.
         activeVenueCount(),
-        authFetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,display_name,username,created_at&order=created_at.desc&limit=500`, { headers: h }).then(r => r.ok ? r.json() : []).catch(() => []),
-        authFetch(`${SUPABASE_URL}/rest/v1/check_ins?select=id&created_at=gte.${thirtyDaysAgo}`, { headers: h }).then(r => r.ok ? r.json() : []).catch(() => []),
-        authFetch(`${SUPABASE_URL}/rest/v1/venue_requests?select=id,venue_name,neighborhood,city_slug,created_at,user_id&status=eq.pending&order=created_at.desc&limit=5`, { headers: h }).then(r => r.ok ? r.json() : []).catch(() => []),
-        authFetch(`${SUPABASE_URL}/rest/v1/feedback?select=id,text,created_at&order=created_at.desc&limit=5`, { headers: h }).then(r => r.ok ? r.json() : []).catch(() => []), // NOTE (2026-09-29): feedback has no 'status' column — the write path (js/app.js submitFeedback/submitFeatureRequest) inserts user_id/type/text/url/created_at only. Selecting 'status' 400s the query and the silent fallback above renders "No feedback yet" while items exist.
-        authFetch(`${SUPABASE_URL}/rest/v1/content_posts?select=id,title,caption,scheduled_date,platforms,status&scheduled_date=gte.${today}&order=scheduled_date.asc&limit=6`, { headers: h }).then(r => r.ok ? r.json() : []).catch(() => []),
-        authFetch(`${SUPABASE_URL}/rest/v1/board_cards?select=id,title,status,priority,due_date,board&status=neq.done&order=due_date.asc.nullslast&limit=50`, { headers: h }).then(r => r.ok ? r.json() : []).catch(() => []),
-        authFetch(`${SUPABASE_URL}/rest/v1/check_ins?select=venue_id&created_at=gte.${sevenDaysAgo}&limit=10000`, { headers: h }).then(r => r.ok ? r.json() : []).catch(() => []),
+        read(`profiles?select=id,display_name,username,created_at&order=created_at.desc&limit=500`),
+        read(`check_ins?select=id&created_at=gte.${thirtyDaysAgo}`),
+        read(`venue_requests?select=id,venue_name,neighborhood,city_slug,created_at,user_id&status=eq.pending&order=created_at.desc&limit=5`),
+        read(`feedback?select=id,text,created_at&order=created_at.desc&limit=5`), // NOTE (2026-09-29): feedback has no 'status' column — the write path (js/app.js submitFeedback/submitFeatureRequest) inserts user_id/type/text/url/created_at only. Selecting 'status' 400s the query.
+        read(`content_posts?select=id,title,caption,scheduled_date,scheduled_time,platform,platforms,status,approved&scheduled_date=gte.${today}&order=scheduled_date.asc,scheduled_time.asc&limit=6`),
+        // board_cards has `col`, not `status`: asking for status failed every
+        // time and read as "No open tasks". Agent Activity cards are a log.
+        read(`board_cards?select=id,title,col,priority,due_date,board&col=neq.done&or=(board.is.null,board.neq.agents)&order=due_date.asc.nullslast&limit=50`),
+        read(`check_ins?select=venue_id&created_at=gte.${sevenDaysAgo}&limit=10000`),
       ]);
 
       // ── KPIs ──
       document.getElementById('dk-venues').textContent = venueCount != null ? venueCount.toLocaleString() : '—';
-      document.getElementById('dk-users').textContent = users.length.toLocaleString();
-      document.getElementById('dk-checkins').textContent = checkins30.length.toLocaleString();
-      document.getElementById('dk-requests').textContent = pendingReqs.length;
-      if (pendingReqs.length > 0) document.getElementById('dk-requests').style.color = 'var(--coral)';
+      document.getElementById('dk-users').textContent = users ? users.length.toLocaleString() : '—';
+      document.getElementById('dk-checkins').textContent = checkins30 ? checkins30.length.toLocaleString() : '—';
+      document.getElementById('dk-requests').textContent = pendingReqs ? pendingReqs.length : '—';
+      if (pendingReqs && pendingReqs.length > 0) document.getElementById('dk-requests').style.color = 'var(--coral)';
 
       // ── Upcoming Social Posts ──
       const socialEl = document.getElementById('dash-social');
-      if (socialPosts.length) {
+      if (!socialPosts) {
+        socialEl.innerHTML = failed('the upcoming posts');
+      } else if (socialPosts.length) {
         socialEl.innerHTML = socialPosts.map(p => {
-          const plats = (p.platforms || []).map(pl => `<span class="dash-tag">${esc(pl)}</span>`).join('');
+          const st = SpotdContentState.stateOf(p);
+          const plats = SpotdContentState.platformsOf(p).map(pl => `<span class="dash-tag">${esc(pl)}</span>`).join('');
           const dateStr = p.scheduled_date ? new Date(p.scheduled_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-          const statusCls = p.status === 'published' ? 'dash-status-done' : p.status === 'scheduled' ? 'dash-status-scheduled' : 'dash-status-draft';
+          const statusCls = st.key === 'published' ? 'dash-status-done' : st.key === 'draft' ? 'dash-status-draft' : 'dash-status-scheduled';
           return `<div class="dash-row">
             <div class="dash-row-main">
               <span class="dash-row-title">${esc(p.title || p.caption || 'Untitled')}</span>
               <span class="dash-row-meta">${dateStr} ${plats}</span>
             </div>
-            <span class="dash-status ${statusCls}">${esc(p.status || 'draft')}</span>
+            ${st.lapsed ? ccLapsedChipHtml() : ''}
+            <span class="dash-status ${statusCls}">${esc(st.label)}</span>
           </div>`;
         }).join('');
       } else {
@@ -8138,26 +8191,29 @@ ${sectionsMjml}
       // ── Due Board Tasks ──
       const tasksEl = document.getElementById('dash-tasks');
       // Sort: overdue first, then by due date, then no-date
-      const sortedTasks = boardTasks.sort((a, b) => {
+      const sortedTasks = (boardTasks || []).sort((a, b) => {
         if (a.due_date && !b.due_date) return -1;
         if (!a.due_date && b.due_date) return 1;
         if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date);
         return 0;
       }).slice(0, 6);
 
-      if (sortedTasks.length) {
+      const TASK_COLS = { backlog: 'Backlog', todo: 'To Do', inprogress: 'In Progress', blocked: 'Blocked' }; // = COLS in admin/board.html
+      if (!boardTasks) {
+        tasksEl.innerHTML = failed('the board tasks');
+      } else if (sortedTasks.length) {
         tasksEl.innerHTML = sortedTasks.map(t => {
           const isOverdue = t.due_date && t.due_date < today;
           const dueStr = t.due_date ? new Date(t.due_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'No date';
           const prioClass = t.priority === 'urgent' ? 'dash-prio-urgent' : t.priority === 'high' ? 'dash-prio-high' : '';
-          const statusLabel = t.status === 'in_progress' ? 'In Progress' : t.status === 'todo' ? 'To Do' : t.status || 'To Do';
+          const statusLabel = TASK_COLS[t.col] || t.col || 'To Do';
           const boardLabel = t.board ? t.board.charAt(0).toUpperCase() + t.board.slice(1) : 'Product';
           return `<div class="dash-row">
             <div class="dash-row-main">
               <span class="dash-row-title">${esc(t.title)}</span>
               <span class="dash-row-meta"><span class="dash-tag">${esc(boardLabel)}</span> ${isOverdue ? '<span class="dash-overdue">Overdue</span>' : ''} ${dueStr}</span>
             </div>
-            <span class="dash-status ${t.status === 'in_progress' ? 'dash-status-scheduled' : 'dash-status-draft'}">${esc(statusLabel)}</span>
+            <span class="dash-status ${t.col === 'inprogress' ? 'dash-status-scheduled' : 'dash-status-draft'}">${esc(statusLabel)}</span>
           </div>`;
         }).join('');
       } else {
@@ -8166,8 +8222,10 @@ ${sectionsMjml}
 
       // ── Recent Signups ──
       const signupsEl = document.getElementById('dash-signups');
-      const recentUsers = users.slice(0, 6);
-      if (recentUsers.length) {
+      const recentUsers = (users || []).slice(0, 6);
+      if (!users) {
+        signupsEl.innerHTML = failed('the recent signups');
+      } else if (recentUsers.length) {
         signupsEl.innerHTML = recentUsers.map(u => {
           const name = u.display_name || u.username || 'Anonymous';
           const when = u.created_at ? formatRelativeTime(u.created_at) : '';
@@ -8185,7 +8243,9 @@ ${sectionsMjml}
 
       // ── Pending Requests ──
       const reqsEl = document.getElementById('dash-requests');
-      if (pendingReqs.length) {
+      if (!pendingReqs) {
+        reqsEl.innerHTML = failed('the pending requests');
+      } else if (pendingReqs.length) {
         reqsEl.innerHTML = pendingReqs.map(r => {
           const name = r.venue_name || 'Unknown Venue';
           const when = r.created_at ? formatRelativeTime(r.created_at) : '';
@@ -8203,7 +8263,9 @@ ${sectionsMjml}
 
       // ── Recent Feedback ──
       const fbEl = document.getElementById('dash-feedback');
-      if (feedback.length) {
+      if (!feedback) {
+        fbEl.innerHTML = failed('the feedback');
+      } else if (feedback.length) {
         fbEl.innerHTML = feedback.map(f => {
           const txt = (f.text || '').length > 80 ? f.text.slice(0, 80) + '…' : (f.text || 'No text');
           const when = f.created_at ? formatRelativeTime(f.created_at) : '';
@@ -8221,7 +8283,9 @@ ${sectionsMjml}
 
       // ── Trending Venues ──
       const trendEl = document.getElementById('dash-trending');
-      if (recentCheckins.length) {
+      if (!recentCheckins) {
+        trendEl.innerHTML = failed('the check-ins');
+      } else if (recentCheckins.length) {
         // Count check-ins per venue
         const counts = {};
         recentCheckins.forEach(c => { counts[c.venue_id] = (counts[c.venue_id] || 0) + 1; });

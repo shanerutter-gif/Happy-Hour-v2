@@ -2232,3 +2232,17 @@ body.pcs-on #ccBubble { display: none; }
   .pc-entry-drinks span, .pc-entry-play::after, .pcs-spin { animation: none; }
   .pcs, .pcs.pcs--open { transform: none; transition: opacity var(--motion-fast) linear; }
 }
+
+/* ════════════════════════════════════════════════════════
+   LOAD FAILURES — one quiet line (2026-12-23)
+   A failed refresh keeps the rows already on screen under .stale-note;
+   a failed first load says so. Text only: no blur, no motion.
+   ════════════════════════════════════════════════════════ */
+.stale-note, .ob-ld-error {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-4); font-size: 13px; line-height: 1.4; color: var(--muted);
+}
+.ob-ld-error { justify-content: center; padding: var(--space-3) 0; }
+.stale-note .home-row-cta, .ob-ld-error .home-row-cta, .cmts-error .home-row-cta, .ot-empty .home-row-cta { min-height: 32px; font-size: 13px; }
+.ot-empty .home-row-cta { text-align: left; }
+.vs-stale { font-weight: 500; color: var(--muted); }

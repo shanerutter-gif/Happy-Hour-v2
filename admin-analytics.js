@@ -379,7 +379,9 @@
       // AI / team buckets (ae_traffic_sources, Item 14 step 4).
       const isSrc = state.tdSel === 'sources';
       const params = isSrc
-        ? { p_from: from, p_to: to, p_surface: state.surface, p_team: state.team, p_limit: 40 }
+        // High limit on purpose: a cut-off tail made these rows add up to fewer
+        // sessions than the Sessions card.
+        ? { p_from: from, p_to: to, p_surface: state.surface, p_team: state.team, p_limit: 1000 }
         : { p_dim: state.tdSel, p_from: from, p_to: to, p_limit: 15, p_surface: state.surface };
       const rows = await rpc(isSrc ? 'ae_traffic_sources' : 'ae_traffic_breakdown', params);
       data.breakdown = Array.isArray(rows) ? rows : [];
@@ -411,11 +413,12 @@
 
   // Panel D (inline) — attribution summary, reusing the Attribution RPCs.
   async function loadAttribution() {
+    // Same [from, to) window for the total and the sources. A rounded p_days
+    // ("today" became a rolling 24h) made the two halves count different people.
     const { from, to } = rangeBounds();
-    const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 864e5));
     try {
       const [cov, bd] = await Promise.all([
-        rpc('admin_attribution_coverage', { p_days: days }),
+        rpc('admin_attribution_coverage', { p_since: from, p_until: to }),
         rpc('admin_attribution_breakdown', { p_since: from, p_until: to }),
       ]);
       data.attrCoverage = (Array.isArray(cov) && cov[0]) || null;
@@ -648,7 +651,8 @@
               ${kpiCard('Signups', signups == null ? '—' : fmtNum(signups), signups == null ? 'count unavailable' : deltaHTML(signups, kp.signups) + '<div>new accounts · all surfaces</div>')}
               ${kpiCard('Conversion', conv, 'signups / visitors')}
             </div>
-            ${k.team_sessions == null ? '' : `<div style="padding:0 16px 12px;font-size:12px;color:var(--muted)">🧪 ${fmtNum(k.team_sessions)} team / QA session${+k.team_sessions === 1 ? '' : 's'} (${fmtNum(k.team_pageviews)} pageviews) excluded from these numbers.</div>`}`}
+            ${k.team_sessions == null ? '' : `<div style="padding:0 16px 12px;font-size:12px;color:var(--muted)">🧪 ${fmtNum(k.team_sessions)} team / QA session${+k.team_sessions === 1 ? '' : 's'} (${fmtNum(k.team_pageviews)} pageviews) excluded from these numbers.</div>`}
+            <div style="padding:0 16px 14px;font-size:12px;color:var(--muted)">${TRAFFIC_DEFS}</div>`}
       </div>
 
       <!-- Panel F — Bots vs humans -->
@@ -767,6 +771,7 @@
             ? `<span style="font-size:13px;color:var(--coral)">Attribution summary unavailable: ${esc(health.attr.note)}</span>`
             : `<span style="font-size:13px"><strong>${fmtNum(cov.total_signups)}</strong> signups in window · <strong>${cov.pct_covered || 0}%</strong> with attribution${(data.attrTop || []).length ? ' · top: ' + data.attrTop.map(t => `${sourceLabel(t.source)} (${fmtNum(t.signups)})`).join(', ') : ''}</span>`}
           <a href="#" id="ana-goto-attr" style="font-size:13px;color:var(--coral);font-weight:600">Open Attribution →</a>
+          <div style="flex-basis:100%;font-size:12px;color:var(--muted)">Accounts created in the date range picked above, demo accounts left out. The Attribution tab counts the same way over its own 7, 30 or 90 days, so the two match only when the ranges do.</div>
         </div>
       </div>
 
@@ -807,6 +812,9 @@
     ['Search', '🔎'], ['AI assistant', '🤖'], ['Social', '📱'], ['Campaign', '📣'],
     ['Referral', '🔗'], ['Direct', '⌨️'], ['Team / QA', '🧪'],
   ];
+  // One wording for what a session and a visitor are, on both dashboards
+  // (the SQL is sql/reconcile-dashboard-definitions-20261223.sql).
+  const TRAFFIC_DEFS = 'A session is a visit with at least one page view by a person. A visitor is one browser, counted once per day if they haven\'t accepted analytics. Bots, team and QA visits are left out. Site Traffic under Users → Activity uses the same count, so equal date ranges give equal numbers.';
   function sourcesHTML(rows) {
     if (!rows.length) return '<div style="padding:18px;text-align:center;color:var(--muted)">No sessions in this range yet.</div>';
     const total = rows.reduce((a, r) => a + (+r.sessions || 0), 0);
@@ -815,7 +823,8 @@
       .map(([name, icon]) => ({ name, icon, rows: rows.filter(r => r.bucket === name) }))
       .concat([{ name: 'Other', icon: '•', rows: rows.filter(r => !SOURCE_BUCKETS.some(([n]) => n === r.bucket)) }])
       .filter(g => g.rows.length);
-    return groups.map(g => {
+    const totalLine = `<div style="font-size:12px;color:var(--muted);padding:6px 0 2px"><strong style="color:var(--text)">${fmtNum(total)}</strong> session${total === 1 ? '' : 's'}, each counted once by where it landed from${state.team === 'exclude' ? '. Adds up to the Sessions card.' : state.team === 'only' ? '. Team and QA only, which the Sessions card leaves out.' : '. Includes team and QA, which the Sessions card leaves out.'}</div>`;
+    return totalLine + groups.map(g => {
       const gs = g.rows.reduce((a, r) => a + (+r.sessions || 0), 0);
       return `<div style="padding:8px 0 4px">
         <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:2px">

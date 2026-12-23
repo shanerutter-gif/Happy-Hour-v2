@@ -132,7 +132,8 @@
       const [bd, rc, cov] = await Promise.all([
         rpc('admin_attribution_breakdown', { p_since: since, p_until: until }),
         rpc('admin_attribution_recent',    { p_limit: 50 }),
-        rpc('admin_attribution_coverage',  { p_days: days }),
+        // Same window as the breakdown, so "With attribution" = the bars' total.
+        rpc('admin_attribution_coverage',  { p_since: since, p_until: until }),
       ]);
       breakdown = Array.isArray(bd) ? bd : [];
       recent    = Array.isArray(rc) ? rc : [];
@@ -176,6 +177,7 @@
           <div class="kpi-value">${breakdown.length}</div>
         </div>
       </div>
+      <div style="font-size:12px;color:var(--muted);margin:-6px 0 16px">Accounts created in the last ${days} days, demo accounts left out. The sources below add up to "With attribution". Analytics → Traffic counts the same way over its own date range, so the two match only when the ranges do.</div>
 
       <!-- Breakdown bar chart -->
       <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:24px">
@@ -216,7 +218,7 @@
       <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden">
         <div style="padding:14px 16px;border-bottom:1px solid var(--border)">
           <div style="font-family:'Cabinet Grotesk',sans-serif;font-size:16px;font-weight:700">Recent signups</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Most recent 50 with an attribution recorded</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">The latest 50 answers of all time, not limited to the ${days} days above</div>
         </div>
         ${recent.length === 0 ? `<div style="padding:24px;text-align:center;color:var(--muted)">No attributions recorded yet.</div>` : `
         <div style="overflow-x:auto">

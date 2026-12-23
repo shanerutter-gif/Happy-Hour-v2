@@ -144,6 +144,16 @@ select.field-input{cursor:pointer;-webkit-appearance:none;appearance:none;backgr
 .board-tab.active{color:var(--coral);border-bottom-color:var(--coral)}
 @media(max-width:640px){.board-tabs{padding:0 8px}.board-tab{padding:8px 12px;font-size:12px}}
 .card:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
+/* Social posts from the Content Calendar: read-only, so no grab cursor. */
+.card-content{cursor:pointer;touch-action:auto;border-left-color:#3B82F6}
+.badge-content{background:rgba(59,130,246,0.1);color:#2563EB}
+.badge-lapsed{background:var(--coral);color:#fff}
+.board-note:empty{display:none}
+.board-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border)}
+.board-note.fail{color:var(--error);font-weight:600}
+.board-note button{border:1px solid var(--border2);background:var(--card);color:var(--text);border-radius:16px;padding:4px 12px;font-size:12px;font-weight:600;cursor:pointer}
+.board-note:not(:empty) + .board{height:calc(100% - 136px)}
+@media(max-width:640px){.board-note:not(:empty) + .board{height:calc(100dvh - 200px)}}
 </style>
 
 </head>
@@ -165,6 +175,7 @@ select.field-input{cursor:pointer;-webkit-appearance:none;appearance:none;backgr
 
 <div class="board-tabs" id="boardTabs"></div>
 
+<div class="board-note" id="boardNote" role="status"></div>
 <div class="board" id="board"></div>
 <button class="btn-fab" onclick="openModal()">+</button>
 
@@ -195,6 +206,7 @@ select.field-input{cursor:pointer;-webkit-appearance:none;appearance:none;backgr
   </div>
 </div>
 
+<script src="/js/content-state.js?v=20261223a"></script>
 <script>
 const SB_URL='https://opcskuzbdfrlnyhraysk.supabase.co';
 // Publishable (anon) key only — board access is enforced server-side by the
@@ -203,17 +215,31 @@ const SB_URL='https://opcskuzbdfrlnyhraysk.supabase.co';
 // whether iframed at nav-board or opened directly).
 const SB_KEY='sb_publishable_M97B-GmwsRF6xPVahp_ytw_49nI9igs';
 const sb=supabase.createClient(SB_URL,SB_KEY);
+// 'ok' | 'none' (not signed in) | 'failed'. setSession reports trouble in its
+// result, not by throwing. Carrying on without a session reads as a signed-out
+// visitor, gets no rows, and used to show an empty board.
 async function initSession(){
+  let s={};
+  try{s=JSON.parse(localStorage.getItem('spotd-admin-session')||'{}')}catch(e){}
+  if(!s.token||!s.refresh_token)return'none';
   try{
-    const s=JSON.parse(localStorage.getItem('spotd-admin-session')||'{}');
-    if(s.token&&s.refresh_token){
-      // supabase-js takes over token refresh from here for this page's lifetime.
-      await sb.auth.setSession({access_token:s.token,refresh_token:s.refresh_token});
-      return true;
-    }
-  }catch(e){console.error('board session init failed',e);}
-  document.body.innerHTML='<div style="font-family:sans-serif;padding:40px;text-align:center">Not signed in. Open the Project Board from the <a href="/admin.html">admin portal</a>.</div>';
-  return false;
+    // supabase-js takes over token refresh from here for this page's lifetime.
+    const{error}=await sb.auth.setSession({access_token:s.token,refresh_token:s.refresh_token});
+    if(!error)return'ok';
+    console.error('board session init failed',error);
+  }catch(e){console.error('board session init failed',e)}
+  return'failed';
+}
+let ready=false;
+function showSessionProblem(state){
+  document.body.innerHTML='<div style="font-family:sans-serif;padding:40px;text-align:center">'+(state==='none'
+    ?'Not signed in. Open the Project Board from the <a href="/admin.html">admin portal</a>.'
+    :'Couldn\'t sign in to the board, so no cards are shown. <button type="button" onclick="location.reload()">Try again</button>')+'</div>';
+}
+// admin.html calls this each time the Project Board page is opened again.
+function refreshBoard(){
+  if(ready)loadCards();
+  else if(!document.getElementById('board'))location.reload();
 }
 
 const COLS=[
@@ -235,15 +261,23 @@ const BOARDS=[
 ];
 let activeBoard='product';
 
+// Social posts live in content_posts (the Content Calendar), never as copies in
+// board_cards. The Marketing tab shows them read-only, in the column their
+// state maps to (js/content-state.js), so the two can't disagree.
+const CONTENT_BOARD='marketing',CONTENT_DAYS_BACK=14;
+let posts=[],loadFailed=false,postsFailed=false,loadSeq=0;
 let cards=[],currentFilter='all',searchQuery='',editingId=null,editSubtasks=[];
 let dragCard=null,dragGhost=null,dragOffX=0,dragOffY=0,holdTimer=null,isDragging=false,startX=0,startY=0;
 const HOLD_MS=150;
 
 // ── INIT ──
 async function init(){
-  if(!await initSession())return;
+  const session=await initSession();
+  if(session!=='ok'){showSessionProblem(session);return}
+  ready=true;
   renderBoardTabs();
   buildColumns();
+  renderAll(true);
   await loadCards();
   document.getElementById('searchInput').addEventListener('input',e=>{searchQuery=e.target.value.toLowerCase().trim();renderAll()});
   document.addEventListener('keydown',e=>{
@@ -309,19 +343,35 @@ function renderBoardTabs(){
     `<button class="board-tab${b.id===activeBoard?' active':''}" onclick="switchBoard('${b.id}')">${b.name}</button>`
   ).join('');
 }
-function switchBoard(id){activeBoard=id;renderBoardTabs();loadCards()}
+function switchBoard(id){activeBoard=id;cards=[];posts=[];loadFailed=postsFailed=false;renderBoardTabs();renderAll(true);loadCards()}
 
 // ── DATA ──
 async function loadCards(){
+  const board=activeBoard,seq=++loadSeq;
   let q=sb.from('board_cards').select('*').order('position',{ascending:true});
-  if(activeBoard==='product'){
+  if(board==='product'){
     q=q.or('board.eq.product,board.is.null');
   }else{
-    q=q.eq('board',activeBoard);
+    q=q.eq('board',board);
   }
-  const{data,error}=await q;
-  if(error){console.error(error);return}
-  cards=data||[];renderAll();
+  const[cardsRes,postsRes]=await Promise.all([q,board===CONTENT_BOARD?fetchPosts():null]);
+  if(seq!==loadSeq)return; // a newer load (another tab) is on its way
+  if(cardsRes.error)console.error(cardsRes.error);
+  if(postsRes&&postsRes.error)console.error(postsRes.error);
+  // A failed read keeps this tab's cards and says so. It never leaves another
+  // tab's cards up, and never shows "No cards" for a read that didn't work.
+  loadFailed=!!cardsRes.error;
+  postsFailed=!!(postsRes&&postsRes.error);
+  if(!loadFailed)cards=cardsRes.data||[];
+  if(!postsRes)posts=[];else if(!postsFailed)posts=postsRes.data||[];
+  renderAll();
+}
+function postsFrom(){const d=new Date();d.setDate(d.getDate()-CONTENT_DAYS_BACK);return SpotdContentState.localDay(d)}
+function fetchPosts(){
+  return sb.from('content_posts')
+    .select('id,title,caption,platform,platforms,status,approved,scheduled_date,scheduled_time')
+    .or('scheduled_date.gte.'+postsFrom()+',scheduled_date.is.null')
+    .order('scheduled_date',{ascending:true,nullsFirst:false}).order('scheduled_time',{ascending:true});
 }
 
 function filtered(colId){
@@ -333,15 +383,49 @@ function filtered(colId){
   });
 }
 
-function renderAll(){
-  COLS.forEach(col=>{
-    const list=filtered(col.id);
-    const body=document.getElementById('body-'+col.id);
-    document.getElementById('cnt-'+col.id).textContent=list.length;
-    if(!list.length){body.innerHTML='<div class="empty-col">No cards</div>';return}
-    body.innerHTML=list.map(c=>cardHTML(c)).join('');
-    body.querySelectorAll('.card').forEach(el=>{el.addEventListener('pointerdown',onPointerDown)});
+// Type chips are for board cards, so posts only show under "All".
+function filteredPosts(colId){
+  if(currentFilter!=='all')return[];
+  return posts.filter(p=>{
+    if(SpotdContentState.stateOf(p).column!==colId)return false;
+    return!searchQuery||[p.title,p.caption].some(t=>(t||'').toLowerCase().includes(searchQuery));
   });
+}
+
+function renderAll(loading){
+  renderNote(loading);
+  COLS.forEach(col=>{
+    const list=filtered(col.id),social=filteredPosts(col.id);
+    const body=document.getElementById('body-'+col.id);
+    const n=list.length+social.length;
+    const unknown=loading||(loadFailed&&!cards.length);
+    document.getElementById('cnt-'+col.id).textContent=n||!unknown?n:'–';
+    if(!n){body.innerHTML=`<div class="empty-col">${loading?'Loading…':unknown?"Couldn't load":'No cards'}</div>`;return}
+    body.innerHTML=list.map(c=>cardHTML(c)).join('')+social.map(postHTML).join('');
+    body.querySelectorAll('.card[data-id]').forEach(el=>{el.addEventListener('pointerdown',onPointerDown)});
+  });
+}
+
+function renderNote(loading){
+  const el=document.getElementById('boardNote');
+  const retry=' <button type="button" onclick="loadCards()">Try again</button>';
+  const failed=loadFailed?(cards.length?"Couldn't refresh the board. These are the cards from the last load.":"Couldn't load the board cards.")
+    :postsFailed?(posts.length?"Couldn't refresh the social posts. These are from the last load.":"Couldn't load the social posts, so none are shown here."):'';
+  el.classList.toggle('fail',!!failed);
+  el.innerHTML=loading?'':failed?failed+retry
+    :activeBoard===CONTENT_BOARD?`Social posts come from the Content Calendar and move when their status changes there. Dated before ${fmtDate(postsFrom())}: calendar only.`:'';
+}
+
+function postHTML(p){
+  const st=SpotdContentState.stateOf(p);
+  const when=p.scheduled_date?fmtDate(String(p.scheduled_date).slice(0,10))+(p.scheduled_time?' · '+String(p.scheduled_time).slice(0,5):''):'No date';
+  const plats=SpotdContentState.platformsOf(p).join(', ');
+  return`<div class="card card-content" data-post="${esc(p.id)}" tabindex="0" role="button" onclick="openPost(this.dataset.post)" onkeydown="if(event.key==='Enter')openPost(this.dataset.post)"><div class="card-title">${esc(SpotdContentState.titleOf(p))}</div>${plats?`<div class="card-desc">${esc(plats)}</div>`:''}<div class="card-meta"><span class="card-badge badge-content">${esc(st.label)}</span>${st.lapsed?'<span class="card-badge badge-lapsed">Slot passed</span>':''}<span class="card-due">📅 ${esc(when)}</span></div></div>`;
+}
+// Posts are edited in the Content Calendar, which is where this opens.
+function openPost(id){
+  try{if(window.parent!==window&&typeof window.parent.ccOpenPost==='function'){window.parent.ccOpenPost(id);return}}catch(e){console.error(e)}
+  toast('Edit this post in the Content Calendar, in the admin portal');
 }
 
 function cardHTML(c){
