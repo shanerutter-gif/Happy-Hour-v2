@@ -687,6 +687,7 @@ Weekend-events posts (time-sensitive, short shelf life): font fix + Article sche
   - (3) Pull-to-refresh on the Trending sub-tab renders the public feed.
   - (4) Hub pages link venues by `slugify(name)`, so two venues with one name in different cities can link to the wrong one.
   - (5) `ccDeletePostFromDb` ignores a failed delete and still says "Post deleted".
+  - (6) **Live bug:** `loadReviewAverages` (`js/app.js`) puts every venue id in one URL. At San Diego's 727 venues that is 28 KB and Cloudflare answers 400, so Spotd star averages never load on the cards (8 SD venues have reviews). Fetch by city or in chunks, and don't seed `state.reviewCache` with `{venue_id, rating}` rows: the venue sheet would read them as full reviews and show them without text or names.
 - 2026-12-16 · **Item 19 follow-ups (not built).**
   - (1) Generate the game editions' sitemap entries dynamically from pair counts, instead of the static list in `sitemap-pages.xml`.
   - (2) A per-round "why" line (the item's source page) on the end screen.

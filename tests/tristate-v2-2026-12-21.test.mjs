@@ -154,10 +154,12 @@ const item = () => ({ id: 'photo-p1', type: 'photo', post_id_raw: 'p1', isFollow
 }
 {
   const w = feedWorld(), shown = () => w.container.innerHTML;
-  w.reply.feed = null;
+  // Check-ins fail from the start: a good answer from under a minute ago is
+  // still true, and is meant to be reused.
+  Object.assign(w.reply, { feed: null, outs: null });
   await w.loadSocialFeed();
   check('first load failing is an error, not "Be the first"', /Failed to load/.test(shown()) && !/Be the first/.test(shown()));
-  Object.assign(w.reply, { feed: [item()], outs: null });
+  w.reply.feed = [item()];
   await w.loadSocialFeed();
   check('failed check-ins read is not "No check-ins"', /Couldn't load tonight's check-ins/.test(shown()) && !/No check-ins in/.test(shown()), shown());
   w.reply.outs = [];

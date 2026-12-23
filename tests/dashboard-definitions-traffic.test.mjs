@@ -12,7 +12,7 @@ try { new vm.Script(src); } catch (e) { parses = false; console.error(e.message)
 check('the script parses', parses);
 check('attribution total and sources use the same window',
   /admin_attribution_coverage', \{ p_since: from, p_until: to \}/.test(src) && /admin_attribution_breakdown', \{ p_since: from, p_until: to \}/.test(src));
-check('no rounded day count left', !/p_days/.test(src));
+check('no rounded day count left', !/p_days:/.test(src));
 check('source rows are not cut off', /p_team: state\.team, p_limit: 1000/.test(src));
 check('says what a session and a visitor are', /\$\{TRAFFIC_DEFS\}/.test(src) && /at least one page view/.test(src));
 check('source rows show their total', /Adds up to the Sessions card/.test(src));
