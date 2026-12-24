@@ -15,6 +15,7 @@
  * API:
  *   window.spotdImpScan(root?)   re-observe every [data-vid] (call after a render)
  *   window.spotdImpView(id, src) record a detail view of venue `id`
+ *   window.spotdImpDirections(id) record a tap on Directions for venue `id`
  * A page can set <body data-venue-view="<uuid>"> to record a detail view on load.
  */
 (function () {
@@ -33,6 +34,7 @@
   if (blocked()) {
     window.spotdImpScan = function () {};
     window.spotdImpView = function () {};
+    window.spotdImpDirections = function () {};
     return;
   }
 
@@ -147,6 +149,16 @@
     var p = { id: String(id), src: src };
     var c = city(); if (c) p.city = c;
     send([{ n: 'venue_view', p: p, path: location.pathname, t: Date.now() }]);
+  };
+
+  // ── directions taps ── (once per venue per page load, like the views)
+  var routed = {};
+  window.spotdImpDirections = function (id) {
+    if (!id || routed[id]) return;
+    routed[id] = true;
+    var p = { id: String(id), src: location.pathname === '/' ? 'app' : 'site' };
+    var c = city(); if (c) p.city = c;
+    send([{ n: 'venue_directions', p: p, path: location.pathname, t: Date.now() }]);
   };
 
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });

@@ -4516,7 +4516,16 @@ function applyFilters() {
     for (const [, s] of scored) if (s > maxScore) maxScore = s;
     const nameLookup = maxScore >= 80 && parsedSearch.tokens.length >= 2;
     const ranked = nameLookup ? scored.filter(([, s]) => s >= 55) : scored;
+    // Spotd Pro venues lead the results they genuinely match. A search for a
+    // spot by name still puts that spot first (score 80+), and a typo-level
+    // match (under 11) is never lifted.
+    // Typing a neighborhood's name asks for the neighborhood, not for a spot
+    // whose name starts with it.
+    const hoodSearch = pool.some(v => (v.neighborhood || '').toLowerCase() === search);
+    const lift = ([v, s]) => s >= 80 && !hoodSearch ? 2 : (isProVenue(v) && s >= 11 ? 1 : 0);
     ranked.sort((a, b) => {
+      const l = lift(b) - lift(a);
+      if (l) return l;
       if (b[1] !== a[1]) return b[1] - a[1];
       const fa = a[0].featured ? 1 : 0, fb = b[0].featured ? 1 : 0;
       if (fb !== fa) return fb - fa;
@@ -4525,7 +4534,8 @@ function applyFilters() {
       return (a[0].name || '').localeCompare(b[0].name || '');
     });
     state.filtered = ranked.map(x => x[0]);
-  }
+    state._proLed = ranked.some(r => lift(r) === 1);
+  } else state._proLed = false;
 
   // Sort
   if (searchRanked) {
@@ -4572,6 +4582,15 @@ function applyFilters() {
     state.filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   }
 
+  // A neighborhood's list leads with its Spotd Pro venues, whatever the sort;
+  // everyone else keeps the order above. "Biggest savings" is left alone: it is
+  // a ranking of prices. The results line says when this happened.
+  const byArea = !!state.filters.area && !searchRanked && state.sort !== 'savings';
+  if (byArea && state.filtered.some(isProVenue)) {
+    state.filtered = [...state.filtered.filter(isProVenue), ...state.filtered.filter(v => !isProVenue(v))];
+    state._proLed = true;
+  }
+
   renderCards();
   _fsUpdateCount();
   if (_cc.open) _ccRenderResults();
@@ -4603,6 +4622,7 @@ function applyFilters() {
       // location resolves) — caption it.
       rc.insertAdjacentHTML('beforeend', '<span class="results-sort"> · nearest first</span>');
     }
+    if (state._proLed) rc.insertAdjacentHTML('beforeend', '<span class="results-sort"> · Pro spots lead</span>');
   }
 }
 // ── SORT & GEO ────────────────────────────────────────
@@ -4873,7 +4893,7 @@ function _ccRowHTML(v) {
   return `<button type="button" class="cc-row" onclick="ccOpenResult('${v.id}')">
     ${_pfThumbHTML(v.id, v, _PF_PIN)}
     <span class="cc-row-text">
-      <span class="cc-row-name">${esc(v.name || '')}</span>
+      <span class="cc-row-name">${esc(v.name || '')}${proBadgeHTML(v)}</span>
       <span class="cc-row-meta">${[esc(v.neighborhood || ''), meta].filter(Boolean).join('<span class="cc-sep" aria-hidden="true">·</span>')}</span>
     </span>
   </button>`;
@@ -4900,7 +4920,7 @@ function _ccRenderResults() {
     if (all) all.hidden = true;
     return;
   }
-  const label = q ? 'Best matches' : (state.endingSoon ? 'Ending within the hour' : 'Happy hour on now');
+  const label = q ? (state._proLed ? 'Best matches · Pro spots lead' : 'Best matches') : (state.endingSoon ? 'Ending within the hour' : 'Happy hour on now');
   box.innerHTML = `<div class="cc-results-head">${label}<span class="cc-count">${n} spot${n === 1 ? '' : 's'}</span></div>`
     + list.slice(0, CC_RESULTS_SHOWN).map(_ccRowHTML).join('');
   _pfHydrateThumbs(box);
@@ -5589,9 +5609,9 @@ function _renderCardsNow() {
     //  • Active search: same reason — keep the relevance ranking intact.
     // `venues` is the full filtered set in sort order (heroes included).
     if (state.happeningNow && !isTwoPane()) {
-      html += `<div class="feed-label feed-label--live"><span class="hh-live-dot"></span>Happy hour right now · ending soonest first</div>`;
+      html += `<div class="feed-label feed-label--live"><span class="hh-live-dot"></span>Happy hour right now · ending soonest first${state._proLed ? ' · Pro spots lead' : ''}</div>`;
     } else if (isSearchView && !isTwoPane()) {
-      html += `<div class="feed-label">Best matches</div>`;
+      html += `<div class="feed-label">Best matches${state._proLed ? ' · Pro spots lead' : ''}</div>`;
     }
     const _flatParts = venues.map((v, i) => standardCardHTML(v, nextDelay(25), i === 0));
     html += _flatParts.slice(0, FEED_BATCH).join('');
@@ -5880,6 +5900,15 @@ function _phCls(v) {
 function venuePhHTML(v, cls = '') {
   return `<div class="ph-art${_phCls(v)}${cls ? ' ' + cls : ''}" aria-hidden="true"></div>`;
 }
+// ── Spotd Pro venues ── Pro and Managed plans (venues.plan_tier) carry the
+// badge and lead their neighborhood and the searches they match (applyFilters).
+// Reversible: with every plan_tier 'free' none of this renders or reorders.
+function isProVenue(v) { return !!v && (v.plan_tier === 'pro' || v.plan_tier === 'managed'); }
+function proBadgeHTML(v, cls) {
+  if (!isProVenue(v)) return '';
+  return ` <span class="pro-badge${cls ? ' ' + cls : ''}" title="Spotd Pro venue"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr-only">Spotd </span>Pro</span>`;
+}
+
 function standardCardHTML(v, delay, first = false) {
   const hasPhoto = !!(v.photo_url || (v.photo_urls && v.photo_urls.length));
   const photoUrl = v.photo_url || (v.photo_urls && v.photo_urls[0]) || '';
@@ -5905,7 +5934,7 @@ function standardCardHTML(v, delay, first = false) {
     <div class="card-std-body">
       ${cardStatusChipsHTML(v)}
       ${cardHeadlineHTML(v, 'card-std-headline')}
-      <div class="card-std-name${cardDealText(v) ? '' : ' card-std-name--lead'}"><button type="button" class="card-link" aria-label="${esc(_cardAriaLabel(v))}" onclick="event.stopPropagation();openModal('${v.id}','venue')">${esc(v.name)}</button></div>
+      <div class="card-std-name${cardDealText(v) ? '' : ' card-std-name--lead'}"><button type="button" class="card-link" aria-label="${esc(_cardAriaLabel(v))}" onclick="event.stopPropagation();openModal('${v.id}','venue')">${esc(v.name)}</button>${proBadgeHTML(v)}</div>
       <div class="card-std-meta">${[cardDistance(v), v.neighborhood, v.cuisine, todayH].filter(Boolean).map(esc).join(' · ')}</div>
       ${eventChipsHTML(v)}
       ${count > 0 ? `<div class="card-std-going">🔥 ${count} checked in tonight</div>` : starsEl}
@@ -6214,7 +6243,7 @@ function renderModal(v, type, reviews) {
         : `<img src="${esc(optImg(photo, 1080))}" data-raw="${esc(photo)}" alt="${esc(v.name)}" loading="eager" fetchpriority="high" decoding="sync" onload="_heroImgLoaded(this,true)" onerror="${IMG_FALLBACK}_heroImgFailed(this)">`}
       <div class="modal-hero-grad"></div>
       ${!isVenue ? `<div class="modal-hero-tag">${esc(v.event_type || 'Event')}</div>` : ''}
-      <div class="modal-hero-name">${esc(v.name)}${v.owner_verified ? ' ✓' : ''}</div>
+      <div class="modal-hero-name">${esc(v.name)}${v.owner_verified ? ' ✓' : ''}${proBadgeHTML(v, 'pro-badge--photo')}</div>
       <button class="modal-hero-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}" onclick="event.stopPropagation();doFavorite('${v.id}','${type}',this)">${faved ? '★' : '☆'}</button>
       ${photos.length > 1 ? `<div class="modal-hero-dots">${photos.map((_, i) => `<span class="modal-hero-dot${i === 0 ? ' on' : ''}"></span>`).join('')}</div>` : ''}
     </div>` : `
@@ -6222,7 +6251,7 @@ function renderModal(v, type, reviews) {
       <div class="modal-hero-empty">${icn('pin', 44)}${v.neighborhood ? `<div class="modal-hero-hood">${esc(v.neighborhood)}</div>` : ''}</div>
       <div class="modal-hero-grad"></div>
       ${!isVenue ? `<div class="modal-hero-tag">${esc(v.event_type || 'Event')}</div>` : ''}
-      <div class="modal-hero-name">${esc(v.name)}${v.owner_verified ? ' ✓' : ''}</div>
+      <div class="modal-hero-name">${esc(v.name)}${v.owner_verified ? ' ✓' : ''}${proBadgeHTML(v, 'pro-badge--photo')}</div>
       <button class="modal-hero-fav${faved ? ' faved' : ''}" data-fav-for="${v.id}" onclick="event.stopPropagation();doFavorite('${v.id}','${type}',this)">${faved ? '★' : '☆'}</button>
     </div>`}
 
@@ -10130,19 +10159,21 @@ function popupHTML(v) {
   if (/^happy hour$/i.test(deal) && win) deal = '';
   const meta = [v.neighborhood, getTodayHours(v)].filter(Boolean).map(esc).join(' · ');
   return `<div class="mp">
-    <div class="mp-name">${esc(v.name)}</div>
+    <div class="mp-name">${esc(v.name)}${proBadgeHTML(v)}</div>
     ${meta ? `<div class="mp-meta">${meta}</div>` : ''}
     ${win ? `<div class="mp-window mp-window--${win.cls}">${win.cls === 'live' ? '<span class="mp-live-dot" aria-hidden="true"></span>' : ''}<span>${esc(win.text)}</span></div>` : ''}
     ${deal ? `<div class="mp-deal">${esc(deal)}</div>` : ''}
     <div class="mp-actions">
       <button type="button" class="mp-btn mp-btn--primary" onclick="openModal('${v.id}','${kind}')">Details</button>
-      <button type="button" class="mp-btn" data-lat="${v.lat}" data-lng="${v.lng}" data-name="${esc(v.name)}" onclick="getDirections(+this.dataset.lat, +this.dataset.lng, this.dataset.name)">Directions</button>
+      <button type="button" class="mp-btn" data-lat="${v.lat}" data-lng="${v.lng}" data-name="${esc(v.name)}" onclick="getDirections(+this.dataset.lat, +this.dataset.lng, this.dataset.name${kind === 'venue' ? `, '${v.id}'` : ''})">Directions</button>
       <button type="button" class="mp-btn" onclick="shareItem('${v.id}','${kind}')">Share</button>
     </div>
   </div>`;
 }
-function getDirections(lat, lng, name) {
+function getDirections(lat, lng, name, venueId) {
   if(typeof haptic==='function')haptic('light');
+  // Counted per venue for the owner's analytics (Spotd Pro and Managed).
+  try { if (venueId && window.spotdImpDirections) window.spotdImpDirections(venueId); } catch (e) {}
   track('directions_clicked', { has_coords: !!(lat && lng) });
   // Open external maps for turn-by-turn — works from ANYWHERE (no in-app view
   // change, so opening Directions from a non-Discover modal can't leave you
@@ -11460,7 +11491,7 @@ function _vsNowBlockHTML(v, isMeIn, checkInCount) {
     ${_vsPeopleHTML(v)}
     <div class="vs-ctas">
       <button type="button" class="modal-checkin-cta vs-checkin" data-vid="${v.id}" onclick="doGoingTonight('${v.id}', this)">${checkInBtnLabel(checkInCount, isMeIn)}</button>
-      <button type="button" class="vs-directions" onclick="getDirections(${v.lat || 'null'}, ${v.lng || 'null'}, '${esc((v.name || '').replace(/'/g, "\\'"))}')">${icn('map',18)} Directions</button>
+      <button type="button" class="vs-directions" onclick="getDirections(${v.lat || 'null'}, ${v.lng || 'null'}, '${esc((v.name || '').replace(/'/g, "\\'"))}', '${v.id}')">${icn('map',18)} Directions</button>
     </div>
   </section>`;
 }

@@ -4,6 +4,19 @@ One entry per SEO copy or structure change, so a ranking move can be tied to
 what caused it. Fill the GSC baseline from Search Console (Performance → Pages →
 filter to the exact URL) before the change has been live a full day.
 
+## 2026-12-24 · Paid venues lead their neighborhood page
+
+- **Pages:** `/happy-hour/<city>/<neighborhood>` and its `?day=` views, only where
+  a venue is on Spotd Pro or Managed. No live page qualifies on the day it ships.
+- **Change:** a "Featured in …" block (H2, labelled as paid) above "Best happy
+  hours", and paid venues first in the full list and its ItemList JSON-LD.
+- **Not changed:** title, meta description, canonical, intro, stats, "Best happy
+  hours" ranking, FAQ, city pages (badge only). A page with no paid venue is
+  the same as before.
+- **Also changed:** `/business-landing.html` pricing, feature and FAQ copy. Its
+  title, meta description, canonical and heading count are the same.
+- **Revert:** set the venue's `plan_tier` back to `free`.
+
 ## 2026-12-23 · Editorial intros on two neighborhood pages
 
 - **Pages:** `/happy-hour/san-diego/north-park` and

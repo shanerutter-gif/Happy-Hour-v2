@@ -7,6 +7,7 @@ import { fetchAllRowsCached, IncompleteFetchError, serviceUnavailableResponse } 
 // Canonical venue-hours parser, shared with the app (the one copy —
 // js/schedule.js; fixtures in tests/schedule-ssr.test.mjs).
 import schedule from '../js/schedule.js';
+import { proBadge } from './_lib/plan-badge.js';
 const { parseVenueHours, normDaysAbbrev, schedGroupRows, schedFmt } = schedule;
 
 // Canonical host. The apex (spotd.biz) 301s to www, so every canonical / og:url
@@ -529,6 +530,7 @@ ${venueFaqLd ? `<script type="application/ld+json">${JSON.stringify(venueFaqLd)}
 
   .spot-header { margin-bottom: 16px; }
   .spot-name { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 28px; color: var(--ink); letter-spacing: -.5px; line-height: 1.2; margin-bottom: 6px; }
+  .spot-header .pro-badge { margin: 0 0 8px; }
   .spot-meta { font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .spot-meta-sep { color: var(--border); }
   .spot-rating { display: flex; align-items: center; gap: 4px; font-weight: 600; color: var(--ink); }
@@ -609,6 +611,7 @@ ${venueFaqLd ? `<script type="application/ld+json">${JSON.stringify(venueFaqLd)}
   <!-- Header -->
   <div class="spot-header">
     <h1 class="spot-name">${name}</h1>
+    ${proBadge(venue)}
     <div class="spot-meta">
       ${hood ? `<span>${esc(venue.neighborhood)}</span><span class="spot-meta-sep">·</span>` : ''}
       ${city ? `<span>${esc(city)}</span>` : ''}
@@ -787,7 +790,7 @@ ${venueFaqLd ? `<script type="application/ld+json">${JSON.stringify(venueFaqLd)}
 
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
-<script defer src="/js/impressions.js?v=20261107a"></script>
+<script defer src="/js/impressions.js?v=20261224a"></script>
 <script>window.__spotdOrganicCity='${String(venue.city_slug || '').replace(/[^a-z0-9-]/gi, '')}';</script>
 <script defer src="/js/organic-cta.js?v=20260729a"></script>
 ${schedHoursHTML ? `<script defer src="/js/schedule.js?v=20261017a"></script>

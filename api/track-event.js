@@ -267,7 +267,7 @@ function withAuthMark(p, mark, hint) {
 // is a daily-rotating salted hash of IP+UA (computed here, raw IP discarded) —
 // enough for distinct-visitor/session KPIs, useless for tracking an individual.
 const ANON_MAX_EVENTS = 10;
-const ANON_ALLOWED = new Set(['page_view', 'outbound_click', 'cta_click', 'app_store_click', 'venue_impressions', 'venue_view']);
+const ANON_ALLOWED = new Set(['page_view', 'outbound_click', 'cta_click', 'app_store_click', 'venue_impressions', 'venue_view', 'venue_directions']);
 
 // Venue impression / detail-view props (js/impressions.js) are rebuilt from a
 // strict shape so the anonymous path can't be used to stuff arbitrary JSON.
@@ -316,7 +316,7 @@ async function handleAnonPing(req, body, events, ua) {
     const name = String((e && (e.n || e.event_name)) || '').slice(0, 60);
     const path = (e && typeof e.path === 'string') ? e.path.slice(0, 200) : null;
     let props = (e && e.p && typeof e.p === 'object') ? e.p : {};
-    if (name === 'venue_impressions' || name === 'venue_view') {
+    if (name === 'venue_impressions' || name === 'venue_view' || name === 'venue_directions') {
       props = venueProps(name, props);
       if (!props) return null;
     }

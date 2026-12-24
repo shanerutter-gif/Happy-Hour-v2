@@ -1,5 +1,9 @@
 // api/stripe-webhook.js
-// Handles Stripe webhook events to keep Supabase subscription state in sync
+// Keeps venue plans in step with Stripe (Spotd Pro and Spotd Managed).
+//
+// Every write goes to public.venue_subscriptions; a database trigger rolls the
+// rows up into venues.plan_tier (sql/venue-plans-20261224.sql). Nothing here
+// writes to venues directly.
 //
 // Required Vercel env vars:
 //   STRIPE_SECRET_KEY          — sk_live_... or sk_test_...
@@ -8,13 +12,23 @@
 //   SUPABASE_SERVICE_KEY       — service_role key
 //
 // Stripe events handled:
-//   checkout.session.completed          → activate pro
-//   customer.subscription.updated       → sync status / period end
-//   customer.subscription.deleted       → downgrade to free
-//   invoice.payment_failed              → mark past_due
-//   invoice.payment_succeeded           → ensure active
+//   checkout.session.completed             → record the subscription + its venue
+//   customer.subscription.created/updated  → sync plan, status, renewal date
+//   customer.subscription.deleted          → canceled
+//   invoice.payment_failed                 → past_due (access stays while Stripe retries)
+//   invoice.payment_succeeded              → re-sync after a renewal
+//
+// Which venue paid: the portal's buttons put the venue id on the Payment Link
+// as client_reference_id. A payment made straight from the landing page has
+// none, so it is matched by email to the payer's approved claim when exactly
+// one venue fits. Otherwise the row is kept with venue_id null, to be attached
+// by hand (see the SQL file's header), so no payment is ever lost.
+// Which plan: js/plans.js tierForStripe (metadata plan_tier, else list price).
 
 export const config = { runtime: 'edge' };
+
+import plans from '../js/plans.js';
+import { UUID_RE } from './_lib/venue-access.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -28,7 +42,8 @@ export default async function handler(req) {
 
   const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, SUPABASE_URL, SUPABASE_SERVICE_KEY } = process.env;
 
-  if (!STRIPE_WEBHOOK_SECRET || !SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
+  if (!STRIPE_SECRET_KEY || !STRIPE_WEBHOOK_SECRET || !SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
+    console.error('[stripe-webhook] missing STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET / SUPABASE_URL / SUPABASE_SERVICE_KEY');
     return new Response('Missing server configuration', { status: 500 });
   }
 
@@ -45,117 +60,57 @@ export default async function handler(req) {
   }
 
   console.log(`[stripe-webhook] received: ${event.type}`);
+  const db = { url: SUPABASE_URL, key: SUPABASE_SERVICE_KEY };
+  const obj = event.data.object;
 
   try {
     switch (event.type) {
-
-      // ── Successful checkout → activate Pro ─────────────────────────────
       case 'checkout.session.completed': {
-        const session = event.data.object;
-        if (session.mode !== 'subscription') break;
-        const venueId = session.metadata?.venue_id;
-        if (!venueId) { console.warn('No venue_id in session metadata'); break; }
-
-        // Fetch the subscription to get period end
-        const sub = await stripeGet(
-          `https://api.stripe.com/v1/subscriptions/${session.subscription}`,
-          STRIPE_SECRET_KEY
-        );
-
-        await updateVenue(venueId, {
-          subscription_tier: 'pro',
-          stripe_subscription_id: session.subscription,
-          subscription_status: 'active',
-          subscription_current_period_end: new Date(sub.current_period_end * 1000).toISOString(),
-        }, SUPABASE_URL, SUPABASE_SERVICE_KEY);
-
-        console.log(`[stripe-webhook] activated pro for venue ${venueId}`);
+        if (obj.mode !== 'subscription' || !obj.subscription) break;
+        const sub = await fetchSubscription(obj.subscription, STRIPE_SECRET_KEY);
+        const email = (obj.customer_details && obj.customer_details.email) || obj.customer_email || null;
+        const venueId = await resolveVenue([obj.client_reference_id, obj.metadata && obj.metadata.venue_id, sub.metadata && sub.metadata.venue_id], email, db);
+        await upsertSubscription({
+          ...rowFrom(sub, obj.metadata),
+          // Left out when unknown, so a replayed event never detaches a venue
+          // that was matched by hand.
+          ...(venueId ? { venue_id: venueId } : {}),
+          stripe_checkout_session_id: obj.id,
+          customer_email: email,
+        }, db);
+        if (venueId) console.log(`[stripe-webhook] subscription ${sub.id} recorded for venue ${venueId}`);
+        else console.error(`[stripe-webhook] PAID BUT UNMATCHED: subscription ${sub.id} has no venue. Set venue_subscriptions.venue_id by hand.`);
         break;
       }
 
-      // ── Subscription updated (renewal, plan change, etc.) ───────────────
-      case 'customer.subscription.updated': {
-        const sub = event.data.object;
-        const venueId = sub.metadata?.venue_id;
-        if (!venueId) { console.warn('No venue_id in subscription metadata'); break; }
-
-        const isActive = sub.status === 'active' || sub.status === 'trialing';
-        await updateVenue(venueId, {
-          subscription_tier: isActive ? 'pro' : 'free',
-          subscription_status: sub.status,
-          subscription_current_period_end: new Date(sub.current_period_end * 1000).toISOString(),
-        }, SUPABASE_URL, SUPABASE_SERVICE_KEY);
-
-        console.log(`[stripe-webhook] updated subscription for venue ${venueId}: ${sub.status}`);
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+        await syncSubscription(obj, db);
         break;
-      }
 
-      // ── Subscription cancelled / expired → downgrade to free ───────────
-      case 'customer.subscription.deleted': {
-        const sub = event.data.object;
-        const venueId = sub.metadata?.venue_id;
-        if (!venueId) { console.warn('No venue_id in subscription metadata'); break; }
-
-        await updateVenue(venueId, {
-          subscription_tier: 'free',
-          subscription_status: 'canceled',
-          stripe_subscription_id: null,
-          subscription_current_period_end: null,
-        }, SUPABASE_URL, SUPABASE_SERVICE_KEY);
-
-        console.log(`[stripe-webhook] canceled pro for venue ${venueId}`);
+      case 'customer.subscription.deleted':
+        await patchSubscription(obj.id, { status: 'canceled', cancel_at_period_end: false }, db);
         break;
-      }
 
-      // ── Payment failed → mark past_due (don't remove access immediately) ─
       case 'invoice.payment_failed': {
-        const invoice = event.data.object;
-        const subId = invoice.subscription;
-        if (!subId) break;
-
-        // Look up venue by stripe_subscription_id
-        const venueId = await findVenueBySubscription(subId, SUPABASE_URL, SUPABASE_SERVICE_KEY);
-        if (!venueId) break;
-
-        await updateVenue(venueId, {
-          subscription_status: 'past_due',
-          // Keep tier = 'pro' for now — Stripe will retry and send subscription.deleted if it fails
-        }, SUPABASE_URL, SUPABASE_SERVICE_KEY);
-
-        console.log(`[stripe-webhook] payment failed for venue ${venueId}`);
+        const subId = invoiceSubscription(obj);
+        if (subId) await patchSubscription(subId, { status: 'past_due' }, db);
         break;
       }
 
-      // ── Payment succeeded (renewal) → ensure active ─────────────────────
       case 'invoice.payment_succeeded': {
-        const invoice = event.data.object;
-        if (invoice.billing_reason === 'subscription_create') break; // already handled by checkout.session.completed
-        const subId = invoice.subscription;
-        if (!subId) break;
-
-        const venueId = await findVenueBySubscription(subId, SUPABASE_URL, SUPABASE_SERVICE_KEY);
-        if (!venueId) break;
-
-        const sub = await stripeGet(
-          `https://api.stripe.com/v1/subscriptions/${subId}`,
-          STRIPE_SECRET_KEY
-        );
-
-        await updateVenue(venueId, {
-          subscription_tier: 'pro',
-          subscription_status: 'active',
-          subscription_current_period_end: new Date(sub.current_period_end * 1000).toISOString(),
-        }, SUPABASE_URL, SUPABASE_SERVICE_KEY);
-
-        console.log(`[stripe-webhook] renewal succeeded for venue ${venueId}`);
+        const subId = invoiceSubscription(obj);
+        // The first invoice is covered by checkout.session.completed.
+        if (!subId || obj.billing_reason === 'subscription_create') break;
+        await syncSubscription(await fetchSubscription(subId, STRIPE_SECRET_KEY), db);
         break;
       }
 
       default:
-        // Ignore other events
-        break;
+        break; // other events are not ours
     }
   } catch (err) {
+    // A 500 makes Stripe retry the event, so a database blip can't lose a plan.
     console.error('[stripe-webhook] handler error:', err);
     return new Response(`Handler error: ${err.message}`, { status: 500 });
   }
@@ -166,46 +121,89 @@ export default async function handler(req) {
   });
 }
 
-// ── Supabase helpers ─────────────────────────────────────────────────────────
+// ── Mapping ──────────────────────────────────────────────────────────────────
 
-async function updateVenue(venueId, fields, supabaseUrl, serviceKey) {
-  const res = await fetch(`${supabaseUrl}/rest/v1/venues?id=eq.${venueId}`, {
-    method: 'PATCH',
-    headers: {
-      'apikey': serviceKey,
-      'Authorization': `Bearer ${serviceKey}`,
-      'Content-Type': 'application/json',
-      'Prefer': 'return=minimal',
-    },
-    body: JSON.stringify(fields),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Supabase update failed: ${text}`);
-  }
+const idOf = x => (x && typeof x === 'object' ? x.id : x) || null;
+
+// Newer Stripe API versions moved the period to the subscription item and the
+// invoice's subscription under parent; read both shapes.
+export function rowFrom(sub, extraMetadata) {
+  const item = sub.items && sub.items.data && sub.items.data[0];
+  const price = item && item.price;
+  const end = sub.current_period_end || (item && item.current_period_end);
+  return {
+    stripe_subscription_id: sub.id,
+    stripe_customer_id: idOf(sub.customer),
+    tier: plans.tierForStripe({ ...(extraMetadata || {}), ...(sub.metadata || {}) }, price && price.unit_amount, price && price.recurring && price.recurring.interval),
+    status: sub.status,
+    source: 'stripe',
+    current_period_end: end ? new Date(end * 1000).toISOString() : null,
+    cancel_at_period_end: !!sub.cancel_at_period_end,
+  };
 }
 
-async function findVenueBySubscription(stripeSubscriptionId, supabaseUrl, serviceKey) {
-  const res = await fetch(
-    `${supabaseUrl}/rest/v1/venues?stripe_subscription_id=eq.${stripeSubscriptionId}&select=id`,
-    {
-      headers: {
-        'apikey': serviceKey,
-        'Authorization': `Bearer ${serviceKey}`,
-      }
-    }
-  );
-  const data = await res.json();
-  return Array.isArray(data) && data[0] ? data[0].id : null;
+function invoiceSubscription(inv) {
+  const d = inv.parent && inv.parent.subscription_details;
+  return idOf(inv.subscription) || idOf(d && d.subscription);
+}
+
+// ── Supabase helpers ─────────────────────────────────────────────────────────
+
+async function rest(db, path, init = {}) {
+  const res = await fetch(`${db.url}/rest/v1/${path}`, {
+    ...init,
+    headers: { apikey: db.key, Authorization: `Bearer ${db.key}`, 'Content-Type': 'application/json', ...(init.headers || {}) },
+  });
+  if (!res.ok) throw new Error(`Supabase ${init.method || 'GET'} ${path.split('?')[0]} failed: ${res.status} ${await res.text()}`);
+  return res;
+}
+
+async function resolveVenue(candidates, email, db) {
+  const id = candidates.find(c => typeof c === 'string' && UUID_RE.test(c));
+  if (id) {
+    const rows = await (await rest(db, `venues?id=eq.${id}&select=id`)).json();
+    if (rows[0]) return rows[0].id;
+  }
+  if (!email) return null;
+  const want = email.trim().toLowerCase();
+  const claims = await (await rest(db, `venue_claims?status=eq.approved&contact_email=ilike.${encodeURIComponent(want)}&select=venue_id,contact_email`)).json();
+  // ilike treats _ as a wildcard, so confirm the address exactly.
+  const venues = [...new Set(claims.filter(c => c.venue_id && String(c.contact_email).trim().toLowerCase() === want).map(c => c.venue_id))];
+  return venues.length === 1 ? venues[0] : null;
+}
+
+async function upsertSubscription(row, db) {
+  await rest(db, 'venue_subscriptions?on_conflict=stripe_subscription_id', {
+    method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(row),
+  });
+}
+
+// Returns how many rows changed.
+async function patchSubscription(subId, fields, db) {
+  const res = await rest(db, `venue_subscriptions?stripe_subscription_id=eq.${encodeURIComponent(subId)}`, {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(fields),
+  });
+  return (await res.json()).length;
+}
+
+async function syncSubscription(sub, db) {
+  const row = rowFrom(sub);
+  if (await patchSubscription(sub.id, row, db)) return;
+  // Not recorded yet. Subscriptions made by hand in Stripe can name their venue
+  // in metadata; a Payment Link's is recorded by checkout.session.completed.
+  const venueId = sub.metadata && sub.metadata.venue_id ? await resolveVenue([sub.metadata.venue_id], null, db) : null;
+  if (venueId) await upsertSubscription({ ...row, venue_id: venueId }, db);
 }
 
 // ── Stripe helpers ───────────────────────────────────────────────────────────
 
-async function stripeGet(url, secretKey) {
-  const res = await fetch(url, {
+async function fetchSubscription(id, secretKey) {
+  const res = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(idOf(id))}`, {
     headers: { 'Authorization': `Bearer ${secretKey}` }
   });
-  return res.json();
+  const sub = await res.json();
+  if (!res.ok || !sub || !sub.id) throw new Error(`Stripe subscription read failed: ${res.status}`);
+  return sub;
 }
 
 // ── Stripe webhook signature verification (HMAC-SHA256) ─────────────────────

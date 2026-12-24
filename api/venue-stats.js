@@ -18,9 +18,15 @@
 // admin-side _ae_bot_bucket() SQL function, so these match the admin
 // Venues report. Window: the last 30 days, clamped to when tracking began.
 //
-// Auth: the caller's Supabase JWT is validated via /auth/v1/user; the caller
-// must hold an APPROVED venue_claims row for the venue, be its venues.owner_id,
-// or pass the is_giveaway_admin() RPC (evaluated with their own token).
+// Plans: the view counts above are free for every claimed listing. Pro and
+// Managed venues also get `full` (saves, directions taps, check-ins in the same
+// window). The plan is read here, server-side: a free venue's response says
+// full: null and none of those rows are read.
+//   saves      = favorites rows for the venue added in the window (+ total now)
+//   directions = venue_directions rows: someone tapped Directions in the app
+//   check_ins  = check_ins rows with a user behind them
+//
+// Auth: the owner, an approved claimant or the admin (api/_lib/venue-access.js).
 // Reads use the service key server-side only — never sent to the browser.
 //
 // The ONE estimated figure (Items 16–17) is `savings_shown`: this calendar
@@ -35,7 +41,9 @@ export const config = { runtime: 'edge' };
 
 import schedule from '../js/schedule.js';
 import savings from '../js/savings.js';
+import plans from '../js/plans.js';
 import { demoIds, dropDemo } from './_lib/demo.js';
+import { UUID_RE, userFromToken, canManageVenue } from './_lib/venue-access.js';
 const { CITY_TZ, normDaysAbbrev } = schedule;
 const { venueBasket, avgMap, BASKET_DRINKS } = savings;
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -78,7 +86,6 @@ const CORS = {
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // First venue_impressions / venue_view row ever recorded (js/impressions.js
 // shipped 2026-11-07). Windows never reach back before real data exists.
 export const TRACKING_START = '2026-11-07T17:35:00Z';
@@ -96,7 +103,7 @@ export function isHumanUA(ua) {
 
 // Pure aggregation over fetched rows (exported for tests).
 export function summarize(rows, venueId, fromIso, toIso) {
-  const out = { seen: 0, seen_people: 0, seen_app: 0, seen_site: 0, opened: 0, opened_people: 0, daily: [] };
+  const out = { seen: 0, seen_people: 0, seen_app: 0, seen_site: 0, opened: 0, opened_people: 0, directions: 0, daily: [] };
   const seenP = new Set(), openP = new Set(), days = new Map();
   const from = new Date(fromIso), to = new Date(toIso);
   for (let d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate())); d <= to; d = new Date(d.getTime() + 86400000)) {
@@ -120,6 +127,8 @@ export function summarize(rows, venueId, fromIso, toIso) {
       out.opened++;
       if (r.session_id) openP.add(r.session_id);
       if (day) day.opened++;
+    } else if (r.event_name === 'venue_directions') {
+      if (p.id === venueId) out.directions++;
     }
   }
   out.seen_people = seenP.size;
@@ -144,27 +153,16 @@ export default async function handler(req) {
 
   const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (!token) return json({ error: 'Unauthorized' }, 401);
-  const asUser = { apikey: SERVICE, Authorization: `Bearer ${token}` };
-  const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: asUser });
-  if (!userRes.ok) return json({ error: 'Unauthorized' }, 401);
-  const user = await userRes.json().catch(() => null);
-  if (!user || !user.id || !UUID_RE.test(user.id)) return json({ error: 'Unauthorized' }, 401);
+  const user = await userFromToken(SUPABASE_URL, SERVICE, token);
+  if (!user) return json({ error: 'Unauthorized' }, 401);
 
   const svc = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
-  const vRes = await fetch(`${SUPABASE_URL}/rest/v1/venues?id=eq.${venueId}&select=id,name,owner_id,active,subscription_tier,city_slug,deals,days,hours,savings_profile`, { headers: svc });
+  const vRes = await fetch(`${SUPABASE_URL}/rest/v1/venues?id=eq.${venueId}&select=id,name,owner_id,active,plan_tier,city_slug,deals,days,hours,savings_profile`, { headers: svc });
   const venue = vRes.ok ? (await vRes.json())[0] : null;
   if (!venue) return json({ error: 'Venue not found' }, 404);
 
-  let allowed = venue.owner_id === user.id;
-  if (!allowed) {
-    const cRes = await fetch(`${SUPABASE_URL}/rest/v1/venue_claims?venue_id=eq.${venueId}&user_id=eq.${user.id}&status=eq.approved&select=id&limit=1`, { headers: svc });
-    allowed = cRes.ok && (await cRes.json()).length > 0;
-  }
-  if (!allowed) {
-    const aRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/is_giveaway_admin`, { method: 'POST', headers: { ...asUser, 'Content-Type': 'application/json' }, body: '{}' });
-    allowed = aRes.ok && (await aRes.json().catch(() => false)) === true;
-  }
-  if (!allowed) return json({ error: 'Forbidden' }, 403);
+  if (!(await canManageVenue(SUPABASE_URL, SERVICE, token, user, venue))) return json({ error: 'Forbidden' }, 403);
+  const paid = plans.isPaid(venue);
 
   const now = new Date();
   const windowStart = new Date(now.getTime() - WINDOW_DAYS * 86400000);
@@ -172,7 +170,7 @@ export default async function handler(req) {
   const fromIso = from.toISOString(), toIso = now.toISOString();
 
   // Page through every matching row (Range, 1000/page) — never a capped sample.
-  const filter = `event_name=in.(venue_impressions,venue_view)` +
+  const filter = `event_name=in.(venue_impressions,venue_view${paid ? ',venue_directions' : ''})` +
     `&created_at=gte.${encodeURIComponent(fromIso)}&created_at=lt.${encodeURIComponent(toIso)}` +
     `&or=(props->>id.eq.${venueId},props->ids.cs.${encodeURIComponent(`["${venueId}"]`)})`;
   const rows = [];
@@ -189,7 +187,39 @@ export default async function handler(req) {
     if (off > 200000) break; // hard safety stop; far above any venue's volume
   }
 
-  const s = summarize(rows, venueId, fromIso, toIso);
+  const { directions, ...s } = summarize(rows, venueId, fromIso, toIso);
+
+  // Full analytics (Pro + Managed). A failed read makes that one figure null,
+  // which the portal shows as "couldn't load", never as 0.
+  let full = null;
+  if (paid) {
+    // Every row, 1000 at a time; null if any page fails.
+    const read = async path => {
+      const all = [];
+      try {
+        for (let off = 0; ; off += 1000) {
+          const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}&order=id.asc`, { headers: { ...svc, Range: `${off}-${off + 999}`, 'Range-Unit': 'items' } });
+          if (!r.ok) return null;
+          const page = await r.json();
+          all.push(...page);
+          if (page.length < 1000) return all;
+        }
+      } catch { return null; }
+    };
+    const [favs, cis, demo] = await Promise.all([
+      read(`favorites?item_type=eq.venue&item_id=eq.${venueId}&select=user_id,created_at`),
+      read(`check_ins?venue_id=eq.${venueId}&user_id=not.is.null&created_at=gte.${encodeURIComponent(fromIso)}&select=user_id`),
+      demoIds(SUPABASE_URL, SERVICE),
+    ]);
+    const real = rows => (rows && demo ? dropDemo(rows, 'user_id', demo, true) : null);
+    const saved = real(favs), checked = real(cis);
+    full = {
+      saves: saved ? saved.filter(f => new Date(f.created_at) >= from).length : null,
+      saves_total: saved ? saved.length : null,
+      directions,
+      check_ins: checked ? checked.length : null,
+    };
+  }
 
   // Item 16 layer 3: estimated savings shown to this venue's guests this month.
   // Any failure omits the line rather than failing the panel.
@@ -207,7 +237,8 @@ export default async function handler(req) {
     savings_shown,
     venue_id: venueId,
     venue_active: venue.active !== false,
-    subscription_tier: venue.subscription_tier || 'free',
+    plan_tier: plans.tierOf(venue),
+    full,
     window_days: WINDOW_DAYS,
     from: fromIso,
     to: toIso,

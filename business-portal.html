@@ -593,7 +593,7 @@
       .claim-card { padding: 24px 16px; }
 
       /* Save bar higher for mobile nav */
-      .save-bar { bottom: 80px; }
+      .save-bar { bottom: 80px; white-space: normal; width: max-content; max-width: calc(100vw - 32px); border-radius: 20px; padding: 13px 20px; }
 
       /* Amenity rows */
       .amenity-row { padding: 12px 14px; }
@@ -603,28 +603,14 @@
       .days-picker { gap: 6px; }
       .day-btn { padding: 8px 10px; font-size: 13px; flex: 1; text-align: center; min-width: 36px; }
     }
-    /* ── PRO PAYWALL ── */
-    .tier-banner{border-radius:14px;padding:20px 24px;margin-bottom:28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-    .tier-banner.free{background:linear-gradient(135deg,rgba(255,107,74,0.06),rgba(255,107,74,0.03));border:1px solid rgba(255,107,74,0.15)}
-    .tier-banner.pro{background:linear-gradient(135deg,rgba(255,107,74,0.1),rgba(232,148,58,0.06));border:1px solid rgba(255,107,74,0.25)}
-    .tier-banner.founding{background:linear-gradient(135deg,rgba(42,122,90,0.08),rgba(42,122,90,0.04));border:1px solid rgba(42,122,90,0.2)}
-    .tier-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:100px;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
-    .tier-badge.free{background:rgba(42,31,20,0.06);color:var(--muted)}
-    .tier-badge.pro{background:linear-gradient(135deg,rgba(255,107,74,0.15),rgba(232,148,58,0.1));color:var(--teal);border:1px solid rgba(255,107,74,0.25)}
-    .tier-badge.founding{background:rgba(42,122,90,0.12);color:var(--success);border:1px solid rgba(42,122,90,0.25)}
-    .tier-banner-left h4{font-family:'Cabinet Grotesk',sans-serif;font-size:17px;font-weight:800;margin-bottom:4px}
-    .tier-banner-left p{font-size:13px;color:var(--muted)}
+    /* ── PLANS ── */
     .btn-upgrade{background:linear-gradient(135deg,var(--teal),var(--amber));color:#fff;border:none;border-radius:50px;font-family:'Cabinet Grotesk',sans-serif;font-size:15px;font-weight:700;padding:12px 24px;cursor:pointer;transition:opacity .2s,transform .15s;white-space:nowrap;flex-shrink:0}
     .btn-upgrade:hover{opacity:0.9;transform:translateY(-1px)}
     .btn-manage-sub{background:transparent;color:var(--teal);border:1px solid rgba(255,107,74,0.3);border-radius:50px;padding:10px 18px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;cursor:pointer;transition:background .2s}
     .btn-manage-sub:hover{background:rgba(255,107,74,0.06)}
-    .pro-gate{position:relative;margin-bottom:20px}
-    .pro-gate-overlay{display:flex;align-items:center;justify-content:center;z-index:20;border-radius:16px;background:rgba(245,239,230,0.97);border:1px solid var(--border);flex-direction:column;gap:6px;text-align:center;padding:32px 20px;margin-top:-1px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-    .pro-gate-label{font-family:'Cabinet Grotesk',sans-serif;font-size:14px;font-weight:800;color:var(--text)}
-    .pro-gate-sub{font-size:12px;color:var(--muted)}
     .promo-code-row{display:flex;gap:10px;align-items:flex-end}
     .promo-code-row .form-group{flex:1;margin-bottom:0}
-    @media(max-width:700px){.tier-banner{flex-direction:column;align-items:flex-start}.btn-upgrade,.btn-manage-sub{width:100%;text-align:center}}
+    @media(max-width:700px){.btn-upgrade,.btn-manage-sub{width:100%;text-align:center}}
 
     /* ═══════════════════════════════════════
        APP LOOK — design overhaul item 10 (2026-12-08). Aligns the portal with
@@ -683,8 +669,6 @@
     input:focus, textarea:focus, select:focus { border-color: var(--coral); outline: none; box-shadow: 0 0 0 3px rgba(255,107,74,.14); }
 
     .badge { border-radius: var(--r-pill); font-weight: 700; padding: 5px 11px; }
-    .tier-badge { border-radius: var(--r-pill); }
-    .tier-banner { border-radius: var(--r-card); }
 
     .day-btn {
       border-radius: var(--r-pill); min-height: 36px; padding: 0 14px; border: 1px solid transparent;
@@ -740,6 +724,41 @@
       .seen-pro .btn-upgrade { width: 100%; }
     }
 
+    /* ── Your plan (js/plans.js) ── */
+    .link-btn, .auth-plan-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .plan-chip { display: inline-flex; align-items: center; gap: 5px; border-radius: var(--r-pill); padding: 5px 11px; font-size: 12px; font-weight: 700; white-space: nowrap; background: var(--bg2); color: var(--text); border: 1px solid transparent; }
+    .plan-chip--paid { background: rgba(255,107,74,.10); border-color: rgba(255,107,74,.32); color: var(--ink); }
+    .plan-chip--paid svg { color: var(--coral); }
+    .plan-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; font-size: 14px; color: var(--muted); }
+    .plan-venues { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .plan-now { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); padding: 22px; margin-bottom: 20px; }
+    .plan-now-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .plan-now-venue { font-size: 14px; color: var(--muted); }
+    .plan-now-name { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 26px; letter-spacing: -0.02em; line-height: 1.15; color: var(--ink); }
+    .plan-now p { font-size: 14.5px; line-height: 1.55; color: var(--text); margin-top: 8px; }
+    .plan-now-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .plan-list { list-style: none; margin: 14px 0 0; display: flex; flex-direction: column; gap: 9px; }
+    .plan-list li { display: flex; gap: 9px; align-items: flex-start; font-size: 14.5px; line-height: 1.45; color: var(--text); }
+    .plan-list svg { flex: none; margin-top: 3px; color: var(--coral); }
+    .plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+    .plan-card { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); padding: 22px 20px 20px; }
+    .plan-card--current { border: 1.5px solid var(--coral); }
+    .plan-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+    .plan-card-name { font-size: 16px; font-weight: 700; color: var(--ink); }
+    .plan-card-price { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 900; font-size: 32px; letter-spacing: -0.03em; line-height: 1.2; color: var(--ink); margin-top: 4px; }
+    .plan-card-price span { font-family: 'DM Sans', sans-serif; font-weight: 500; font-size: 14px; letter-spacing: 0; color: var(--muted); }
+    .plan-card-blurb { font-size: 14px; line-height: 1.5; color: var(--muted); margin-top: 4px; }
+    .plan-card-cta { margin-top: auto; padding-top: 18px; }
+    .plan-card-cta .btn-upgrade, .plan-card-cta .btn-outline { width: 100%; display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; white-space: normal; font-size: 15px; }
+    .plan-card-note { font-size: 13px; line-height: 1.45; color: var(--muted); margin-top: 10px; }
+    .plan-foot { font-size: 14px; line-height: 1.6; color: var(--muted); margin-top: 18px; max-width: 620px; }
+    .plan-foot a { color: var(--ink); font-weight: 700; text-underline-offset: 3px; }
+    .plan-foot strong { color: var(--ink); }
+    .seen-full { margin-top: 14px; }
+    .seen-full-label { font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+    .btn-upgrade:focus-visible, .btn-outline:focus-visible, .link-btn:focus-visible, .auth-plan-link:focus-visible, .day-btn:focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+    @media (max-width: 1000px) { .plan-grid { grid-template-columns: 1fr; } }
+
     /* Mobile bottom nav — same voice as the app's tab bar (line icons,
        sentence-case 11px labels, a soft capsule behind the active tab). */
     @media (max-width: 700px) {
@@ -779,7 +798,7 @@
     <div class="auth-wrap">
       <div class="auth-card">
         <h2>Owner Portal</h2>
-        <p class="sub">Sign in or create an account to manage your listing.</p>
+        <p class="sub">Sign in or create an account to claim and manage your listing. It's free. <a href="/business-landing.html#pricing" class="auth-plan-link">See plans</a></p>
 
         <div class="auth-tabs" id="auth-tabs">
           <button class="auth-tab active" onclick="switchTab('login')">Sign in</button>
@@ -861,6 +880,9 @@
     <button class="mob-nav-btn" id="mob-btn-edit" onclick="showPage('edit')" style="display:none;">
       <span class="mob-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>Edit
     </button>
+    <button class="mob-nav-btn" id="mob-btn-plan" onclick="showPage('plan')">
+      <span class="mob-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8Z"/></svg></span>Plan
+    </button>
     <button class="mob-nav-btn" id="mob-btn-settings" onclick="showPage('settings')">
       <span class="mob-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Settings
     </button>
@@ -878,6 +900,9 @@
           </div>
           <div class="sidebar-item" onclick="showPage('claim')" id="nav-claim">
             <span class="icon">📍</span> Claim a Business
+          </div>
+          <div class="sidebar-item" onclick="showPage('plan')" id="nav-plan">
+            <span class="icon">⭐</span> Your plan
           </div>
         </div>
         <div class="sidebar-section" id="sidebar-venues-section" style="display:none;">
@@ -900,7 +925,6 @@
             <h1>Dashboard</h1>
             <p>Manage your venue listings and claims.</p>
           </div>
-          <div id="tier-banner-container"></div>
           <div id="dashboard-content">
             <div class="empty-state">
               <div class="empty-icon">🏪</div>
@@ -916,7 +940,7 @@
         <div id="page-claim" class="screen">
           <div class="page-header">
             <h1>Claim a Business</h1>
-            <p>Search for your venue and submit a claim. We'll verify and approve within 24 hours.</p>
+            <p>Claiming is free, and so is every edit you make. Search for your venue and submit a claim. We'll verify it within 24 hours. <button type="button" class="link-btn" onclick="showPage('plan')">See all plans</button></p>
           </div>
 
           <div class="claim-wrap">
@@ -1148,9 +1172,7 @@
               </div>
             </div>
 
-            <!-- Amenities -->
-            <!-- ── PRO: Events ── -->
-            <div class="pro-gate">
+            <!-- Events -->
               <div class="edit-section" id="section-events">
                 <div class="edit-section-header" onclick="toggleSection('events')">
                   <h3><span>🎉</span> Events</h3>
@@ -1202,16 +1224,8 @@
                   </div>
                 </div>
               </div>
-              <div class="pro-gate-overlay" id="events-lock">
-                <div style="font-size:24px;">🎉</div>
-                <div class="pro-gate-label">Pro feature</div>
-                <div class="pro-gate-sub">Upgrade to list trivia, live music, karaoke and more</div>
-                <button class="btn-upgrade" style="margin-top:10px;font-size:13px;padding:10px 20px;" onclick="startUpgrade()">Upgrade — $49/mo</button>
-              </div>
-            </div>
 
-            <!-- ── PRO: Amenities ── -->
-            <div class="pro-gate">
+            <!-- Amenities -->
               <div class="edit-section" id="section-amenities">
                 <div class="edit-section-header" onclick="toggleSection('amenities')">
                   <h3><span>✨</span> Amenities & Vibes</h3>
@@ -1224,17 +1238,9 @@
                   <button class="btn btn-sm" style="width:auto;" onclick="saveAmenities()">Save amenities</button>
                 </div>
               </div>
-              <div class="pro-gate-overlay" id="amenities-lock">
-                <div style="font-size:24px;">✨</div>
-                <div class="pro-gate-label">Pro feature</div>
-                <div class="pro-gate-sub">Upgrade to showcase dog-friendly, sports TV, live music and more</div>
-                <button class="btn-upgrade" style="margin-top:10px;font-size:13px;padding:10px 20px;" onclick="startUpgrade()">Upgrade — $49/mo</button>
-              </div>
-            </div>
 
 
-            <!-- ── PRO: Promo Code ── -->
-            <div class="pro-gate">
+            <!-- Promo code -->
               <div class="edit-section" id="section-promo">
                 <div class="edit-section-header" onclick="toggleSection('promo')">
                   <h3><span>🎟️</span> Promo Code</h3>
@@ -1258,16 +1264,18 @@
                   <div id="promo-save-msg" style="font-size:13px;color:var(--success);margin-top:10px;display:none;">⏳ Promo code submitted for review — it’ll go live after a quick check.</div>
                 </div>
               </div>
-              <div class="pro-gate-overlay" id="promo-lock">
-                <div style="font-size:24px;">🎟️</div>
-                <div class="pro-gate-label">Pro feature</div>
-                <div class="pro-gate-sub">Upgrade to create a custom promo code for your listing</div>
-                <button class="btn-upgrade" style="margin-top:10px;font-size:13px;padding:10px 20px;" onclick="startUpgrade()">Upgrade — $49/mo</button>
-              </div>
-            </div>
 
           </div><!-- /edit-form -->
         </div><!-- /page-edit -->
+
+        <!-- YOUR PLAN -->
+        <div id="page-plan" class="screen">
+          <div class="page-header">
+            <h1>Your plan</h1>
+            <p>Claiming and editing your listing is free. Upgrade when you want more people to see it, or want us to run it for you.</p>
+          </div>
+          <div id="plan-content" aria-live="polite"></div>
+        </div><!-- /page-plan -->
 
         <!-- SETTINGS PAGE -->
         <div id="page-settings" class="screen">
@@ -1280,7 +1288,7 @@
 
             <!-- Subscription -->
             <div class="settings-card">
-              <div class="settings-card-title"><span>💳</span> Subscription</div>
+              <div class="settings-card-title"><span>💳</span> Plan and billing</div>
               <div id="settings-sub-content" style="font-size:14px;color:var(--muted);line-height:1.7;">Loading...</div>
             </div>
 
@@ -1337,6 +1345,7 @@
   })();
   </script>
 
+  <script src="/js/plans.js?v=20261224a"></script>
   <script>
   // ─────────────────────────────────────────────
   // CONFIG — fill these in (same as your db.js)
@@ -1785,6 +1794,7 @@
     // `.mobile-bottom-nav { display:none }` rule.
     document.getElementById('mob-bottom-nav').style.display = '';
     loadDashboard();
+    _maybeOpenPlan();
   }
 
   function doLogout() {
@@ -1813,6 +1823,7 @@
     if (mobEl) mobEl.classList.add('active');
 
     if (page === 'settings') loadSettingsPage();
+    if (page === 'plan') loadPlanPage();
   }
 
   // ─────────────────────────────────────────────
@@ -1824,18 +1835,21 @@
     if (!currentUser) return;
     const claims = await (await sb.from('venue_claims')).eq('user_id', currentUser.id).get();
     if (!Array.isArray(claims) || claims.length === 0) return;
+    const plans = await _fetchVenuePlans(claims.map(c => c.venue_id).filter(Boolean));
+    const venueOf = c => (plans || []).find(v => v.id === c.venue_id) || {};
 
     const html = claims.map(c => `
       <div class="venue-card">
         <div class="venue-card-header">
           <div>
-            <div class="venue-name">${c.venue_name || c.name || 'Your Venue'}</div>
-            <div class="venue-meta">${c.neighborhood || ''} · Submitted ${formatDate(c.created_at)}</div>
+            <div class="venue-name">${esc(venueOf(c).name || c.venue_name || c.name || 'Your Venue')}</div>
+            <div class="venue-meta">${[esc(venueOf(c).neighborhood || c.neighborhood || ''), `Submitted ${formatDate(c.created_at)}`].filter(Boolean).join(' · ')}</div>
           </div>
           <span class="badge ${claimBadgeClass(c.status)}">
             ${claimStatusLabel(c.status)}
           </span>
         </div>
+        ${c.status === 'approved' && venueOf(c).id ? `<div class="plan-line">${planChip(venueOf(c))}<button type="button" class="link-btn" onclick="showPlan('${esc(c.venue_id)}')">${SpotdPlans.isPaid(venueOf(c)) ? 'Your plan' : 'See plans'}</button></div>` : ''}
         ${c.status === 'approved' && c.venue_id ? `<div class="seen-panel" data-seen-venue="${esc(c.venue_id)}" aria-live="polite"></div>` : ''}
         ${c.status === 'approved' ? `<button class="btn-outline btn-sm" onclick="openEdit('${c.venue_id}', '${c.status}')">Edit listing →</button> <button class="btn-outline btn-sm btn-danger" id="release-${c.id}" onclick="requestRelease('${c.id}', this)">Release venue</button>` : ''}
       </div>
@@ -1904,24 +1918,23 @@
         <div class="seen-save-line">Spotd showed your guests <b>~$${Math.round(sv.amount).toLocaleString('en-US')}</b> in savings this month</div>
         <div class="seen-save-how">Estimate: ${sv.check_ins} Spotd ${_seenPlural(sv.check_ins, 'check-in', 'check-ins')} in ${esc(sv.month || 'this month')} × a typical visit (${sv.drinks} drinks${sv.food > 0 ? ' + 1 appetizer' : ''}) at ${sv.tier === 'verified' ? 'your own menu prices' : sv.tier === 'listed' ? 'the saving your happy-hour deal lists' : 'your city\'s average happy-hour saving'} (up to ~$${sv.per_drink} a drink).${sv.tier === 'estimate' ? ' Add your happy-hour prices and this will use yours.' : ''}</div>
       </div>` : '';
-    // Pro pitch. While Pro is free for every listing (acquisition phase,
-    // window.SPOTD_PRO_FREE) the honest sell is "use the Pro tools you
-    // already have"; a paid upgrade CTA only appears once Pro is paid again.
-    const isPaidTier = d.subscription_tier === 'pro' || d.subscription_tier === 'founding';
-    let pro = '';
-    if (window.SPOTD_PRO_FREE) {
-      pro = `
+    // View counts are free. Saves, directions taps and check-ins come with Pro
+    // and Managed: the server only sends d.full for those plans.
+    const cell = (n, label) => `<div class="seen-stat"><b>${n == null ? '—' : n.toLocaleString('en-US')}</b><span>${n == null ? `${label}: couldn't load` : label}</span></div>`;
+    const full = d.full ? `
+      <div class="seen-full">
+        <div class="seen-full-label">Full analytics</div>
+        <div class="seen-row" style="margin-top:0">
+          ${cell(d.full.saves, _seenPlural(d.full.saves, 'new save', 'new saves'))}
+          ${cell(d.full.directions, _seenPlural(d.full.directions, 'directions tap', 'directions taps'))}
+          ${cell(d.full.check_ins, _seenPlural(d.full.check_ins, 'check-in', 'check-ins'))}
+        </div>
+      </div>` : '';
+    const pro = d.plan_tier === 'free' ? `
       <div class="seen-pro">
-        <p><strong>Pro is included free right now.</strong> Turn these views into visits: add an event, amenity tags and a promo code to your listing.</p>
-        <button class="btn-upgrade" onclick="openEdit('${esc(venueId)}','approved')">Use Pro tools →</button>
-      </div>`;
-    } else if (!isPaidTier) {
-      pro = `
-      <div class="seen-pro">
-        <p>Pro adds events, amenity tags and a promo code to your listing — more reasons for the people who see it to come in.</p>
-        <button class="btn-upgrade" onclick="upgradeFromStats('${esc(venueId)}')">Upgrade — $49/mo</button>
-      </div>`;
-    }
+        <p>Spotd Pro adds saves, directions taps and check-ins, and puts you first on your neighborhood page.</p>
+        <button class="btn-outline btn-sm" onclick="showPlan('${esc(venueId)}')">See plans</button>
+      </div>` : '';
     el.innerHTML = `
       <div class="seen-eyebrow">Listing views</div>
       <div class="seen-headline"><span class="seen-n">${n.toLocaleString('en-US')}</span><span class="seen-n-label">${_seenPlural(n, 'time your listing was seen', 'times your listing was seen')}</span></div>
@@ -1931,6 +1944,7 @@
         <div class="seen-stat"><b>${d.seen_app.toLocaleString('en-US')}</b><span>seen in the Spotd app</span></div>
         <div class="seen-stat"><b>${d.seen_site.toLocaleString('en-US')}</b><span>seen on spotd.biz</span></div>
       </div>
+      ${full}
       ${saveLine}
       <div class="seen-bars" role="img" aria-label="Times seen per day, ${esc(windowLabel)}">${bars}</div>
       <div class="seen-bars-axis"><span>${_seenFmtDate(d.from)}</span><span>Today</span></div>
@@ -1942,16 +1956,12 @@
           <li><strong>Opened your full listing</strong>: someone opened your venue sheet in the app or your page at spotd.biz/spots/….</li>
           <li>${d.seen_people.toLocaleString('en-US')} different ${_seenPlural(d.seen_people, 'visitor-day', 'visitor-days')} saw your listing (a person counts once per day; visitors are anonymous).</li>
           <li>Known bots and crawlers are excluded. Every view number is a count of recorded events — nothing is estimated.</li>
+          ${d.full ? `<li><strong>New saves</strong>: people who added your venue to their saved spots in this window${d.full.saves_total == null ? '' : ` (${d.full.saves_total.toLocaleString('en-US')} in total)`}. <strong>Directions taps</strong>: someone tapped Directions on your venue in Spotd, counted once per visit. This count is new, so earlier taps aren't in it. <strong>Check-ins</strong>: signed-in guests who checked in at your venue on Spotd.</li>` : ''}
           ${saveLine ? `<li><strong>Savings shown</strong> is the one estimate: this month's Spotd check-ins at your venue on your happy-hour days × a typical visit (${sv.drinks} drinks, plus an appetizer where you discount food). The per-drink saving comes from your own menu prices where we've checked them, otherwise your listed deal (for example "$2 off drafts"), otherwise your city's average happy-hour saving. Savings figures are estimates based on price data from the businesses themselves and are refreshed periodically.</li>` : ''}
         </ul>
       </details>
       ${pro}`;
   }
-  function upgradeFromStats(venueId) {
-    window._editingVenueId = venueId;
-    startUpgrade();
-  }
-
   function claimBadgeClass(status) { return status === 'approved' ? 'badge-verified' : status === 'rejected' ? 'badge-rejected' : 'badge-pending'; } function claimStatusLabel(status) { return status === 'approved' ? '✓ Verified' : status === 'rejected' ? '✕ Not approved' : '⏳ Pending verification'; } async function requestRelease(claimId, btn) { if (btn.dataset.confirming === '1') { btn.disabled = true; btn.textContent = 'Releasing…'; try { const _rr = await fetch(`${SUPABASE_URL}/rest/v1/venue_claims?id=eq.${claimId}`, { method: 'DELETE', headers: sb.headers() }); if (!_rr.ok) throw new Error('delete failed'); showSaveToast('Venue released.'); loadDashboard(); } catch (_re) { btn.disabled = false; delete btn.dataset.confirming; btn.textContent = 'Release venue'; showSaveToast('Could not release venue. Please try again.'); } return; } btn.dataset.confirming = '1'; const _orig = btn.textContent; btn.textContent = 'Tap again to confirm'; setTimeout(() => { if (btn.isConnected && btn.dataset.confirming === '1') { delete btn.dataset.confirming; btn.textContent = _orig; } }, 5000); } async function openEdit(venueId, status) {
     const venues = await (await sb.from('venues')).select('*').eq('id', venueId).get();
     if (!Array.isArray(venues) || !venues[0]) return;
@@ -2693,12 +2703,12 @@
   }
 
   let toastTimeout;
-  function showSaveToast(msg) {
+  function showSaveToast(msg, ms = 2500) {
     const bar = document.getElementById('save-bar');
     bar.innerHTML = `<span>✓ ${msg}</span>`;
     bar.classList.add('show');
     clearTimeout(toastTimeout);
-    toastTimeout = setTimeout(() => bar.classList.remove('show'), 2500);
+    toastTimeout = setTimeout(() => bar.classList.remove('show'), ms);
   }
 
   function formatDate(iso) {
@@ -2710,173 +2720,158 @@
   // INIT
   // ─────────────────────────────────────────────
   // ═══════════════════════════════════════════════
-  // PAYWALL
+  // YOUR PLAN (Claim / Spotd Pro / Spotd Managed)
+  // Names, prices, features and the Stripe links live in js/plans.js. The plan
+  // itself is venues.plan_tier: Stripe's webhook or the Spotd team sets it, and
+  // the database ignores any attempt to change it from here.
   // ═══════════════════════════════════════════════
+  const PLAN_CHECK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
-  let _currentVenueTier = 'free';
+  function planChip(v) {
+    const paid = SpotdPlans.isPaid(v);
+    const p = SpotdPlans.plan(SpotdPlans.tierOf(v));
+    const label = !paid ? 'Free plan' : v.subscription_tier === 'founding' && p.id === 'pro' ? 'Spotd Pro · Founding partner' : p.name;
+    return `<span class="plan-chip${paid ? ' plan-chip--paid' : ''}">${paid ? PLAN_CHECK : ''}${label}</span>`;
+  }
 
-  // ── Tier banner ──────────────────────────────────
-  function renderTierBanner(tier, periodEnd) {
-    const container = document.getElementById('tier-banner-container');
-    if (!container) return;
-    if (tier === 'founding') {
-      container.innerHTML = `
-        <div class="tier-banner founding">
-          <div class="tier-banner-left">
-            <div style="margin-bottom:6px;"><span class="tier-badge founding">🌟 Founding Partner</span></div>
-            <h4>Founding Partner — all Pro features, free forever</h4>
-            <p>You're locked in. Featured placement, events, amenities, and promo codes are all included at no cost.</p>
-          </div>
-        </div>`;
-    } else if (tier === 'pro') {
-      const renew = periodEnd ? new Date(periodEnd).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '';
-      container.innerHTML = `
-        <div class="tier-banner pro">
-          <div class="tier-banner-left">
-            <div style="margin-bottom:6px;"><span class="tier-badge pro">⚡ Pro</span></div>
-            <h4>Spotd Pro — all features unlocked</h4>
-            <p>Renews ${renew}. <a href="#" onclick="openBillingPortal(event)" style="color:var(--teal);">Manage billing →</a></p>
-          </div>
-          <button class="btn-manage-sub" onclick="openBillingPortal(event)">Manage subscription</button>
-        </div>`;
+  // null = the read failed; the page says so instead of showing "Free".
+  async function _fetchVenuePlans(ids) {
+    if (!ids.length) return [];
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/venues?id=in.(${ids.join(',')})&select=id,name,neighborhood,active,plan_tier,subscription_tier,subscription_status,subscription_current_period_end&order=name.asc`, { headers: sb.headers() });
+      const rows = await r.json();
+      return r.ok && Array.isArray(rows) ? rows : null;
+    } catch (e) { return null; }
+  }
+
+  let _planVenueId = null;
+  function showPlan(venueId) { _planVenueId = venueId || null; showPage('plan'); }
+
+  async function loadPlanPage() {
+    const el = document.getElementById('plan-content');
+    if (!el || !currentUser) return;
+    el.innerHTML = '<div class="seen-loading">Loading your plan…</div>';
+    let claims = null;
+    try { claims = await (await sb.from('venue_claims')).select('venue_id,status').eq('user_id', currentUser.id).get(); } catch (e) {}
+    const failed = () => { el.innerHTML = `<div class="plan-now"><div class="plan-now-name">We couldn't load your plan</div><p>Nothing has changed on your account.</p><div class="plan-now-actions"><button class="btn-outline" onclick="loadPlanPage()">Try again</button></div></div>`; };
+    if (!Array.isArray(claims)) return failed();
+    const approved = claims.filter(c => c.status === 'approved' && c.venue_id).map(c => c.venue_id);
+    const venues = await _fetchVenuePlans(approved);
+    if (!venues) return failed();
+    el.innerHTML = renderPlanPage(venues, claims.some(c => c.status === 'pending'));
+  }
+
+  function renderPlanPage(venues, pending) {
+    const v = venues.find(x => x.id === _planVenueId) || venues[0] || null;
+    const tier = SpotdPlans.tierOf(v);
+    const cur = SpotdPlans.plan(tier);
+    const picker = venues.length > 1 ? `<div class="plan-venues" role="group" aria-label="Choose a venue">${venues.map(x =>
+      `<button type="button" class="day-btn${x.id === v.id ? ' selected' : ''}" aria-pressed="${x.id === v.id}" onclick="_planVenueId='${esc(x.id)}';loadPlanPage()">${esc(x.name)}</button>`).join('')}</div>` : '';
+
+    let now = '';
+    if (!v) {
+      now = `<div class="plan-now">
+        <div class="plan-now-name">${pending ? 'Your claim is being checked' : 'Claim your venue first'}</div>
+        <p>${pending ? "It's free, and we usually finish within 24 hours. You can edit your listing as soon as it's verified, and pick a plan here if you want one." : 'It\'s free. Once your venue is verified you can edit it as often as you like, and pick a plan here if you want one.'}</p>
+        ${pending ? '' : `<div class="plan-now-actions"><button class="btn-upgrade" onclick="showPage('claim')">Claim your venue free</button></div>`}
+      </div>`;
     } else {
-      container.innerHTML = `
-        <div class="tier-banner free">
-          <div class="tier-banner-left">
-            <div style="margin-bottom:6px;"><span class="tier-badge free">Free</span></div>
-            <h4>Upgrade to Spotd Pro</h4>
-            <p>Events · Amenity tags · Promo code — $49/mo</p>
-          </div>
-          <button class="btn-upgrade" onclick="startUpgrade()">Upgrade — $49/mo</button>
-        </div>`;
+      const founding = v.subscription_tier === 'founding';
+      const billed = !!v.subscription_current_period_end && tier !== 'free';
+      const until = billed ? new Date(v.subscription_current_period_end).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+      const lines = tier === 'free' ? '<p>You control your hours, photos and deals, with unlimited edits. There is nothing to pay.</p>'
+        : (founding && tier === 'pro' ? '<p>You\'re a founding partner, so Spotd Pro is included at no cost.</p>' : '')
+          + (v.subscription_status === 'past_due' ? '<p><strong>Your last payment didn\'t go through.</strong> Your plan is still on while your card is retried. Update your card to keep it.</p>' : billed ? `<p>Paid through ${until}.</p>` : '');
+      now = `<div class="plan-now">
+        <div class="plan-now-top"><span class="plan-now-venue">${esc(v.name)}</span>${planChip(v)}</div>
+        <div class="plan-now-name">${tier === 'free' ? 'You\'re on the free plan' : `You're on ${cur.name}`}</div>
+        ${lines}
+        ${tier === 'free' ? '' : `<ul class="plan-list">${_planBenefits(tier).map(f => `<li>${PLAN_CHECK}<span>${f}</span></li>`).join('')}</ul>`}
+        <div class="plan-now-actions">
+          ${tier === 'free' ? '' : `<button class="btn-outline" onclick="showPage('dashboard')">See your analytics</button>`}
+          <button class="btn-outline" onclick="openEdit('${esc(v.id)}','approved')">Edit listing</button>
+          ${billed ? `<button class="btn-outline" onclick="openBillingPortal('${esc(v.id)}')">Manage billing</button>` : ''}
+        </div>
+      </div>`;
     }
+
+    const cards = SpotdPlans.PLANS.map(p => `
+      <div class="plan-card${v && p.id === tier ? ' plan-card--current' : ''}">
+        <div class="plan-card-head"><span class="plan-card-name">${p.name}</span>${v && p.id === tier ? '<span class="plan-chip">Your plan</span>' : ''}</div>
+        <div class="plan-card-price">${p.price}${p.per ? `<span>${p.per}</span>` : ''}</div>
+        <div class="plan-card-blurb">${p.blurb}</div>
+        <ul class="plan-list">${p.features.map(f => `<li>${PLAN_CHECK}<span>${f}</span></li>`).join('')}</ul>
+        ${_planCta(p, v, tier)}
+      </div>`).join('');
+
+    return `${picker}${now}
+      <div class="plan-grid">${cards}</div>
+      <p class="plan-foot">Pro and Managed are billed monthly, per venue. Cancel anytime and you keep your listing on the free plan. Payments can take a minute to show up here.</p>
+      <p class="plan-foot"><strong>Running 5 or more locations?</strong> We do portfolio pricing. <a href="${SpotdPlans.mailto('Portfolio pricing')}">Talk to us</a>.</p>`;
   }
 
-  // ── Feature gating ───────────────────────────────
-  function applyTierGating(tier) {
-    _currentVenueTier = tier;
-    const isPro = tier === 'pro' || tier === 'founding';
-    // Show/hide each lock overlay; hide/show the sibling section inside the same pro-gate
-    ['events-lock','amenities-lock','promo-lock'].forEach(lockId => {
-      const lock = document.getElementById(lockId);
-      if (!lock) return;
-      lock.style.display = isPro ? 'none' : 'flex';
-      // The section to hide is the first edit-section sibling inside the same pro-gate wrapper
-      const gate = lock.closest('.pro-gate');
-      if (gate) {
-        const section = gate.querySelector('.edit-section');
-        if (section) section.style.display = isPro ? '' : 'none';
-      }
-    });
+  // Everything a paid venue has, without the "Everything in …" lines.
+  function _planBenefits(tier) {
+    const own = id => SpotdPlans.plan(id).features.filter(f => !/^Everything in/.test(f));
+    return tier === 'managed' ? [...own('managed'), ...own('pro')] : own('pro');
   }
 
-  // ── Patch openEdit to fetch + apply tier ─────────
+  function _planCta(p, v, tier) {
+    const rank = { free: 0, pro: 1, managed: 2 };
+    if (p.id === 'free') return v ? '' : `<div class="plan-card-cta"><button class="btn-upgrade" onclick="showPage('claim')">Claim your venue free</button></div>`;
+    if (v && rank[p.id] <= rank[tier]) return '';
+    const wrap = (btn, note) => `<div class="plan-card-cta">${btn}${note ? `<p class="plan-card-note">${note}</p>` : ''}</div>`;
+    if (!v) return wrap('', 'Available once your venue is verified.');
+    // A second checkout would leave the first subscription running, so an owner
+    // who already pays is moved by hand instead of being billed twice.
+    if (tier !== 'free' && v.subscription_current_period_end) {
+      return wrap(`<a class="btn-outline" href="${SpotdPlans.mailto(`Move ${v.name} to ${p.name}`)}">Ask us to switch you</a>`, 'We\'ll move your subscription over so you\'re never billed for both.');
+    }
+    const href = SpotdPlans.checkoutHref(p.id, { venueId: v.id, venueName: v.name, email: currentUser?.email });
+    return wrap(`<a class="btn-upgrade" href="${esc(href)}">${tier === 'free' ? 'Upgrade to' : 'Move to'} ${p.name.replace('Spotd ', '')}</a>`,
+      SpotdPlans.linkReady(p.id) ? '' : 'Online checkout opens soon. This button emails us and we\'ll set you up.');
+  }
+
+  // ── Patch openEdit: the seen panel + the saved promo code ──
   const _origOpenEdit = openEdit;
   openEdit = async function(venueId, status) {
     await _origOpenEdit(venueId, status);
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/venues?id=eq.${venueId}&select=subscription_tier,subscription_current_period_end,promo_code,promo_description`,
-      { headers: sb.headers() }
-    ).then(r => r.json()).catch(() => []);
-    const v = Array.isArray(res) ? res[0] : null;
-    const tier = v?.subscription_tier || 'free';
-    renderTierBanner(tier, v?.subscription_current_period_end || null);
-    applyTierGating(tier);
+    const v = window._editingVenue || {};
+    document.getElementById('edit-promo-code').value = v.promo_code || '';
+    document.getElementById('edit-promo-desc').value = v.promo_description || '';
     const seenEl = document.getElementById('edit-seen-panel');
     if (seenEl) { seenEl.style.display = ''; loadSeenPanel(seenEl, venueId); }
-    if (tier === 'pro' || tier === 'founding') {
-      if (v?.promo_code) document.getElementById('edit-promo-code').value = v.promo_code;
-      if (v?.promo_description) document.getElementById('edit-promo-desc').value = v.promo_description;
-    }
   };
 
   // ── Settings page ────────────────────────────
   async function loadSettingsPage() {
-    // Email
     const emailEl = document.getElementById('settings-email');
     if (emailEl && currentUser?.email) emailEl.textContent = currentUser.email;
-
-    // Subscription — fetch tier from current editing venue, or first approved claim
     const subEl = document.getElementById('settings-sub-content');
     if (!subEl) return;
-
-    // Get first approved venue for this user
-    const claims = await (await sb.from('venue_claims')).select('venue_id').eq('user_id', currentUser.id).get();
-    const approvedClaim = Array.isArray(claims) ? claims.find(c => c.venue_id) : null;
-    const venueId = window._editingVenueId || approvedClaim?.venue_id;
-
-    if (!venueId) {
-      subEl.innerHTML = `<p>No venue claimed yet. <a href="#" onclick="showPage('claim')" style="color:var(--teal);">Claim a business →</a></p>`;
-      return;
-    }
-
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/venues?id=eq.${venueId}&select=subscription_tier,subscription_status,subscription_current_period_end,stripe_customer_id`,
-      { headers: sb.headers() }
-    ).then(r => r.json()).catch(() => []);
-    const v = Array.isArray(res) ? res[0] : null;
-    const tier = v?.subscription_tier || 'free';
-    const periodEnd = v?.subscription_current_period_end;
-
-    if (tier === 'founding') {
-      subEl.innerHTML = `
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-          <span style="background:rgba(255,107,74,0.1);color:var(--teal);font-size:12px;font-weight:700;padding:4px 12px;border-radius:50px;border:1px solid rgba(255,107,74,0.2);">⭐ Founding Partner</span>
-        </div>
-        <p>You have lifetime Pro access as a founding partner. No subscription required.</p>`;
-    } else if (tier === 'pro') {
-      const renewal = periodEnd ? new Date(periodEnd).toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' }) : '—';
-      subEl.innerHTML = `
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-          <span style="background:rgba(255,107,74,0.1);color:var(--teal);font-size:12px;font-weight:700;padding:4px 12px;border-radius:50px;border:1px solid rgba(255,107,74,0.2);">Pro — $49/mo</span>
-        </div>
-        <p style="margin-bottom:16px;">Renews ${renewal}. Manage or cancel your subscription below.</p>
-        <button class="btn-manage-sub" onclick="openBillingPortal()">Manage subscription →</button>`;
-    } else {
-      subEl.innerHTML = `
-        <p style="margin-bottom:16px;">You're on the free plan. Upgrade to Pro to unlock events, featured placement, amenity tags, promo codes and analytics.</p>
-        <button class="btn-upgrade" onclick="startUpgrade()">Upgrade to Pro — $49/mo</button>`;
-    }
-  }
-
-  // ── Upgrade ──────────────────────────────────────
-  async function startUpgrade() {
-    if (!window._editingVenueId) {
-      alert('Please open a venue listing first, then upgrade.');
-      return;
-    }
-    const btns = document.querySelectorAll('.btn-upgrade');
-    btns.forEach(b => { b.textContent = 'Loading…'; b.disabled = true; });
-    try {
-      const res = await fetch('/api/stripe-checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}` },
-        body: JSON.stringify({ venueId: window._editingVenueId }),
-      }).then(r => r.json());
-      console.log('stripe-checkout response:', JSON.stringify(res));
-      if (res.error) { alert('Could not start checkout: ' + res.error); btns.forEach(b => { b.textContent = 'Upgrade — $49/mo'; b.disabled = false; }); return; }
-      window.location.href = res.url;
-    } catch { alert('Something went wrong. Please try again.'); }
-    finally { btns.forEach(b => { b.textContent = 'Upgrade — $49/mo'; b.disabled = false; }); }
+    let claims = null;
+    try { claims = await (await sb.from('venue_claims')).select('venue_id,status').eq('user_id', currentUser.id).get(); } catch (e) {}
+    const venues = Array.isArray(claims) ? await _fetchVenuePlans(claims.filter(c => c.status === 'approved' && c.venue_id).map(c => c.venue_id)) : null;
+    if (!venues) { subEl.innerHTML = `<p>Your plan couldn't be loaded. <button type="button" class="link-btn" onclick="loadSettingsPage()">Try again</button></p>`; return; }
+    if (!venues.length) { subEl.innerHTML = `<p>No verified venue yet. Claiming is free. <button type="button" class="link-btn" onclick="showPage('claim')">Claim your venue</button></p>`; return; }
+    subEl.innerHTML = venues.map(v => `<div class="plan-line" style="margin:0 0 10px"><strong style="color:var(--ink)">${esc(v.name)}</strong>${planChip(v)}</div>`).join('')
+      + `<button class="btn-outline" style="margin-top:6px" onclick="showPage('plan')">View your plan</button>`;
   }
 
   // ── Billing portal ───────────────────────────────
-  async function openBillingPortal(e) {
-    if (e) e.preventDefault();
-    if (!window._editingVenueId) return;
+  async function openBillingPortal(venueId) {
     const res = await fetch('/api/stripe-billing-portal', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}` },
-      body: JSON.stringify({ venueId: window._editingVenueId }),
+      body: JSON.stringify({ venueId }),
     }).then(r => r.json()).catch(() => ({}));
     if (res.url) window.location.href = res.url;
-    else alert('Could not open billing portal: ' + (res.error || 'unknown error'));
+    else alert('Billing couldn\'t be opened right now. Please email ' + SpotdPlans.CONTACT + ' and we\'ll sort it out.');
   }
 
 
   // ── Promo code ───────────────────────────────────
   async function savePromo() {
-    if (_currentVenueTier === 'free') return;
     const code = document.getElementById('edit-promo-code')?.value.trim().toUpperCase();
     const desc = document.getElementById('edit-promo-desc')?.value.trim();
     if (!code) return alert('Please enter a promo code.');
@@ -2886,18 +2881,18 @@
     showSaveToast(_sP === 'nochange' ? 'No changes to submit.' : _sP ? 'Promo code submitted for review!' : 'Could not submit — please try again.');
   }
 
-  // ── Handle ?upgraded=true redirect ───────────────
-  (() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('upgraded') === 'true') {
-      history.replaceState({}, '', '/business-portal.html');
-      const venueId = params.get('venue');
-      setTimeout(() => {
-        showSaveToast('🎉 Welcome to Spotd Pro! All features unlocked.');
-        if (venueId) openEdit(venueId, 'approved');
-      }, 600);
-    }
-  })();
+  // ── ?plan=pro (from the landing page) and ?upgraded=true (back from Stripe) ──
+  // Both open "Your plan" once the owner is signed in.
+  const _portalParams = new URLSearchParams(window.location.search);
+  let _openPlanOnEntry = _portalParams.has('plan') || _portalParams.get('upgraded') === 'true';
+  const _backFromCheckout = _portalParams.get('upgraded') === 'true';
+  function _maybeOpenPlan() {
+    if (!_openPlanOnEntry) return;
+    _openPlanOnEntry = false;
+    try { history.replaceState({}, '', '/business-portal.html'); } catch (e) {}
+    showPage('plan');
+    if (_backFromCheckout) showSaveToast('Thanks! Your plan switches on as soon as Stripe confirms the payment.', 6000);
+  }
 
   window.addEventListener('DOMContentLoaded', async () => {
     // A password-recovery redirect takes over the auth screen: the reset
@@ -2912,23 +2907,6 @@
     }
   });
 
-  // ── Temporarily unlock all Pro features for free (acquisition phase) ──
-  // Override tier gating to always show Pro features unlocked
-  // window.SPOTD_PRO_FREE tells the "seen N times" panel not to pitch a paid
-  // upgrade while every listing gets Pro free — remove both together.
-  window.SPOTD_PRO_FREE = true;
-  (function() {
-    const _origApplyTierGating = applyTierGating;
-    applyTierGating = function(tier) {
-      _origApplyTierGating('pro');
-    };
-    const _origRenderTierBanner = renderTierBanner;
-    renderTierBanner = function(tier, renewDate) {
-      // Hide the upgrade banner entirely
-      const container = document.getElementById('tier-banner');
-      if (container) container.innerHTML = '';
-    };
-  })();
   </script>
 <script defer src="/js/consent.js?v=20261215a"></script>
 </body>

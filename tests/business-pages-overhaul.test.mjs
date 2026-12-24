@@ -81,7 +81,7 @@ check('failed load shows no number', /couldn't be loaded right now/.test(portal)
 check('window labelled (last 30 days / since tracking started)', /Last \$\{d\.window_days\} days/.test(portal) && /since view tracking started/.test(portal));
 check('explains exactly what is counted', /What do these numbers count\?/.test(portal) && /at least half on screen for at least one second/.test(portal) && /nothing is estimated/.test(portal));
 check('hidden-listing state is explained, not faked', /Your listing is currently hidden on Spotd/.test(portal));
-check('no paid upgrade pitch while Pro is free for everyone', /window\.SPOTD_PRO_FREE = true;/.test(portal) && /if \(window\.SPOTD_PRO_FREE\) \{/.test(portal));
+check('the panel points free venues to the plans; Pro is no longer switched on for everyone', !/SPOTD_PRO_FREE/.test(portal) && /onclick="showPlan\(/.test(portal));
 check('no service key in the portal', !/service_role|SUPABASE_SERVICE/.test(portal));
 
 const pBlock = portal.slice(portal.indexOf('APP LOOK — design overhaul item 10'));

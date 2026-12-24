@@ -992,7 +992,7 @@ async function fetchVenues(citySlug) {
       'hours', 'days', 'cuisine', 'deals', 'savings_profile',
       'promo_code', 'promo_description', 'photo_url', 'photo_urls',
       'phone', 'url', 'google_rating', 'yelp_rating',
-      'owner_verified', 'active', 'featured', 'is_hero',
+      'owner_verified', 'active', 'featured', 'is_hero', 'plan_tier',
       'has_happy_hour', 'has_live_music', 'has_trivia', 'has_karaoke',
       'has_sports_tv', 'is_dog_friendly', 'has_bingo', 'has_comedy',
     ].join(', '))

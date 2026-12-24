@@ -533,6 +533,25 @@
     @keyframes bizFaqIn { from { opacity: 0; transform: translate3d(0,-4px,0); } to { opacity: 1; transform: none; } }
     @keyframes fadeUp { from { opacity: 0; transform: translate3d(0,16px,0); } to { opacity: 1; transform: none; } }
     .hero-eyebrow, .hero h1, .hero-sub, .hero-actions, .hero-stats { animation-duration: 420ms; animation-timing-function: var(--ease-out); }
+    /* ── Three plans (js/plans.js) ── */
+    .pricing-cards--three { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none; align-items: stretch; }
+    .pricing-cards--three .pricing-card { display: flex; flex-direction: column; padding: 32px 26px 26px; }
+    .pricing-cards--three .pricing-card::before { display: none; }
+    .pricing-cards--three .pricing-card.featured { border: 1.5px solid var(--coral); }
+    .pricing-cards--three .pricing-price span { font-size: 15px; font-family: 'DM Sans', sans-serif; margin-left: 2px; }
+    .pricing-cards--three .pricing-desc { font-size: 14.5px; margin-bottom: 20px; }
+    .pricing-cards--three .pricing-features { margin-bottom: 24px; }
+    .pricing-cards--three .pricing-features li { font-size: 14.5px; line-height: 1.45; }
+    .pricing-cta { margin-top: auto; }
+    .btn-pricing { min-height: 48px; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+    .pricing-pending { font-size: 13px; line-height: 1.45; color: var(--muted); margin-top: 10px; }
+    .pricing-foot { font-size: 15px; line-height: 1.6; color: var(--muted); margin-top: 20px; max-width: 640px; }
+    .pricing-foot + .pricing-foot { margin-top: 10px; }
+    .pricing-foot strong { color: var(--ink); }
+    .pricing-foot a { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+    .section[id] { scroll-margin-top: 72px; }
+    .nav-cta:focus-visible, .btn-hero:focus-visible, .btn-pricing:focus-visible, .hero-link:focus-visible, .pricing-foot a:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
+    @media (max-width: 900px) { .pricing-cards--three { grid-template-columns: 1fr; max-width: 520px; } }
     @media (prefers-reduced-motion: reduce) {
       .hero-eyebrow, .hero h1, .hero-sub, .hero-actions, .hero-stats, .faq-item.open .faq-a { animation: none; }
       .nav-cta, .btn-hero, .btn-pricing-primary, .btn-pricing-secondary, .feature, .step, .faq-chevron { transition: none; }
@@ -559,6 +578,7 @@
   <div class="hero-actions">
     <a href="/business-portal.html" class="btn-hero" id="copy-biz-cta">List my venue free →</a>
     <a href="#how-it-works" class="hero-link">See how it works ↓</a>
+    <a href="#pricing" class="hero-link">Plans and pricing ↓</a>
   </div>
   <div class="hero-stats">
     <div class="stat">
@@ -593,7 +613,7 @@
       <span class="step-num">01</span>
       <span class="step-icon">🔍</span>
       <h3>Claim your listing</h3>
-      <p>Search for your bar or restaurant. If it's already on Spotd, claim it. If not, we'll add it — usually within 24 hours.</p>
+      <p>Search for your bar or restaurant. If it's already on Spotd, claim it free. If not, we'll add it, usually within 24 hours.</p>
     </div>
     <div class="step">
       <span class="step-num">02</span>
@@ -644,7 +664,7 @@
       <div class="feature-icon">✏️</div>
       <div>
         <h4>Edit your listing anytime</h4>
-        <p>Update your deals, hours, photos, and specials whenever you want — changes go live instantly. Running a one-night special? Add it in 30 seconds and it's live before the doors open.</p>
+        <p>Update your deals, hours, photos and specials whenever you want, as often as you want. Every edit is free and gets a quick check before it goes live.</p>
       </div>
     </div>
     <div class="feature">
@@ -664,8 +684,8 @@
     <div class="feature">
       <div class="feature-icon">📊</div>
       <div>
-        <h4>Analytics dashboard <span style="font-size:10px;font-weight:600;color:#888;background:rgba(0,0,0,0.06);padding:2px 8px;border-radius:50px;margin-left:4px;font-family:'DM Sans',sans-serif;letter-spacing:.5px;">COMING SOON</span></h4>
-        <p>See saves, check-in counts, and reviews over time. Know what's working and when your listing is getting the most attention.</p>
+<h4>Listing analytics</h4>
+        <p>See how often your listing is seen and opened, free. Spotd Pro adds saves, directions taps and check-ins, so you know what's bringing people in.</p>
       </div>
     </div>
   </div>
@@ -715,40 +735,61 @@
   </div>
 </div>
 
-<!-- PRICING -->
-<div class="section">
+<!-- PRICING. Names, prices and features mirror PLANS in js/plans.js, which is
+     also the one place the Stripe payment links are set. -->
+<div class="section" id="pricing">
   <div class="section-label">Pricing</div>
-  <div class="section-title">Start free. Grow when you're ready.</div>
-  <p class="section-sub">Claim and manage your listing for free — no credit card required. Spotd Pro adds paid upgrades for extra visibility when you're ready.</p>
+  <div class="section-title">Free to claim. Paid when you want more.</div>
+  <p class="section-sub">Claiming and editing your listing costs nothing. Pro and Managed are there when you want more people to see it, or want us to run it for you.</p>
 
-  <div class="pricing-cards">
+  <div class="pricing-cards pricing-cards--three">
     <div class="pricing-card">
-      <div class="pricing-name">Free</div>
-      <div class="pricing-price">$0</div>
-      <div class="pricing-desc">Claim and manage your venue listing. Edit deals, hours, and photos anytime — changes go live instantly.</div>
+      <div class="pricing-name">Claim</div>
+      <div class="pricing-price">Free</div>
+      <div class="pricing-desc">Take control of your listing. No credit card needed.</div>
       <ul class="pricing-features">
-        <li>Full venue listing with deals &amp; hours</li>
-        <li>Neighborhood &amp; filter discovery</li>
-        <li>Check-in social layer</li>
-        <li>Reviews &amp; ratings</li>
-        <li>Edit anytime — changes go live instantly</li>
+        <li>Control your hours, photos and deals</li>
+        <li>Unlimited edits</li>
+        <li>Add events, amenity tags and a promo code</li>
+        <li>See how often your listing is seen and opened</li>
       </ul>
-      <a href="/business-portal.html" class="btn-pricing btn-pricing-primary">Get listed free →</a>
+      <div class="pricing-cta">
+        <a href="/business-portal.html" class="btn-pricing btn-pricing-primary">Claim your listing free</a>
+      </div>
     </div>
     <div class="pricing-card featured">
-      <div class="pricing-badge" style="top:14px;">Coming soon</div>
       <div class="pricing-name">Spotd Pro</div>
-      <div class="pricing-price" style="font-size:30px;letter-spacing:0;">Coming soon</div>
-      <div class="pricing-desc">For venues ready to stand out and fill more tables.</div>
+      <div class="pricing-price">$39<span>/mo per venue</span></div>
+      <div class="pricing-desc">Get in front of more people who are choosing where to go.</div>
       <ul class="pricing-features">
-        <li>Featured placement — pin your venue to the top</li>
-        <li>Promoted events — boost trivia, live music, karaoke</li>
-        <li>Analytics dashboard — saves, check-ins, reviews</li>
-        <li>Priority owner support</li>
+        <li>Everything in Claim</li>
+        <li>Featured first on your neighborhood page and in matching searches</li>
+        <li>Verified Pro badge on your listing</li>
+        <li>Happy-hour and deal boosts: you lead your neighborhood when people filter by day or by what’s on now</li>
+        <li>Full analytics: views, saves, directions taps and check-ins</li>
       </ul>
-      <a href="mailto:shane@spotd.biz?subject=Spotd%20Pro%20waitlist" class="btn-pricing btn-pricing-secondary">Get notified →</a>
+      <div class="pricing-cta">
+        <a href="/business-portal.html?plan=pro" data-plan-link="pro" class="btn-pricing btn-pricing-secondary">Get Spotd Pro</a>
+        <p class="pricing-pending" data-plan-pending="pro" hidden>Online checkout opens soon. This button emails us and we'll set you up.</p>
+      </div>
+    </div>
+    <div class="pricing-card">
+      <div class="pricing-name">Spotd Managed</div>
+      <div class="pricing-price">$149<span>/mo per venue</span></div>
+      <div class="pricing-desc">We run your listing for you.</div>
+      <ul class="pricing-features">
+        <li>Everything in Spotd Pro</li>
+        <li>We keep your hours, deals and photos current</li>
+        <li>A performance report every month</li>
+      </ul>
+      <div class="pricing-cta">
+        <a href="/business-portal.html?plan=managed" data-plan-link="managed" class="btn-pricing btn-pricing-secondary">Get Spotd Managed</a>
+        <p class="pricing-pending" data-plan-pending="managed" hidden>Online checkout opens soon. This button emails us and we'll set you up.</p>
+      </div>
     </div>
   </div>
+  <p class="pricing-foot">Haven't claimed your venue yet? Start there, it's free, and upgrade from your portal so your plan lands on the right listing. Pro and Managed are billed monthly and you can cancel anytime.</p>
+  <p class="pricing-foot"><strong>Running 5 or more locations?</strong> We do portfolio pricing. <a href="mailto:shane@spotd.biz?subject=Portfolio%20pricing">Talk to us</a>.</p>
 </div>
 
 <div class="divider"></div>
@@ -778,7 +819,7 @@
         How often can I update my deals and hours?
         <span class="faq-chevron">▾</span>
       </div>
-      <div class="faq-a">As often as you want. Log in to your portal and changes go live immediately — no approval required. We recommend keeping your deals current so customers always see accurate info.</div>
+      <div class="faq-a">As often as you want, at no cost. Log in to your portal, make the change, and it goes live after a quick check. We recommend keeping your deals current so customers always see accurate info.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q" onclick="toggleFaq(this)">
@@ -792,7 +833,7 @@
         Is there a contract or commitment?
         <span class="faq-chevron">▾</span>
       </div>
-      <div class="faq-a">No contract, no commitment. Claiming and managing your Spotd listing is free — no credit card required, and you can delete your account anytime. Spotd Pro, with featured placement, promoted events, and an analytics dashboard, is launching soon as an optional paid upgrade.</div>
+      <div class="faq-a">No contract. Claiming and editing your listing is free, with no credit card. Spotd Pro ($39 a month per venue) and Spotd Managed ($149 a month per venue) are optional, billed monthly, and you can cancel anytime. If you cancel, you keep your listing and the free plan.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q" onclick="toggleFaq(this)">
@@ -910,6 +951,8 @@
     } catch (e) { /* best-effort */ }
   })();
 </script>
+<script src="/js/plans.js?v=20261224a"></script>
+<script>SpotdPlans.wireLinks(document);</script>
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
 </body>

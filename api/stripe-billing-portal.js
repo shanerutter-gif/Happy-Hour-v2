@@ -5,9 +5,11 @@
 //   STRIPE_SECRET_KEY     — sk_live_... or sk_test_...
 //   SUPABASE_URL
 //   SUPABASE_SERVICE_KEY
-//   NEXT_PUBLIC_SITE_URL  — https://spotd.biz
+//   NEXT_PUBLIC_SITE_URL  — https://www.spotd.biz
 
 export const config = { runtime: 'edge' };
+
+import { UUID_RE, userFromToken, canManageVenue } from './_lib/venue-access.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -34,29 +36,27 @@ export default async function handler(req) {
   const { venueId } = body;
   if (!venueId) return json({ error: 'venueId required' }, 400);
 
-  // Get stripe_customer_id from Supabase
-  const venueRes = await fetch(
-    `${SUPABASE_URL}/rest/v1/venues?id=eq.${venueId}&select=id,stripe_customer_id,subscription_tier`,
-    {
-      headers: {
-        'apikey': SUPABASE_SERVICE_KEY,
-        'Authorization': `Bearer ${token}`,
-      }
-    }
-  );
-  const venues = await venueRes.json();
-  const venue = Array.isArray(venues) ? venues[0] : null;
+  if (!UUID_RE.test(venueId)) return json({ error: 'venueId must be a uuid' }, 400);
 
+  const user = await userFromToken(SUPABASE_URL, SUPABASE_SERVICE_KEY, token);
+  if (!user) return json({ error: 'Unauthorized' }, 401);
+
+  const svc = { apikey: SUPABASE_SERVICE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_KEY}` };
+  const vRes = await fetch(`${SUPABASE_URL}/rest/v1/venues?id=eq.${venueId}&select=id,owner_id`, { headers: svc });
+  const venue = vRes.ok ? (await vRes.json())[0] : null;
   if (!venue) return json({ error: 'Venue not found' }, 404);
-  if (!venue.stripe_customer_id) return json({ error: 'No billing account found for this venue' }, 400);
-  if (venue.subscription_tier === 'founding') {
-    return json({ error: 'Founding partners do not have a billing account' }, 400);
-  }
+  // Billing details belong to the owner: check before touching Stripe.
+  if (!(await canManageVenue(SUPABASE_URL, SUPABASE_SERVICE_KEY, token, user, venue))) return json({ error: 'Forbidden' }, 403);
+
+  const sRes = await fetch(`${SUPABASE_URL}/rest/v1/venue_subscriptions?venue_id=eq.${venueId}&stripe_customer_id=not.is.null&select=stripe_customer_id&order=created_at.desc&limit=1`, { headers: svc });
+  if (!sRes.ok) return json({ error: 'Billing is unavailable right now' }, 502);
+  const customer = ((await sRes.json())[0] || {}).stripe_customer_id;
+  if (!customer) return json({ error: 'No billing account found for this venue' }, 400);
 
   // Create portal session
-  const siteUrl = NEXT_PUBLIC_SITE_URL || 'https://spotd.biz';
+  const siteUrl = NEXT_PUBLIC_SITE_URL || 'https://www.spotd.biz';
   const params = new URLSearchParams({
-    customer: venue.stripe_customer_id,
+    customer,
     return_url: `${siteUrl}/business-portal.html`,
   });
 
