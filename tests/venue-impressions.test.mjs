@@ -52,6 +52,8 @@ const req = new Request('https://www.spotd.biz/api/vibe', {
     { n: 'venue_impressions', p: { ids: ['nope'] }, path: '/', t: Date.now() },
     { n: 'venue_view', p: { id: good, src: 'site_page', extra: 'x' }, path: '/spots/x', t: Date.now() },
     { n: 'venue_view', p: { id: 'bad' }, path: '/', t: Date.now() },
+    { n: 'venue_directions', p: { id: good, src: 'app', city: 'san-diego', junk: 'x' }, path: '/', t: Date.now() },
+    { n: 'venue_directions', p: { id: 'bad' }, path: '/', t: Date.now() },
   ] }),
 });
 const res = await handler(req);
@@ -62,7 +64,10 @@ check('server: one impression row kept', impRows.length === 1);
 check('server: ids deduped + validated', impRows[0] && JSON.stringify(impRows[0].props.ids) === JSON.stringify([good]));
 check('server: junk props stripped', impRows[0] && !('junk' in impRows[0].props) && impRows[0].props.anon === true);
 check('server: one valid view row kept', viewRows.length === 1 && viewRows[0].props.id === good && !('extra' in viewRows[0].props));
-check('server: anon hashed visitor', impRows[0] && /^anon_/.test(impRows[0].session_id));
+const dirRows = inserted.filter(r => r.event_name === 'venue_directions');
+check('server: one valid directions tap kept, junk stripped', dirRows.length === 1 && dirRows[0].props.id === good && !('junk' in dirRows[0].props));
+check('impressions: directions taps counted once per venue per load', /window\.spotdImpDirections = function \(id\) \{\s*if \(!id \|\| routed\[id\]\) return;/.test(imp));
+check('server: anon hashed visitor',impRows[0] && /^anon_/.test(impRows[0].session_id));
 
 // 5. SQL + admin
 const sql = read('sql/venue-impressions-20261107.sql');

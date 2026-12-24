@@ -31,7 +31,7 @@ Each city page supports day filtering (e.g. /happy-hour/san-diego?day=tuesday) a
 
 ## For businesses
 
-- [Spotd for Business](https://www.spotd.biz/business-landing.html): venue owners can claim and manage their listing
+- [Spotd for Business](https://www.spotd.biz/business-landing.html): venue owners can claim and edit their listing for free; Spotd Pro ($39/month per venue) adds featured placement, a badge and full analytics, and Spotd Managed ($149/month per venue) adds done-for-you listing management
 
 ## Sitemaps
 

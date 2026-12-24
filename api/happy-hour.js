@@ -3,6 +3,7 @@ export const config = { runtime: 'edge' };
 import { slugify, canonicalHood, isHoodAlias, hasHappyHourSignal } from './_lib/seo.js';
 import { botGate } from './_lib/botgate.js';
 import { serviceUnavailableResponse } from './_lib/fetch-all-rows.js';
+import { isPro, proBadge, featuredFirst } from './_lib/plan-badge.js';
 // Canonical day/timezone helpers, shared with the app (js/schedule.js —
 // the same module api/spots.js imports). venues.days arrives in mixed
 // formats ("Mon", "Monday", lowercase), so every day comparison must go
@@ -276,7 +277,7 @@ function editorialIntro({ key, area, cityLabel, pool, rank }) {
 // An empty array from here therefore means the city genuinely has no
 // photo'd venues, and only that renders the 404 page below.
 async function fetchCityVenues(supabaseUrl, serviceKey, city) {
-  const url = `${supabaseUrl}/rest/v1/venues?active=eq.true&photo_url=not.is.null&city_slug=eq.${encodeURIComponent(city)}&select=id,name,neighborhood,address,deals,hours,days,cuisine,photo_url,google_rating,last_verified_at,url,has_happy_hour&order=name.asc`;
+  const url = `${supabaseUrl}/rest/v1/venues?active=eq.true&photo_url=not.is.null&city_slug=eq.${encodeURIComponent(city)}&select=id,name,neighborhood,address,deals,hours,days,cuisine,photo_url,google_rating,last_verified_at,url,has_happy_hour,plan_tier&order=name.asc`;
   let lastErr = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) await new Promise(r => setTimeout(r, attempt === 1 ? 200 : 600));
@@ -383,6 +384,13 @@ export default async function handler(req) {
       : venues;
     const dayPool = activeDay ? pool.filter(v => venueDayAbbrs(v).includes(activeDay.abbr)) : pool;
     const count = dayPool.length;
+    // Spotd Pro / Managed venues get the Featured block at the top of their
+    // neighborhood page (and its ?day= views) and lead its list; the city page
+    // keeps its order. The intro, stats, "best" ranking and FAQ are still
+    // computed from the plain pool, so a paid plan never changes what the page
+    // says is best. With no paid venue the page is exactly as it was.
+    const listPool = target ? featuredFirst(dayPool) : dayPool;
+    const featured = target ? listPool.filter(isPro) : [];
 
     const displayArea = target ? `${target.name}, ${cityNameStr}` : cityNameStr;
     const shortArea = target ? target.name : cityNameStr;
@@ -494,7 +502,7 @@ export default async function handler(req) {
             statBits.push(`${Number.isInteger(hrs) ? hrs : hrs.toFixed(1)}h window`);
           }
           return `<li class="hh-venue">
-        <a class="hh-venue-name" href="/spots/${slug}">${esc(v.name)}</a>
+        <a class="hh-venue-name" href="/spots/${slug}">${esc(v.name)}</a>${proBadge(v)}
         ${metaBits.length ? `<span class="hh-venue-meta">${metaBits.join(' · ')}</span>` : ''}
         ${dealLine ? `<span class="hh-venue-deal">🍹 ${esc(dealLine)}</span>` : ''}
         ${statBits.length ? `<span class="hh-venue-verified">${statBits.join(' · ')}</span>` : ''}
@@ -523,7 +531,7 @@ export default async function handler(req) {
     // ── Venue list ──
     // Rows carry the trust signals competitors show: Google rating stars and
     // a per-venue "Verified {Mon YYYY}" label (both from real DB columns).
-    const venueList = dayPool.map(v => {
+    const venueRow = v => {
       const slug = slugify(v.name);
       const t = teaser(v.deals);
       const metaBits = [];
@@ -534,14 +542,19 @@ export default async function handler(req) {
       const verified = v.last_verified_at
         ? new Date(v.last_verified_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
         : '';
-      return `<li class="hh-venue" data-vid="${esc(String(v.id || ''))}" data-imp-src="site_hub">
-        <a class="hh-venue-name" href="/spots/${slug}">${esc(v.name)}</a>
+      return `<li class="hh-venue${target && isPro(v) ? ' hh-venue--pro' : ''}" data-vid="${esc(String(v.id || ''))}" data-imp-src="site_hub">
+        <a class="hh-venue-name" href="/spots/${slug}">${esc(v.name)}</a>${proBadge(v)}
         ${gRating ? `<span class="hh-venue-rating">★ ${gRating.toFixed(1)} <span>on Google</span></span>` : ''}
         ${metaBits.length ? `<span class="hh-venue-meta">${metaBits.join(' · ')}</span>` : ''}
         ${t ? `<span class="hh-venue-deal">🍹 ${esc(t)}</span>` : ''}
         ${verified ? `<span class="hh-venue-verified">✓ Verified ${verified}</span>` : ''}
       </li>`;
-    }).join('');
+    };
+    const venueList = listPool.map(venueRow).join('');
+    const featuredHtml = featured.length ? `<h2 class="hh-section-title">Featured in ${esc(displayArea)}</h2>
+  <p class="hh-best-note">${featured.length === 1 ? 'This spot is' : 'These spots are'} on a paid Spotd plan, which puts ${featured.length === 1 ? 'it' : 'them'} first here and in the full list.</p>
+  <ul class="hh-list hh-list--featured">${featured.map(venueRow).join('')}</ul>
+` : '';
 
     // ── FAQ (visible + JSON-LD must mirror exactly) ──
     // Mode happy-hour START, parsed from the venues' own HH window
@@ -636,7 +649,7 @@ export default async function handler(req) {
       '@type': 'ItemList',
       name: h1,
       numberOfItems: count,
-      itemListElement: dayPool.map((v, i) => ({
+      itemListElement: listPool.map((v, i) => ({
         '@type': 'ListItem',
         position: i + 1,
         url: `${SITE_URL}/spots/${slugify(v.name)}`,
@@ -714,6 +727,9 @@ export default async function handler(req) {
   .hh-count { font-size: 13px; color: var(--muted); margin: 22px 0 10px; font-weight: 600; }
   .hh-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .hh-venue { background: var(--card); border: 1px solid var(--border2); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px; }
+  .hh-venue--pro { border-color: rgba(255,107,74,.45); }
+  .hh-venue .pro-badge { align-self: flex-start; }
+  .hh-list--featured { margin-bottom: 26px; }
   .hh-venue-name { font-family: 'Cabinet Grotesk', sans-serif; font-weight: 800; font-size: 16px; color: var(--ink); text-decoration: none; }
   .hh-venue-name:hover { color: var(--coral); }
   .hh-venue-meta { font-size: 12px; color: var(--muted); }
@@ -766,6 +782,7 @@ export default async function handler(req) {
     ${hoodChips ? `<div class="hh-filter-label">Browse by neighborhood</div><div class="hh-chips">${hoodChips}</div>` : ''}
   </div>
 
+  ${featuredHtml}
   ${bestHtml}
 
   <div class="hh-count">${count} ${count === 1 ? 'spot' : 'spots'}${activeDay ? ` with ${activeDay.label} happy hour` : ''} in ${esc(displayArea)}</div>
@@ -797,7 +814,7 @@ export default async function handler(req) {
 
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
-<script defer src="/js/impressions.js?v=20261107a"></script>
+<script defer src="/js/impressions.js?v=20261224a"></script>
 <script>window.__spotdOrganicCity='${String(city || '').replace(/[^a-z0-9-]/gi, '')}';</script>
 <script defer src="/js/organic-cta.js?v=20260729a"></script>
 </body>

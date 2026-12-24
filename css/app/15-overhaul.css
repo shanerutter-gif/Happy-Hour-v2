@@ -2246,3 +2246,20 @@ body.pcs-on #ccBubble { display: none; }
 .stale-note .home-row-cta, .ob-ld-error .home-row-cta, .cmts-error .home-row-cta, .ot-empty .home-row-cta { min-height: 32px; font-size: 13px; }
 .ot-empty .home-row-cta { text-align: left; }
 .vs-stale { font-weight: 500; color: var(--muted); }
+
+/* ════════════════════════════════════════════════════════
+   SPOTD PRO BADGE (2026-12-24)
+   Venues on a paid plan (venues.plan_tier pro / managed): app cards, search
+   rows, map popup, venue sheet, and the server-rendered pages (which load this
+   file through style.css). Ink text on a coral tint so the label stays readable
+   at 11px; only the check is coral.
+   ════════════════════════════════════════════════════════ */
+.pro-badge {
+  display: inline-flex; align-items: center; gap: 3px; vertical-align: middle;
+  padding: 2px 8px 2px 6px; border-radius: var(--r-pill);
+  background: var(--coral-dim); border: 1px solid rgba(255,107,74,.32);
+  font-family: 'DM Sans', sans-serif; font-size: 11px; font-weight: 700; line-height: 1.35;
+  letter-spacing: 0; color: var(--ink); white-space: nowrap; text-shadow: none;
+}
+.pro-badge svg { flex: none; color: var(--coral); }
+.pro-badge--photo { background: rgba(255,255,255,.94); border-color: transparent; color: #1A1208; font-size: 12px; margin-left: 6px; }
