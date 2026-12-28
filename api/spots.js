@@ -793,7 +793,7 @@ ${venueFaqLd ? `<script type="application/ld+json">${JSON.stringify(venueFaqLd)}
 
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
-<script defer src="/js/email-capture.js?v=20261228a"></script>
+<script defer src="/js/email-capture.js?v=20261228b"></script>
 <script defer src="/js/impressions.js?v=20261224a"></script>
 <script>window.__spotdOrganicCity='${String(venue.city_slug || '').replace(/[^a-z0-9-]/gi, '')}';</script>
 <script defer src="/js/organic-cta.js?v=20261228a"></script>

@@ -42,6 +42,7 @@ check('success names the venue and the neighborhood saved', /watching Encore/.te
 check('success names the neighborhood', capture.done({ neighborhood: 'North Park', city: 'San Diego' }, N).title === "You're on the North Park list.");
 const block = capture.block({ ...V, venueName: 'A"><script>x</script>' });
 check('names are escaped', !block.includes('<script>'));
+check('without the script the form does nothing, so no address lands in the URL', /<form [^>]*onsubmit="return false"/.test(block));
 check('block: one email field, one button, no headings, kept out of snippets', (block.match(/type="email"/g) || []).length === 1 && (block.match(/<button/g) || []).length === 1 && !/<h\d/.test(block) && block.includes('data-nosnippet'));
 const app = read('js/app.js');
 const live = Object.fromEntries([...app.slice(app.indexOf('const CITIES'), app.indexOf('];', app.indexOf('const CITIES'))).matchAll(/slug:\s*'([^']+)'[^}]*?name:\s*'([^']+)'[^}]*?active:\s*true/g)].map(m => [m[1], m[2]]));
@@ -51,7 +52,7 @@ const everything = module_ + css + read('api/email-signup.js') + read('api/_lib/
 check('no giveaway, prize or discount copy', !/giveaway|\bprize|discount|\bwin\b|free drink|promo code|coupon/i.test(everything));
 
 // ── It is on every public page, and nowhere twice ──
-const V_ = '20261228a', TAG = `/js/email-capture.js?v=${V_}`;
+const V_ = '20261228b', TAG = `/js/email-capture.js?v=${V_}`;
 const posts = readdirSync('blog').filter(f => f.endsWith('.html')).map(f => 'blog/' + f);
 const statics = [...posts, 'blog.html', 'about.html', 'drink-math.html'];
 const missing = statics.filter(f => { const s = read(f); return (s.match(/data-email-capture/g) || []).length !== 1 || (s.match(/email-capture\.js\?v=/g) || []).length !== 1 || !s.includes(TAG) || !s.includes(capture.CSS_HREF); });

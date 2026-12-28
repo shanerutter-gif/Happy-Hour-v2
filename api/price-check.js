@@ -149,7 +149,7 @@ ${ld.map(o => `<script type="application/ld+json">${JSON.stringify(o).replace(/<
 <script src="/js/price-check.js?v=20261216c"></script>
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
-<script defer src="/js/email-capture.js?v=20261228a"></script>
+<script defer src="/js/email-capture.js?v=20261228b"></script>
 </body>
 </html>`;
 }
