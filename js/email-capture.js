@@ -105,7 +105,9 @@
 
   function formHTML(ctx, placement) {
     var h = hook(ctx), id = 'ec-email-' + placement;
-    return '<form class="ec-form" novalidate data-ec-form="' + placement + '">' +
+    // return false: if this script never loads, a plain submit would put the
+    // address in the page URL.
+    return '<form class="ec-form" novalidate onsubmit="return false" data-ec-form="' + placement + '">' +
       '<label class="ec-sr" for="' + id + '">Email address</label>' +
       '<input class="ec-input" id="' + id + '" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@email.com" required>' +
       '<input class="ec-hp" type="text" name="ec_hp" tabindex="-1" autocomplete="off" aria-hidden="true">' +

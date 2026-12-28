@@ -42,6 +42,7 @@ check('success names the venue and the neighborhood saved', /watching Encore/.te
 check('success names the neighborhood', capture.done({ neighborhood: 'North Park', city: 'San Diego' }, N).title === "You're on the North Park list.");
 const block = capture.block({ ...V, venueName: 'A"><script>x</script>' });
 check('names are escaped', !block.includes('<script>'));
+check('without the script the form does nothing, so no address lands in the URL', /<form [^>]*onsubmit="return false"/.test(block));
 check('block: one email field, one button, no headings, kept out of snippets', (block.match(/type="email"/g) || []).length === 1 && (block.match(/<button/g) || []).length === 1 && !/<h\d/.test(block) && block.includes('data-nosnippet'));
 const app = read('js/app.js');
 const live = Object.fromEntries([...app.slice(app.indexOf('const CITIES'), app.indexOf('];', app.indexOf('const CITIES'))).matchAll(/slug:\s*'([^']+)'[^}]*?name:\s*'([^']+)'[^}]*?active:\s*true/g)].map(m => [m[1], m[2]]));
@@ -51,7 +52,7 @@ const everything = module_ + css + read('api/email-signup.js') + read('api/_lib/
 check('no giveaway, prize or discount copy', !/giveaway|\bprize|discount|\bwin\b|free drink|promo code|coupon/i.test(everything));
 
 // ── It is on every public page, and nowhere twice ──
-const V_ = '20261228a', TAG = `/js/email-capture.js?v=${V_}`;
+const V_ = '20261228b', TAG = `/js/email-capture.js?v=${V_}`;
 const posts = readdirSync('blog').filter(f => f.endsWith('.html')).map(f => 'blog/' + f);
 const statics = [...posts, 'blog.html', 'about.html', 'drink-math.html'];
 const missing = statics.filter(f => { const s = read(f); return (s.match(/data-email-capture/g) || []).length !== 1 || (s.match(/email-capture\.js\?v=/g) || []).length !== 1 || !s.includes(TAG) || !s.includes(capture.CSS_HREF); });
@@ -166,6 +167,10 @@ world({ stored: [{ id: 'row1', email: 'a@b.co', city_slug: 'san-diego', loops_st
 const retry = key => quiet(() => signup(new Request(`https://www.spotd.biz/api/email-signup${key ? '?key=' + key : ''}`))).then(x => x[0]);
 check('retry needs the service key', (await retry('')).status === 401 && (await retry('wrong')).status === 401 && loops.length === 0);
 check('retry pushes what was held', (await (await retry('svc')).json()).synced === 1 && db[0].loops_status === 'synced');
+check('retry is bounded and drops rows Loops keeps refusing', calls.some(c => /loops_status\.in\.\(pending,held\),and\(loops_status\.eq\.failed,subscribed_at\.gt\./.test(c) && /limit=25/.test(c)));
+world({ stored: [{ id: 'row1', email: 'a@b.co', city_slug: 'san-diego', loops_status: 'held' }], workflows: [wf('Drip', 'Active', { typeName: 'SignupTrigger' })] });
+const waiting = await (await retry('svc')).json();
+check('retry touches nothing while a workflow is in the way, and names it', waiting.tried === 0 && waiting.waiting_on[0] === 'Drip (starts on every new contact)' && loops.length === 0 && !calls.some(c => c.startsWith('PATCH')), waiting);
 delete process.env.LOOPS_API_KEY;
 
 // ── The table ──
@@ -195,7 +200,8 @@ globalThis.fetch = pages; _clearRowsCache();
 const [prev] = await quiet(() => drop(new Request('https://www.spotd.biz/api/friday-drop?city=san-diego&neighborhood=north-park', { headers: { 'user-agent': UA } })));
 const prevHtml = await prev.text(); check('preview renders and stays out of search', prev.status === 200 && prevHtml.includes('North Park, this weekend') && prev.headers.get('x-robots-tag') === 'noindex');
 const sender = read('api/friday-drop.js') + read('api/_lib/friday-drop.js');
-check('nothing sends it', !/loops\.so|events\/send|newsletter_subscribers|transactional/i.test(sender) && !JSON.parse(read('vercel.json')).crons.some(c => /friday|email-signup/.test(c.path)));
+check('nothing sends it', !/loops\.so|events\/send|newsletter_subscribers|transactional/i.test(sender) && !JSON.parse(read('vercel.json')).crons.some(c => /friday/.test(c.path)));
+check('held signups are retried on a schedule', JSON.parse(read('vercel.json')).crons.some(c => c.path === '/api/email-signup'));
 check('routes are wired', ['/api/email-signup', '/api/friday-drop'].every(s => JSON.parse(read('vercel.json')).routes.some(x => x.src === s && existsSync('.' + x.dest))));
 
 // ── In a browser: once, and never after signing up ──
