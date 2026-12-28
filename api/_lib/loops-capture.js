@@ -24,7 +24,7 @@ const TTL = 10 * 60e3;
 let _guard = null, _at = 0;
 export function _resetGuard() { _guard = null; _at = 0; }
 
-// Names of running workflows a capture contact would start. Throws when the
+// Running workflows a capture contact would start, and why. Throws when the
 // account can't be read.
 export async function blockingWorkflows(key, { fetchImpl = fetch, now = Date.now() } = {}) {
   if (_guard && now - _at < TTL) return _guard;
@@ -48,7 +48,8 @@ export async function blockingWorkflows(key, { fetchImpl = fetch, now = Date.now
     if (w.status === 'Draft' || w.status === 'Paused') continue;
     const t = (w.nodes || {})[w.rootNodeId] || {};
     const prop = t.contactPropertyQuery && t.contactPropertyQuery.key;
-    if (t.typeName === 'SignupTrigger' || (t.typeName === 'ContactPropertyTrigger' && (!prop || written.includes(prop)))) hits.push(w.name);
+    if (t.typeName === 'SignupTrigger') hits.push(`${w.name} (starts on every new contact)`);
+    else if (t.typeName === 'ContactPropertyTrigger' && (!prop || written.includes(prop))) hits.push(`${w.name} (starts when ${prop || 'a contact property'} changes)`);
   }
   _guard = hits; _at = now;
   return hits;

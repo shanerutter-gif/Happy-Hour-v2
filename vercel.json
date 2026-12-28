@@ -16,6 +16,7 @@
     { "path": "/api/daily-deals", "schedule": "0 14 * * *" },
     { "path": "/api/weekly-digest", "schedule": "0 16 * * 4" },
     { "path": "/api/push-runner", "schedule": "*/15 * * * *" },
+    { "path": "/api/email-signup", "schedule": "20 * * * *" },
     { "path": "/api/analytics-rollup", "schedule": "30 9 * * *" },
     { "path": "/api/freshness-check?mode=daily", "schedule": "15 10 * * *" }
   ],

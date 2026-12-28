@@ -166,6 +166,10 @@ world({ stored: [{ id: 'row1', email: 'a@b.co', city_slug: 'san-diego', loops_st
 const retry = key => quiet(() => signup(new Request(`https://www.spotd.biz/api/email-signup${key ? '?key=' + key : ''}`))).then(x => x[0]);
 check('retry needs the service key', (await retry('')).status === 401 && (await retry('wrong')).status === 401 && loops.length === 0);
 check('retry pushes what was held', (await (await retry('svc')).json()).synced === 1 && db[0].loops_status === 'synced');
+check('retry is bounded and drops rows Loops keeps refusing', calls.some(c => /loops_status\.in\.\(pending,held\),and\(loops_status\.eq\.failed,subscribed_at\.gt\./.test(c) && /limit=25/.test(c)));
+world({ stored: [{ id: 'row1', email: 'a@b.co', city_slug: 'san-diego', loops_status: 'held' }], workflows: [wf('Drip', 'Active', { typeName: 'SignupTrigger' })] });
+const waiting = await (await retry('svc')).json();
+check('retry touches nothing while a workflow is in the way, and names it', waiting.tried === 0 && waiting.waiting_on[0] === 'Drip (starts on every new contact)' && loops.length === 0 && !calls.some(c => c.startsWith('PATCH')), waiting);
 delete process.env.LOOPS_API_KEY;
 
 // ── The table ──
@@ -195,7 +199,8 @@ globalThis.fetch = pages; _clearRowsCache();
 const [prev] = await quiet(() => drop(new Request('https://www.spotd.biz/api/friday-drop?city=san-diego&neighborhood=north-park', { headers: { 'user-agent': UA } })));
 const prevHtml = await prev.text(); check('preview renders and stays out of search', prev.status === 200 && prevHtml.includes('North Park, this weekend') && prev.headers.get('x-robots-tag') === 'noindex');
 const sender = read('api/friday-drop.js') + read('api/_lib/friday-drop.js');
-check('nothing sends it', !/loops\.so|events\/send|newsletter_subscribers|transactional/i.test(sender) && !JSON.parse(read('vercel.json')).crons.some(c => /friday|email-signup/.test(c.path)));
+check('nothing sends it', !/loops\.so|events\/send|newsletter_subscribers|transactional/i.test(sender) && !JSON.parse(read('vercel.json')).crons.some(c => /friday/.test(c.path)));
+check('held signups are retried on a schedule', JSON.parse(read('vercel.json')).crons.some(c => c.path === '/api/email-signup'));
 check('routes are wired', ['/api/email-signup', '/api/friday-drop'].every(s => JSON.parse(read('vercel.json')).routes.some(x => x.src === s && existsSync('.' + x.dest))));
 
 // ── In a browser: once, and never after signing up ──

@@ -11,14 +11,15 @@ export const config = { runtime: 'edge' };
 // Answers { ok, saved: { venue, neighborhood, city } }, the names actually
 // stored. A failed read or write is a 503, never a false success.
 //
-// GET ?key=<service role> or Bearer CRON_SECRET retries rows that haven't
-// reached Loops (up to 50 a call).
+// GET (hourly cron, or ?key=<service role>) sends Loops the rows that haven't
+// reached it, 25 a call. While a workflow is in the way it changes nothing and
+// says which.
 
 import capture from '../js/email-capture.js';
 import { canonicalHood } from './_lib/seo.js';
 import { botVerdict } from './_lib/botgate.js';
 import { fetchAllRowsCached } from './_lib/fetch-all-rows.js';
-import { syncContact } from './_lib/loops-capture.js';
+import { syncContact, blockingWorkflows } from './_lib/loops-capture.js';
 
 const { CITY_NAMES } = capture;
 const TABLE = 'newsletter_subscribers';
@@ -132,7 +133,14 @@ async function pushToLoops(e, row) {
 async function resync(req, e) {
   const manual = new URL(req.url).searchParams.get('key');
   if (!((e.cron && req.headers.get('authorization') === `Bearer ${e.cron}`) || (manual && manual === e.key))) return json({ error: 'Unauthorized' }, 401);
-  const r = await rest(e, `${TABLE}?status=eq.active&loops_status=in.(pending,held,failed)&select=*&order=subscribed_at.asc&limit=50`);
+  if (!e.loops) return json({ error: 'LOOPS_API_KEY is not set' }, 503);
+  let hits;
+  try { hits = await blockingWorkflows(e.loops); }
+  catch (err) { console.error('[email-signup] resync', err.message); return json({ error: `could not check workflows: ${err.message}` }, 502); }
+  if (hits.length) return json({ ok: true, tried: 0, waiting_on: hits });
+  // A row Loops keeps refusing drops out after three days, so it can't block the queue.
+  const recent = new Date(Date.now() - 3 * 864e5).toISOString();
+  const r = await rest(e, `${TABLE}?status=eq.active&or=(loops_status.in.(pending,held),and(loops_status.eq.failed,subscribed_at.gt.${recent}))&select=*&order=subscribed_at.asc&limit=25`);
   if (!r.ok) return json({ error: `read ${r.status}` }, 502);
   const rows = await r.json(), counts = {};
   for (const row of rows) { const s = await pushToLoops(e, row); counts[s] = (counts[s] || 0) + 1; }
