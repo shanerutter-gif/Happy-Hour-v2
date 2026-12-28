@@ -224,6 +224,9 @@
       <a href="/" class="blog-cta-btn">See All East Village Bars on Spotd</a>
     </div>
 
+    <link rel="stylesheet" href="/css/email-capture.css?v=20261228a">
+    <div data-email-capture data-ec-type="other" data-ec-city="san-diego"></div>
+
     <h2>East Village Happy Hour Quick Reference</h2>
 
     <p>Every verified deal at a glance. Times and prices correct as of June 2026.</p>
@@ -270,16 +273,6 @@
       <li><strong>Petco Park Park.</strong> The public park at the park's exterior runs open-air programming on non-game days, including weekend farmers markets and outdoor fitness classes. A pre-happy-hour walk around the park is a solid way to orient yourself on a first visit to the neighborhood.</li>
     </ul>
 
-    <!-- Newsletter CTA -->
-    <div class="blog-newsletter">
-      <div class="blog-newsletter-icon">📬</div>
-      <div class="blog-newsletter-title">Get the best deals in your inbox</div>
-      <div class="blog-newsletter-sub">Weekly happy hour picks, new spots, and local events — no spam, just good times.</div>
-      <form class="blog-newsletter-form" onsubmit="blogNewsletterSubmit(event)">
-        <input type="email" class="blog-newsletter-input" placeholder="your@email.com" required>
-        <button type="submit" class="blog-newsletter-btn">Subscribe</button>
-      </form>
-    </div>
 
     <!-- Author Bio -->
     <div class="blog-author">
@@ -367,22 +360,10 @@ function blogCopyLink() {
   }).catch(() => {});
 }
 
-// Newsletter submit
-function blogNewsletterSubmit(e) {
-  e.preventDefault();
-  const form = e.target;
-  const email = form.querySelector('input[type=email]')?.value;
-  if (!email) return;
-  fetch('/api/loops-event', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, eventName: 'blog_newsletter_signup', properties: { source: 'blog-east-village-sd' } })
-  }).catch(() => {});
-  form.innerHTML = '<p style="color:var(--coral);font-weight:600;text-align:center">You\'re in! 🎉</p>';
-}
 </script>
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
-<script defer src="/js/organic-cta.js?v=20260729a"></script>
+<script defer src="/js/email-capture.js?v=20261228a"></script>
+<script defer src="/js/organic-cta.js?v=20261228a"></script>
 </body>
 </html>

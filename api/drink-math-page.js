@@ -146,6 +146,7 @@ ${STYLE}`;
     .replace('<meta charset="UTF-8">', '<meta charset="UTF-8">\n' + head);
   if (city) {
     html = html.replace(/<h1 class="dm-title">[\s\S]*?<\/h1>/, `<h1 class="dm-title">What does full price <em>cost you</em> in ${esc(name)}?</h1>`)
+      .replace('data-ec-type="other" data-ec-city=""', `data-ec-type="other" data-ec-city="${city}"`)
       .replace('<script src="/js/drink-math.js', `<script>window.__dmCity=${JSON.stringify(city)};</script>\n<script src="/js/drink-math.js`);
   }
   const cityLinks = `<div class="dm-cities" aria-label="Savings calculator by city">${CITIES.filter(c => c.slug !== city).map(c => `<a href="/drink-math/${c.slug}">${esc(c.name)}</a>`).join('')}</div>`;

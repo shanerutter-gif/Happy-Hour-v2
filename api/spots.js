@@ -8,6 +8,7 @@ import { fetchAllRowsCached, IncompleteFetchError, serviceUnavailableResponse } 
 // js/schedule.js; fixtures in tests/schedule-ssr.test.mjs).
 import schedule from '../js/schedule.js';
 import { proBadge } from './_lib/plan-badge.js';
+import capture from '../js/email-capture.js';
 const { parseVenueHours, normDaysAbbrev, schedGroupRows, schedFmt } = schedule;
 
 // Canonical host. The apex (spotd.biz) 301s to www, so every canonical / og:url
@@ -655,6 +656,8 @@ ${venueFaqLd ? `<script type="application/ld+json">${JSON.stringify(venueFaqLd)}
     </div>`).join('')}
   </div>` : ''}
 
+  ${capture.block({ type: 'venue', venueId: venue.id, venueName: venue.name, hasHH: isHH, hood: hoodName, hoodSlug, city: venue.city_slug })}
+
   <!-- Details Card -->
   <div class="spot-section">
     <h2 class="spot-section-title">Details</h2>
@@ -790,9 +793,10 @@ ${venueFaqLd ? `<script type="application/ld+json">${JSON.stringify(venueFaqLd)}
 
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
+<script defer src="/js/email-capture.js?v=20261228a"></script>
 <script defer src="/js/impressions.js?v=20261224a"></script>
 <script>window.__spotdOrganicCity='${String(venue.city_slug || '').replace(/[^a-z0-9-]/gi, '')}';</script>
-<script defer src="/js/organic-cta.js?v=20260729a"></script>
+<script defer src="/js/organic-cta.js?v=20261228a"></script>
 ${schedHoursHTML ? `<script defer src="/js/schedule.js?v=20261017a"></script>
 <script defer src="/js/spots-status.js?v=20261014a"></script>` : ''}
 </body>

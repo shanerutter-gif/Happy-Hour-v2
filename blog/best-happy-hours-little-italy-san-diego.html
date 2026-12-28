@@ -226,6 +226,9 @@
     <h3>Puerto La Boca</h3>
     <p><strong>Happy hour daily in the bar area</strong> — Argentine and Mediterranean food with drink specials throughout the week. <a href="https://www.puertolaboca.com" target="_blank" rel="noopener">Puerto La Boca</a> is a neighborhood institution on India Street. The empanadas and chimichurri during happy hour are what regulars come back for. If your group can't agree on Japanese, Italian, or seafood, this is the compromise that still delivers.</p>
 
+    <link rel="stylesheet" href="/css/email-capture.css?v=20261228a">
+    <div data-email-capture data-ec-type="other" data-ec-city="san-diego"></div>
+
     <h2>Best Wine Deal in the Neighborhood</h2>
 
     <h3>Postino WineCafé</h3>
@@ -281,16 +284,6 @@
 
     <p>All of these venues are browseable with current hours and deals on <a href="https://www.spotd.biz">Spotd</a> — the easiest way to see what's happening in Little Italy tonight.</p>
 
-    <!-- Newsletter CTA -->
-    <div class="blog-newsletter">
-      <div class="blog-newsletter-icon">📬</div>
-      <div class="blog-newsletter-title">Get the best deals in your inbox</div>
-      <div class="blog-newsletter-sub">Weekly happy hour picks, new spots, and local events — no spam, just good times.</div>
-      <form class="blog-newsletter-form" onsubmit="blogNewsletterSubmit(event)">
-        <input type="email" class="blog-newsletter-input" placeholder="your@email.com" required>
-        <button type="submit" class="blog-newsletter-btn">Subscribe</button>
-      </form>
-    </div>
 
     <!-- Author Bio -->
     <div class="blog-author">
@@ -418,34 +411,11 @@ function blogCopyLink(){
   });
 }
 
-function blogNewsletterSubmit(e){
-  e.preventDefault();
-  var email = e.target.querySelector('input').value;
-  if (!email) return;
-  var btn = e.target.querySelector('button');
-  if (btn) { btn.disabled = true; btn.textContent = 'Subscribing...'; }
-  fetch('https://opcskuzbdfrlnyhraysk.supabase.co/rest/v1/newsletter_subscribers', {
-    method: 'POST',
-    headers: {
-      'apikey': 'sb_publishable_M97B-GmwsRF6xPVahp_ytw_49nI9igs',
-      'Content-Type': 'application/json',
-      'Prefer': 'return=minimal'
-    },
-    body: JSON.stringify({ email: email, source: window.location.pathname })
-  }).then(function(r){
-    if (r.ok || r.status === 409) {
-      e.target.innerHTML = '<div style="font-size:14px;color:var(--coral);font-weight:600;padding:8px 0">Thanks! You\'re on the list ✉️</div>';
-    } else {
-      e.target.innerHTML = '<div style="font-size:14px;color:var(--coral);font-weight:600;padding:8px 0">Thanks! You\'re on the list.</div>';
-    }
-  }).catch(function(){
-    e.target.innerHTML = '<div style="font-size:14px;color:var(--coral);font-weight:600;padding:8px 0">Thanks! You\'re on the list.</div>';
-  });
-}
 </script>
 
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
-<script defer src="/js/organic-cta.js?v=20260729a"></script>
+<script defer src="/js/email-capture.js?v=20261228a"></script>
+<script defer src="/js/organic-cta.js?v=20261228a"></script>
 </body>
 </html>

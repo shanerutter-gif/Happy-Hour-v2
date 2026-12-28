@@ -1,0 +1,173 @@
+<mjml lang="en">
+  <mj-head>
+    <mj-title>{EVENT_PROPERTY:subjectLine}</mj-title>
+    <mj-preview>{EVENT_PROPERTY:previewLine}</mj-preview>
+    <mj-font name="DM Sans" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap"></mj-font>
+    <mj-style>
+      u + .emailify a, #MessageViewBody a, a[x-apple-data-detectors] {
+        color: inherit !important; text-decoration: none !important;
+        font-size: inherit !important; font-family: inherit !important;
+        font-weight: inherit !important; line-height: inherit !important;
+      }
+      span.MsoHyperlink { mso-style-priority:99; color:inherit; }
+      @media only screen and (max-width:599px) {
+        .emailify { height:100% !important; margin:0 !important; padding:0 !important; width:100% !important; }
+        .hero-text { font-size:30px!important; line-height:38px!important; }
+      }
+    </mj-style>
+    <mj-attributes>
+      <mj-all font-family="'DM Sans', Arial, sans-serif"></mj-all>
+      <mj-text font-size="16px" line-height="26px" color="#2A1F14"></mj-text>
+    </mj-attributes>
+    <mj-breakpoint width="599px"></mj-breakpoint>
+    <mj-raw>
+      <meta name="color-scheme" content="light">
+      <meta name="supported-color-schemes" content="light">
+    </mj-raw>
+  </mj-head>
+
+  <mj-body background-color="#EDE7DD" width="600px" css-class="emailify">
+
+    <!-- Logo bar -->
+    <mj-section background-color="#2A1F14" padding="20px 32px">
+      <mj-column>
+        <mj-image align="left" src="https://opcskuzbdfrlnyhraysk.supabase.co/storage/v1/object/public/spotd-content/brand/spotd-logo.png" alt="Spotd" width="65px" height="28px" padding="0" css-class="logo"></mj-image>
+      </mj-column>
+      <mj-column>
+        <mj-text align="right" font-size="12px" color="#9E8E7E" padding="0">
+          <span style="mso-line-height-rule:exactly;font-size:12px;font-family:'DM Sans',Arial,sans-serif;color:#9E8E7E;">The Friday Drop</span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- Hero -->
+    <mj-section background-color="#FFFCF8" padding="48px 40px 32px">
+      <mj-column>
+        <mj-text align="left" font-size="12px" font-weight="700" color="#FF6B4A" padding-bottom="12px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:12px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#FF6B4A;text-transform:uppercase;letter-spacing:1.5px;">Fridays at 4</span>
+        </mj-text>
+        <mj-text align="left" css-class="hero-text" font-size="40px" line-height="48px" font-weight="700" color="#2A1F14" padding-bottom="20px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:40px;line-height:48px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#2A1F14;">{EVENT_PROPERTY:headline}</span>
+        </mj-text>
+        <mj-text align="left" font-size="16px" line-height="26px" color="#5A4A3A" padding="0">
+          <span style="mso-line-height-rule:exactly;font-size:16px;line-height:26px;font-family:'DM Sans',Arial,sans-serif;color:#5A4A3A;">{EVENT_PROPERTY:lead}</span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- No. 1 -->
+    <mj-section background-color="#FFF0EC" padding="28px 40px">
+      <mj-column>
+        <mj-text align="left" font-size="11px" font-weight="700" color="#E8943A" padding-bottom="6px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:11px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#E8943A;text-transform:uppercase;letter-spacing:1.2px;">No. 1</span>
+        </mj-text>
+        <mj-text align="left" font-size="22px" font-weight="700" color="#2A1F14" padding-bottom="4px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:22px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#2A1F14;">{EVENT_PROPERTY:spot1Name}</span>
+        </mj-text>
+        <mj-text align="left" font-size="13px" color="#9E8E7E" padding-bottom="12px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:13px;font-family:'DM Sans',Arial,sans-serif;color:#9E8E7E;">{EVENT_PROPERTY:spot1When}</span>
+        </mj-text>
+        <mj-text align="left" font-size="15px" line-height="24px" color="#5A4A3A" padding="0">
+          <span style="mso-line-height-rule:exactly;font-size:15px;line-height:24px;font-family:'DM Sans',Arial,sans-serif;color:#5A4A3A;"> {EVENT_PROPERTY:spot1Deal}</span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- No. 2 -->
+    <mj-section background-color="#FFFCF8" padding="28px 40px">
+      <mj-column>
+        <mj-text align="left" font-size="11px" font-weight="700" color="#E8943A" padding-bottom="6px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:11px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#E8943A;text-transform:uppercase;letter-spacing:1.2px;">No. 2</span>
+        </mj-text>
+        <mj-text align="left" font-size="22px" font-weight="700" color="#2A1F14" padding-bottom="4px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:22px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#2A1F14;">{EVENT_PROPERTY:spot2Name}</span>
+        </mj-text>
+        <mj-text align="left" font-size="13px" color="#9E8E7E" padding-bottom="12px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:13px;font-family:'DM Sans',Arial,sans-serif;color:#9E8E7E;">{EVENT_PROPERTY:spot2When}</span>
+        </mj-text>
+        <mj-text align="left" font-size="15px" line-height="24px" color="#5A4A3A" padding="0">
+          <span style="mso-line-height-rule:exactly;font-size:15px;line-height:24px;font-family:'DM Sans',Arial,sans-serif;color:#5A4A3A;"> {EVENT_PROPERTY:spot2Deal}</span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- No. 3 -->
+    <mj-section background-color="#FFF0EC" padding="28px 40px">
+      <mj-column>
+        <mj-text align="left" font-size="11px" font-weight="700" color="#E8943A" padding-bottom="6px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:11px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#E8943A;text-transform:uppercase;letter-spacing:1.2px;">No. 3</span>
+        </mj-text>
+        <mj-text align="left" font-size="22px" font-weight="700" color="#2A1F14" padding-bottom="4px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:22px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#2A1F14;">{EVENT_PROPERTY:spot3Name}</span>
+        </mj-text>
+        <mj-text align="left" font-size="13px" color="#9E8E7E" padding-bottom="12px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:13px;font-family:'DM Sans',Arial,sans-serif;color:#9E8E7E;">{EVENT_PROPERTY:spot3When}</span>
+        </mj-text>
+        <mj-text align="left" font-size="15px" line-height="24px" color="#5A4A3A" padding="0">
+          <span style="mso-line-height-rule:exactly;font-size:15px;line-height:24px;font-family:'DM Sans',Arial,sans-serif;color:#5A4A3A;"> {EVENT_PROPERTY:spot3Deal}</span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- No. 4 -->
+    <mj-section background-color="#FFFCF8" padding="28px 40px">
+      <mj-column>
+        <mj-text align="left" font-size="11px" font-weight="700" color="#E8943A" padding-bottom="6px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:11px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#E8943A;text-transform:uppercase;letter-spacing:1.2px;">No. 4</span>
+        </mj-text>
+        <mj-text align="left" font-size="22px" font-weight="700" color="#2A1F14" padding-bottom="4px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:22px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#2A1F14;">{EVENT_PROPERTY:spot4Name}</span>
+        </mj-text>
+        <mj-text align="left" font-size="13px" color="#9E8E7E" padding-bottom="12px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:13px;font-family:'DM Sans',Arial,sans-serif;color:#9E8E7E;">{EVENT_PROPERTY:spot4When}</span>
+        </mj-text>
+        <mj-text align="left" font-size="15px" line-height="24px" color="#5A4A3A" padding="0">
+          <span style="mso-line-height-rule:exactly;font-size:15px;line-height:24px;font-family:'DM Sans',Arial,sans-serif;color:#5A4A3A;"> {EVENT_PROPERTY:spot4Deal}</span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- No. 5 -->
+    <mj-section background-color="#FFF0EC" padding="28px 40px">
+      <mj-column>
+        <mj-text align="left" font-size="11px" font-weight="700" color="#E8943A" padding-bottom="6px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:11px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#E8943A;text-transform:uppercase;letter-spacing:1.2px;">No. 5</span>
+        </mj-text>
+        <mj-text align="left" font-size="22px" font-weight="700" color="#2A1F14" padding-bottom="4px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:22px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#2A1F14;">{EVENT_PROPERTY:spot5Name}</span>
+        </mj-text>
+        <mj-text align="left" font-size="13px" color="#9E8E7E" padding-bottom="12px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:13px;font-family:'DM Sans',Arial,sans-serif;color:#9E8E7E;">{EVENT_PROPERTY:spot5When}</span>
+        </mj-text>
+        <mj-text align="left" font-size="15px" line-height="24px" color="#5A4A3A" padding="0">
+          <span style="mso-line-height-rule:exactly;font-size:15px;line-height:24px;font-family:'DM Sans',Arial,sans-serif;color:#5A4A3A;"> {EVENT_PROPERTY:spot5Deal}</span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- CTA -->
+    <mj-section background-color="#2A1F14" padding="40px">
+      <mj-column>
+        <mj-text align="center" font-size="18px" line-height="28px" font-weight="700" color="#FFFFFF" padding-bottom="20px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:18px;line-height:28px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#FFFFFF;">Every happy hour we have in {EVENT_PROPERTY:area}, by day.</span>
+        </mj-text>
+        <mj-button align="center" background-color="#FF6B4A" color="#FFFFFF" border-radius="60px" font-size="15px" font-weight="700" inner-padding="16px 40px" href="{EVENT_PROPERTY:listUrl}" padding="0">
+          <span style="mso-line-height-rule:exactly;font-size:15px;font-family:'DM Sans',Arial,sans-serif;font-weight:700;color:#FFFFFF;">See the full list</span>
+        </mj-button>
+      </mj-column>
+    </mj-section>
+
+    <!-- Footer -->
+    <mj-section background-color="#EDE7DD" padding="24px 32px">
+      <mj-column>
+        <mj-text align="center" font-size="12px" line-height="18px" color="#9E8E7E" padding-bottom="8px" padding-top="0" padding-left="0" padding-right="0">
+          <span style="mso-line-height-rule:exactly;font-size:12px;line-height:18px;font-family:'DM Sans',Arial,sans-serif;color:#9E8E7E;">You asked Spotd for the Friday Drop for {EVENT_PROPERTY:area}. Times change, so check with the venue before you go.<br>Spotd · San Diego, CA &bull; <a href="{unsubscribe_link}" style="color:#9E8E7E;text-decoration:underline;">Unsubscribe</a></span>
+        </mj-text>
+        <mj-text align="center" font-size="11px" color="#BDB0A4" padding="0">
+          <span style="mso-line-height-rule:exactly;font-size:11px;font-family:'DM Sans',Arial,sans-serif;color:#BDB0A4;">&copy; 2026 Spotd Inc. We watch happy hours so you don't have to.</span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+  </mj-body>
+</mjml>

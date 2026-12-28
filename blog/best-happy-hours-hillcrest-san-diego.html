@@ -224,6 +224,9 @@
       <a href="/" class="blog-cta-btn">See All Hillcrest Bars on Spotd</a>
     </div>
 
+    <link rel="stylesheet" href="/css/email-capture.css?v=20261228a">
+    <div data-email-capture data-ec-type="other" data-ec-city="san-diego"></div>
+
     <h2>Hillcrest Happy Hour Quick Reference</h2>
 
     <p>Every verified deal at a glance. Times and prices correct as of June 2026.</p>
@@ -267,16 +270,6 @@
       <li><strong>Walkable nightlife:</strong> After 10pm the neighbourhood is active on University Ave, 5th, and around the normal street bars well past midnight most nights of the week.</li>
     </ul>
 
-    <!-- Newsletter CTA -->
-    <div class="blog-newsletter">
-      <div class="blog-newsletter-icon">📬</div>
-      <div class="blog-newsletter-title">Get the best deals in your inbox</div>
-      <div class="blog-newsletter-sub">Weekly happy hour picks, new spots, and local events — no spam, just good times.</div>
-      <form class="blog-newsletter-form" onsubmit="blogNewsletterSubmit(event)">
-        <input type="email" class="blog-newsletter-input" placeholder="your@email.com" required>
-        <button type="submit" class="blog-newsletter-btn">Subscribe</button>
-      </form>
-    </div>
 
     <!-- Author Bio -->
     <div class="blog-author">
@@ -365,16 +358,6 @@ function blogCopyLink() {
     setTimeout(() => toast.classList.remove('show'), 2000);
   });
 }
-function blogNewsletterSubmit(e) {
-  e.preventDefault();
-  const email = e.target.querySelector('input[type="email"]').value;
-  fetch('/api/loops-onboarding', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, source: 'blog-hillcrest-hh' })
-  }).catch(() => {});
-  e.target.innerHTML = '<p style="color:var(--coral);font-weight:600">You\'re in! 🎉</p>';
-}
 // Reading progress
 window.addEventListener('scroll', function() {
   const article = document.getElementById('blogBody');
@@ -407,6 +390,7 @@ window.addEventListener('scroll', function() {
 </script>
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
-<script defer src="/js/organic-cta.js?v=20260729a"></script>
+<script defer src="/js/email-capture.js?v=20261228a"></script>
+<script defer src="/js/organic-cta.js?v=20261228a"></script>
 </body>
 </html>

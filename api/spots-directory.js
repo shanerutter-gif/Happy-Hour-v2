@@ -3,6 +3,7 @@ export const config = { runtime: 'edge' };
 import { canonicalVenueSlugs } from './_lib/seo.js';
 import { botGate } from './_lib/botgate.js';
 import { fetchAllRowsCached, IncompleteFetchError, serviceUnavailableResponse } from './_lib/fetch-all-rows.js';
+import capture from '../js/email-capture.js';
 
 // Canonical host — www serves 200, the apex redirects. Keep canonical / og:url /
 // JSON-LD on www so Google indexes the served URL rather than the redirect.
@@ -215,6 +216,7 @@ export default async function handler(req) {
     <p class="dir-intro">Browse all ${total} happy hour bars and restaurants on Spotd, organised by city. Tap any spot for its deals, hours, reviews and map. Looking for a specific area? Try our <a href="/happy-hour/san-diego">San Diego happy hour guide</a>.</p>
     <nav class="dir-jumps">${jumpNav}</nav>
   </div>
+  ${capture.block({ type: 'other' })}
   ${sections}
 </main>
 
@@ -237,8 +239,9 @@ export default async function handler(req) {
 
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
+<script defer src="/js/email-capture.js?v=20261228a"></script>
 <script defer src="/js/impressions.js?v=20261224a"></script>
-<script defer src="/js/organic-cta.js?v=20260729a"></script>
+<script defer src="/js/organic-cta.js?v=20261228a"></script>
 </body>
 </html>`;
 

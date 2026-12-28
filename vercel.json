@@ -51,6 +51,8 @@
     { "src": "/api/loops-owner-inactive",  "dest": "/api/loops-owner-inactive.js" },
     { "src": "/api/daily-deals",           "dest": "/api/daily-deals.js" },
     { "src": "/api/weekly-digest",         "dest": "/api/weekly-digest.js" },
+    { "src": "/api/email-signup",          "dest": "/api/email-signup.js" },
+    { "src": "/api/friday-drop",           "dest": "/api/friday-drop.js" },
     { "src": "/api/venue-stats",           "dest": "/api/venue-stats.js" },
     { "src": "/api/drink-math-live",       "dest": "/api/drink-math-live.js" },
     { "src": "/api/savings-credit",        "dest": "/api/savings-credit.js" },

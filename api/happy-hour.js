@@ -4,6 +4,7 @@ import { slugify, canonicalHood, isHoodAlias, hasHappyHourSignal } from './_lib/
 import { botGate } from './_lib/botgate.js';
 import { serviceUnavailableResponse } from './_lib/fetch-all-rows.js';
 import { isPro, proBadge, featuredFirst } from './_lib/plan-badge.js';
+import capture from '../js/email-capture.js';
 // Canonical day/timezone helpers, shared with the app (js/schedule.js —
 // the same module api/spots.js imports). venues.days arrives in mixed
 // formats ("Mon", "Monday", lowercase), so every day comparison must go
@@ -785,6 +786,8 @@ export default async function handler(req) {
   ${featuredHtml}
   ${bestHtml}
 
+  ${capture.block({ type: target ? 'neighborhood' : 'city', hood: target ? target.name : '', hoodSlug: target ? target.slug : '', spots: target ? pool.length : null, city })}
+
   <div class="hh-count">${count} ${count === 1 ? 'spot' : 'spots'}${activeDay ? ` with ${activeDay.label} happy hour` : ''} in ${esc(displayArea)}</div>
   <ul class="hh-list">${venueList}</ul>
 
@@ -814,9 +817,10 @@ export default async function handler(req) {
 
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
+<script defer src="/js/email-capture.js?v=20261228a"></script>
 <script defer src="/js/impressions.js?v=20261224a"></script>
 <script>window.__spotdOrganicCity='${String(city || '').replace(/[^a-z0-9-]/gi, '')}';</script>
-<script defer src="/js/organic-cta.js?v=20260729a"></script>
+<script defer src="/js/organic-cta.js?v=20261228a"></script>
 </body>
 </html>`;
 

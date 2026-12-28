@@ -118,6 +118,8 @@
   ].join('\n');
 
   function show() {
+    // One prompt at a time: the email signup's bar or dialog is already up.
+    if (document.querySelector('.ec-bar.is-on, dialog.ec-dialog[open]')) return;
     try { sessionStorage.setItem(SEEN_KEY, '1'); } catch (e) {}
 
     var slug = citySlug();

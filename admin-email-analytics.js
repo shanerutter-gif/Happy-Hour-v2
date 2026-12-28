@@ -283,7 +283,7 @@
   async function loadContacts() {
     // Primary source: the latest __audience_total__ row — its `sends` column
     // is the Loops audience contact count. Fallback: the legacy
-    // newsletter_subscribers table (kept for history, currently empty).
+    // newsletter_subscribers table (website email signups, one row per email + page watched).
     try {
       const r = await pg(`email_daily_metrics?select=sends,day&workflow=eq.${AUDIENCE_WORKFLOW}&order=day.desc&limit=1`);
       const rows = await r.json();

@@ -4,6 +4,23 @@ One entry per SEO copy or structure change, so a ranking move can be tied to
 what caused it. Fill the GSC baseline from Search Console (Performance → Pages →
 filter to the exact URL) before the change has been live a full day.
 
+## 2026-12-28 · Email signup block on every public page
+
+- **Pages:** venue, neighborhood, city and `/spots` pages, all blog posts, the
+  blog index, about, `/price-check`, `/drink-math` and the homepage.
+- **Change:** one signup block mid-page. It has no heading tags and is marked
+  `data-nosnippet`. Phones also get a slim bar after the block scrolls away;
+  desktop gets one exit-intent dialog per visitor. Nothing opens on arrival.
+- **Not changed:** title, meta description, canonical, headings, JSON-LD, links,
+  venue lists. No content is hidden or gated.
+- **Also changed:** the "Get the best deals in your inbox" box at the end of 16
+  blog posts is gone, replaced by the block. `privacy.html` gained an email
+  alerts paragraph.
+- **Watch:** CLS and INP on `/spots/*` and `/happy-hour/*` in Search Console, and
+  mobile clicks on the same pages over 14 days.
+- **Revert:** delete the `capture.block(...)` line from a renderer, or make
+  `start()` in `js/email-capture.js` return early to turn off bar and dialog.
+
 ## 2026-12-24 · Paid venues lead their neighborhood page
 
 - **Pages:** `/happy-hour/<city>/<neighborhood>` and its `?day=` views, only where
