@@ -1,5 +1,7 @@
 export const config = { runtime: 'edge' };
 
+import capture from '../js/email-capture.js';
+
 // Canonical host — www serves 200, the apex redirects. Keep canonical / og:url /
 // JSON-LD on www so Google indexes the served URL rather than the redirect.
 const SITE_URL = 'https://www.spotd.biz';
@@ -7,6 +9,15 @@ const SITE_URL = 'https://www.spotd.biz';
 function esc(s) {
   if (!s) return '';
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Email signup before the middle section heading, or after a post with none.
+function withCapture(html, city) {
+  const block = capture.block({ type: 'other', city });
+  const heads = [...html.matchAll(/<h2[\s>]/g)].map(m => m.index);
+  if (heads.length < 2) return html + block;
+  const at = heads[Math.floor(heads.length / 2)];
+  return html.slice(0, at) + block + html.slice(at);
 }
 
 /* ── Simple Markdown to HTML converter ────────── */
@@ -245,21 +256,11 @@ ${faqLd ? `<script type="application/ld+json">${JSON.stringify(faqLd)}</script>`
   </nav>
 
   <div class="blog-article-body" id="blogBody">
-    ${contentHtml}
+    ${withCapture(contentHtml, post.city_slug)}
     ${faqHtml}
 
     <div class="blog-cta-inline">
       <a href="/" class="blog-cta-btn">Explore Spots on Spotd</a>
-    </div>
-
-    <div class="blog-newsletter">
-      <div class="blog-newsletter-icon">📬</div>
-      <div class="blog-newsletter-title">Get the best deals in your inbox</div>
-      <div class="blog-newsletter-sub">Weekly happy hour picks, new spots, and local events — no spam, just good times.</div>
-      <form class="blog-newsletter-form" onsubmit="blogNewsletterSubmit(event)">
-        <input type="email" class="blog-newsletter-input" placeholder="your@email.com" required>
-        <button type="submit" class="blog-newsletter-btn">Subscribe</button>
-      </form>
     </div>
 
     <div class="blog-author">
@@ -333,32 +334,13 @@ function blogCopyLink(){
     setTimeout(function(){ t.classList.remove('show'); }, 2000);
   });
 }
-function blogNewsletterSubmit(e){
-  e.preventDefault();
-  var email = e.target.querySelector('input').value;
-  if (!email) return;
-  var btn = e.target.querySelector('button');
-  if (btn) { btn.disabled = true; btn.textContent = 'Subscribing...'; }
-  fetch('https://opcskuzbdfrlnyhraysk.supabase.co/rest/v1/newsletter_subscribers', {
-    method: 'POST',
-    headers: {
-      'apikey': 'sb_publishable_M97B-GmwsRF6xPVahp_ytw_49nI9igs',
-      'Content-Type': 'application/json',
-      'Prefer': 'return=minimal'
-    },
-    body: JSON.stringify({ email: email, source: window.location.pathname })
-  }).then(function(r){
-    e.target.innerHTML = '<div style="font-size:14px;color:var(--coral);font-weight:600;padding:8px 0">Thanks! You\\'re on the list \\u2709\\ufe0f</div>';
-  }).catch(function(){
-    e.target.innerHTML = '<div style="font-size:14px;color:var(--coral);font-weight:600;padding:8px 0">Thanks! You\\'re on the list.</div>';
-  });
-}
 </script>
 
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
+<script defer src="/js/email-capture.js?v=20261228a"></script>
 <script>window.__spotdOrganicCity='${String(post.city_slug || '').replace(/[^a-z0-9-]/gi, '')}';</script>
-<script defer src="/js/organic-cta.js?v=20260729a"></script>
+<script defer src="/js/organic-cta.js?v=20261228a"></script>
 </body>
 </html>`;
 }

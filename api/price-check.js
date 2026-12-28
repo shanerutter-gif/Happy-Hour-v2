@@ -11,6 +11,7 @@ export const config = { runtime: 'edge' };
 //     this HTML, the JSON-LD, the sitemap or any share text
 //   · a city edition exists only with >= 30 verified pairs; below that the URL
 //     serves the national pool, labelled as such, canonical to /price-check
+import capture from '../js/email-capture.js';
 import { loadSavingsData, CITIES, cityName, MIN_EDITION_PAIRS, yearlyFromAvg, esc } from './_lib/savings-data.js';
 
 const SITE = 'https://www.spotd.biz';
@@ -127,6 +128,7 @@ ${ld.map(o => `<script type="application/ld+json">${JSON.stringify(o).replace(/<
     <a class="pc-more" href="#pcHow">How it works <span aria-hidden="true">↓</span></a>
   </section>
   <p class="pc-lede">A real drink at a real bar, its regular price, three prices to pick from. Find the happy-hour price ten times. Miss one and it's <b>Full Price!</b></p>
+  ${capture.block({ type: 'other', city: live || '' })}
   <section class="pc-explain" aria-labelledby="pcHow">
     <h2 id="pcHow">How it works</h2>
     <p>Every round is a verified pair from Spotd's data: one item at one venue, with the regular and happy-hour prices taken from the venue's own website. This edition has ${pool.length} of them at ${venues.length} venues. The two wrong answers in each round are made up for the game; they are not real prices.</p>
@@ -147,6 +149,7 @@ ${ld.map(o => `<script type="application/ld+json">${JSON.stringify(o).replace(/<
 <script src="/js/price-check.js?v=20261216c"></script>
 <script defer src="/js/consent.js?v=20261215a"></script>
 <script defer src="/js/site-analytics.js?v=20261215a"></script>
+<script defer src="/js/email-capture.js?v=20261228a"></script>
 </body>
 </html>`;
 }
